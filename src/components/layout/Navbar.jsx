@@ -41,13 +41,9 @@ export default function Navbar() {
       <div className="max-w-7xl mx-auto px-4 h-full flex items-center justify-between">
         <Link to="/" className="flex items-center">
           <img
-            src="/logos/dash.png"
+            src="https://i.postimg.cc/yxBJQ7z6/20260225_142518.png"
             alt="DASH.MA"
-            className="h-8"
-            onError={(e) => {
-              e.target.onerror = null;
-              e.target.src = "https://picsum.photos/seed/dash/100/40";
-            }}
+            className="h-12"
           />
         </Link>
 

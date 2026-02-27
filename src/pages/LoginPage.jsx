@@ -43,13 +43,9 @@ export default function LoginPage() {
         <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-primary/20 via-primary to-primary/20"></div>
 
         <img
-          src="/logos/dash.png"
+          src="https://i.postimg.cc/yxBJQ7z6/20260225_142518.png"
           alt="DASH.MA"
-          className="h-12 mx-auto mb-10"
-          onError={(e) => {
-            e.target.onerror = null;
-            e.target.src = "https://picsum.photos/seed/dash/100/40";
-          }}
+          className="h-20 mx-auto mb-10"
         />
 
         {error && (

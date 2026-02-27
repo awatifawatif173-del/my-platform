@@ -9,13 +9,9 @@ export default function Footer() {
       <div className="max-w-7xl mx-auto px-4 grid grid-cols-1 md:grid-cols-3 gap-12">
         <div>
           <img
-            src="/logos/dash.png"
+            src="https://i.postimg.cc/yxBJQ7z6/20260225_142518.png"
             alt="DASH.MA"
-            className="h-10 mb-6"
-            onError={(e) => {
-              e.target.onerror = null;
-              e.target.src = "https://picsum.photos/seed/dash/100/40";
-            }}
+            className="h-16 mb-6"
           />
           <p className="text-muted text-sm leading-relaxed max-w-sm">
             {t("hero.subtitle")}

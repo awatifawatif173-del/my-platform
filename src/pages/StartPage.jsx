@@ -127,13 +127,9 @@ export default function StartPage() {
             <span className="font-medium">Back to Home</span>
           </Link>
           <img
-            src="/logos/dash.png"
+            src="https://i.postimg.cc/yxBJQ7z6/20260225_142518.png"
             alt="DASH.MA"
-            className="h-6 invert"
-            onError={(e) => {
-              e.target.onerror = null;
-              e.target.src = "https://picsum.photos/seed/dash/100/40";
-            }}
+            className="h-10 invert"
           />
           <div className="text-sm font-semibold text-gray-400">
             Step {step} of 4
