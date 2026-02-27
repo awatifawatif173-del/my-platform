@@ -43,7 +43,7 @@ export default function Navbar() {
           <img
             src="https://i.postimg.cc/yxBJQ7z6/20260225_142518.png"
             alt="DASH.MA"
-            className="h-12"
+            className="h-[120px]"
           />
         </Link>
 

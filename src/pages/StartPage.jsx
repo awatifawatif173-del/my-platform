@@ -129,7 +129,7 @@ export default function StartPage() {
           <img
             src="https://i.postimg.cc/yxBJQ7z6/20260225_142518.png"
             alt="DASH.MA"
-            className="h-10 invert"
+            className="h-[120px] invert"
           />
           <div className="text-sm font-semibold text-gray-400">
             Step {step} of 4

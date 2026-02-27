@@ -11,7 +11,7 @@ export default function Footer() {
           <img
             src="https://i.postimg.cc/yxBJQ7z6/20260225_142518.png"
             alt="DASH.MA"
-            className="h-16 mb-6"
+            className="h-[120px] mb-6"
           />
           <p className="text-muted text-sm leading-relaxed max-w-sm">
             {t("hero.subtitle")}

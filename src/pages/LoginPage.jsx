@@ -45,7 +45,7 @@ export default function LoginPage() {
         <img
           src="https://i.postimg.cc/yxBJQ7z6/20260225_142518.png"
           alt="DASH.MA"
-          className="h-20 mx-auto mb-10"
+          className="h-[120px] mx-auto mb-10"
         />
 
         {error && (
