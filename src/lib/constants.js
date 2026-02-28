@@ -151,7 +151,7 @@ export const TESTIMONIALS = [
     name: "Client 1",
     role: "Influencer",
     rating: 5,
-    text: "How was your overall experience working with Dash.ma's editors?",
+    text: "How was your overall experience working with Qas's editors?",
     avatar: "/images/testimonial-1.jpg",
   },
   {
@@ -167,7 +167,7 @@ export const TESTIMONIALS = [
     name: "Client 3",
     role: "Content Creator",
     rating: 5,
-    text: "Shwiya mn clients dyalna f dash.ma",
+    text: "Shwiya mn clients dyalna f qas",
     avatar: "/images/testimonial-3.jpg",
   },
 ];

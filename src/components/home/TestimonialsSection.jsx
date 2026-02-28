@@ -25,8 +25,8 @@ export default function TestimonialsSection() {
       <div className="max-w-7xl mx-auto text-center mb-20">
         <h2 className="text-4xl md:text-5xl font-bold text-white mb-6 tracking-tight">
           {language === "ar"
-            ? "Shwiya mn clients dyalna f dash.ma"
-            : "Some of our clients at dash.ma"}
+            ? "Shwiya mn clients dyalna f Qas"
+            : "Some of our clients at Qas"}
         </h2>
       </div>
 

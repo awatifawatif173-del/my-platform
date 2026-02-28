@@ -107,7 +107,7 @@ async function startServer() {
       return res.status(400).json({ error: "Missing required fields" });
     }
 
-    const orderId = `DASH-${Date.now()}`;
+    const orderId = `Qas-${Date.now()}`;
 
     try {
       await appendToGoogleSheets("Orders", {

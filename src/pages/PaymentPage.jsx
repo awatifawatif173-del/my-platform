@@ -227,7 +227,7 @@ export default function PaymentPage() {
                         Beneficiary Name
                       </p>
                       <p className="text-xl font-black text-black bg-white px-4 py-3 rounded-xl border border-orange-200">
-                        DASH.MA
+                        Qas
                       </p>
                     </div>
                     <div>

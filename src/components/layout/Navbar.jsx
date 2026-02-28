@@ -41,9 +41,9 @@ export default function Navbar() {
       <div className="max-w-7xl mx-auto px-4 h-full flex items-center justify-between">
         <Link to="/" className="flex items-center">
           <img
-            src="https://i.postimg.cc/yxBJQ7z6/20260225_142518.png"
-            alt="DASH.MA"
-            className="h-[120px]"
+            src="https://i.postimg.cc/nhfF0h4Q/20260228_134411.png"
+            alt="Qas"
+            className="h-[45px] mr-[15px]"
           />
         </Link>
 

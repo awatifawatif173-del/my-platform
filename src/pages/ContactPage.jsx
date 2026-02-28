@@ -66,10 +66,10 @@ export default function ContactPage() {
                 {t("contact.email_text")}
               </p>
               <a
-                href="mailto:contact@dash.ma"
+                href="mailto:contact@qas.ma"
                 className="text-2xl font-bold text-black hover:text-primary transition-colors flex items-center gap-3"
               >
-                <Mail size={28} className="text-primary" /> contact@dash.ma
+                <Mail size={28} className="text-primary" /> contact@qas.ma
               </a>
             </div>
 

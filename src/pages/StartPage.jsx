@@ -127,9 +127,9 @@ export default function StartPage() {
             <span className="font-medium">Back to Home</span>
           </Link>
           <img
-            src="https://i.postimg.cc/yxBJQ7z6/20260225_142518.png"
-            alt="DASH.MA"
-            className="h-[120px] invert"
+            src="https://i.postimg.cc/nhfF0h4Q/20260228_134411.png"
+            alt="Qas"
+            className="h-[45px] invert"
           />
           <div className="text-sm font-semibold text-gray-400">
             Step {step} of 4

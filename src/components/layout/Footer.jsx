@@ -9,9 +9,9 @@ export default function Footer() {
       <div className="max-w-7xl mx-auto px-4 grid grid-cols-1 md:grid-cols-3 gap-12">
         <div>
           <img
-            src="https://i.postimg.cc/yxBJQ7z6/20260225_142518.png"
-            alt="DASH.MA"
-            className="h-[120px] mb-6"
+            src="https://i.postimg.cc/nhfF0h4Q/20260228_134411.png"
+            alt="Qas"
+            className="h-[45px] mb-6"
           />
           <p className="text-muted text-sm leading-relaxed max-w-sm">
             {t("hero.subtitle")}
@@ -79,7 +79,7 @@ export default function Footer() {
 
       <div className="max-w-7xl mx-auto px-4 mt-16 pt-8 border-t border-dark-border flex flex-col md:flex-row items-center justify-between">
         <p className="text-muted text-sm">
-          © {new Date().getFullYear()} Dash.ma. All rights reserved.
+          © {new Date().getFullYear()} Qas. All rights reserved.
         </p>
         <div className="flex items-center gap-4 mt-4 md:mt-0">
           <Link

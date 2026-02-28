@@ -43,9 +43,9 @@ export default function LoginPage() {
         <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-primary/20 via-primary to-primary/20"></div>
 
         <img
-          src="https://i.postimg.cc/yxBJQ7z6/20260225_142518.png"
-          alt="DASH.MA"
-          className="h-[120px] mx-auto mb-10"
+          src="https://i.postimg.cc/nhfF0h4Q/20260228_134411.png"
+          alt="Qas"
+          className="h-[45px] mx-auto mb-10"
         />
 
         {error && (
@@ -62,7 +62,7 @@ export default function LoginPage() {
             <input
               type="email"
               className="w-full bg-dark-card border border-dark-border text-white rounded-xl px-4 py-4 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none transition-all"
-              placeholder="admin@dash.ma"
+              placeholder="admin@qas.ma"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
