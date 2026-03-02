@@ -7,7 +7,7 @@ export const translations = {
     "nav.contact": "Contact",
 
     // HERO
-    "hero.title": "The first Moroccan platform for video editing,",
+    "hero.title": "The first AI Moroccan platform for video editing",
     "hero.subtitle":
       "Send your footage, relax, and get results that match your vision",
     "hero.start_editing": "Start Editing",
@@ -162,7 +162,7 @@ export const translations = {
     "nav.contact": "Contact",
 
     // HERO
-    "hero.title": "The first Moroccan platform for video editing,",
+    "hero.title": "The first AI Moroccan platform for video editing",
     "hero.subtitle": "Sift lina lvideo dyalk, w 7na ghn7awluha ltuhfa faniya",
     "hero.start_editing": "Start Editing",
     "hero.become_editor": "Become an Editor",

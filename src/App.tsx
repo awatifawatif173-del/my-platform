@@ -8,6 +8,8 @@ import DashboardPage from "./pages/DashboardPage";
 import ContactPage from "./pages/ContactPage";
 import TeamPage from "./pages/TeamPage";
 import NotFoundPage from "./pages/NotFoundPage";
+import ImageGenPage from "./pages/ImageGenPage";
+import VideoGenPage from "./pages/VideoGenPage";
 import { LanguageProvider } from "./context/LanguageContext";
 import { AuthProvider } from "./context/AuthContext";
 
@@ -20,6 +22,8 @@ export default function App() {
             <Route path="/" element={<HomePage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/start" element={<StartPage />} />
+            <Route path="/image-gen" element={<ImageGenPage />} />
+            <Route path="/video-gen" element={<VideoGenPage />} />
             <Route path="/pricing" element={<PricingPage />} />
             <Route path="/payment" element={<PaymentPage />} />
             <Route path="/dashboard" element={<DashboardPage />} />

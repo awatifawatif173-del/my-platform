@@ -20,7 +20,7 @@ export default function FormatsSection() {
   };
 
   return (
-    <section className="bg-black py-32 px-4 relative overflow-hidden">
+    <section id="formats-section" className="bg-black py-32 px-4 relative overflow-hidden">
       <div className="max-w-5xl mx-auto text-center mb-20">
         <h2 className="text-4xl md:text-5xl font-bold text-white mb-6 tracking-tight">
           {t("formats.title")}
