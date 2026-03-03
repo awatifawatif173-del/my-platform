@@ -3,6 +3,7 @@ import { createServer as createViteServer } from "vite";
 import { put } from "@vercel/blob";
 import { google } from "googleapis";
 import dotenv from "dotenv";
+import { GoogleGenAI, VideoGenerationReferenceType } from "@google/genai";
 
 dotenv.config();
 
@@ -86,7 +87,7 @@ async function startServer() {
   const app = express();
   const PORT = 3000;
 
-  app.use(express.json());
+  app.use(express.json({ limit: '50mb' }));
 
   // API Routes
   app.post("/api/submitForm", async (req, res) => {

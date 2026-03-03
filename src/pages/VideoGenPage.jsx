@@ -1,44 +1,189 @@
-import { useState } from "react";
-import { Upload, Video, Download, Sparkles, Loader2, Play } from "lucide-react";
+import { useState, useRef, useEffect } from "react";
+import { Upload, Video, Download, Sparkles, Loader2, Play, Key } from "lucide-react";
 import Navbar from "../components/layout/Navbar";
+import { GoogleGenAI, VideoGenerationReferenceType } from "@google/genai";
 
 export default function VideoGenPage() {
   const [prompt, setPrompt] = useState("");
   const [style, setStyle] = useState("Cinematic");
   const [voice, setVoice] = useState("Moroccan Darija - Male");
   
+  const [productImage, setProductImage] = useState(null);
+  const [productImagePreview, setProductImagePreview] = useState(null);
+  const [actorImage, setActorImage] = useState(null);
+  const [actorImagePreview, setActorImagePreview] = useState(null);
+  const [locationImage, setLocationImage] = useState(null);
+  const [locationImagePreview, setLocationImagePreview] = useState(null);
+
   const [isGenerating, setIsGenerating] = useState(false);
   const [generatedVideo, setGeneratedVideo] = useState(null);
+  const [error, setError] = useState(null);
+  const [hasApiKey, setHasApiKey] = useState(false);
+
+  const productInputRef = useRef(null);
+  const actorInputRef = useRef(null);
+  const locationInputRef = useRef(null);
+
+  useEffect(() => {
+    const checkApiKey = async () => {
+      if (window.aistudio && await window.aistudio.hasSelectedApiKey()) {
+        setHasApiKey(true);
+      }
+    };
+    checkApiKey();
+  }, []);
+
+  const handleSelectKey = async () => {
+    if (window.aistudio) {
+      await window.aistudio.openSelectKey();
+      setHasApiKey(true);
+    }
+  };
+
+  const resizeImage = (file, maxWidth = 1024, maxHeight = 1024) => {
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          let width = img.width;
+          let height = img.height;
+
+          if (width > height) {
+            if (width > maxWidth) {
+              height = Math.round((height * maxWidth) / width);
+              width = maxWidth;
+            }
+          } else {
+            if (height > maxHeight) {
+              width = Math.round((width * maxHeight) / height);
+              height = maxHeight;
+            }
+          }
+
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, width, height);
+          resolve(canvas.toDataURL(file.type || 'image/jpeg', 0.8));
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  };
+
+  const handleImageUpload = async (e, setFile, setPreview) => {
+    const file = e.target.files[0];
+    if (file) {
+      setFile(file);
+      const resizedDataUrl = await resizeImage(file);
+      setPreview(resizedDataUrl);
+    }
+  };
 
   const handleGenerate = async () => {
+    if (!prompt.trim()) {
+      setError("Please enter a video script/action prompt.");
+      return;
+    }
+
+    if (!hasApiKey) {
+      setError("Please connect your Google Cloud API Key first.");
+      return;
+    }
+
     setIsGenerating(true);
+    setError(null);
     
     try {
-      // API Integration Stub for High-End Video Generation (e.g., Google Veo 3)
-      /*
-      const response = await fetch('/api/generate-video', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          prompt,
-          style,
-          voice,
-          resolution: '1080p',
-          aspectRatio: '16:9',
-          // include uploaded images/assets here
-        })
-      });
-      const data = await response.json();
-      setGeneratedVideo(data.videoUrl);
-      */
+      const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
       
-      // Simulating API call
-      await new Promise(resolve => setTimeout(resolve, 4000));
-      setGeneratedVideo("https://www.w3schools.com/html/mov_bbb.mp4"); // Placeholder video
-    } catch (error) {
-      console.error("Generation failed:", error);
+      const referenceImagesPayload = [];
+      
+      if (productImagePreview) {
+        referenceImagesPayload.push({
+          image: {
+            imageBytes: productImagePreview.split(',')[1],
+            mimeType: productImage?.type || 'image/jpeg',
+          },
+          referenceType: VideoGenerationReferenceType.ASSET,
+        });
+      }
+      
+      if (actorImagePreview) {
+        referenceImagesPayload.push({
+          image: {
+            imageBytes: actorImagePreview.split(',')[1],
+            mimeType: actorImage?.type || 'image/jpeg',
+          },
+          referenceType: VideoGenerationReferenceType.ASSET,
+        });
+      }
+      
+      if (locationImagePreview) {
+        referenceImagesPayload.push({
+          image: {
+            imageBytes: locationImagePreview.split(',')[1],
+            mimeType: locationImage?.type || 'image/jpeg',
+          },
+          referenceType: VideoGenerationReferenceType.ASSET,
+        });
+      }
+
+      const finalPrompt = `Style: ${style}. Voice/Audio: ${voice}. Action: ${prompt}`;
+
+      let operation = await ai.models.generateVideos({
+        model: 'veo-3.1-generate-preview',
+        prompt: finalPrompt,
+        config: {
+          numberOfVideos: 1,
+          referenceImages: referenceImagesPayload.length > 0 ? referenceImagesPayload : undefined,
+          resolution: '720p', // Required for reference images
+          aspectRatio: '16:9'
+        }
+      });
+
+      while (!operation.done) {
+        await new Promise(resolve => setTimeout(resolve, 10000));
+        operation = await ai.operations.getVideosOperation({operation: operation});
+      }
+
+      const downloadLink = operation.response?.generatedVideos?.[0]?.video?.uri;
+      
+      if (downloadLink) {
+        const response = await fetch(downloadLink, {
+          method: 'GET',
+          headers: {
+            'x-goog-api-key': process.env.API_KEY,
+          },
+        });
+        
+        if (response.ok) {
+          const blob = await response.blob();
+          const videoUrl = URL.createObjectURL(blob);
+          setGeneratedVideo(videoUrl);
+        } else {
+          throw new Error("Failed to fetch generated video.");
+        }
+      } else {
+        throw new Error("No video generated.");
+      }
+    } catch (err) {
+      console.error("Generation failed:", err);
+      setError(err.message || "Failed to generate video. Please try again or adjust your prompt.");
     } finally {
       setIsGenerating(false);
+    }
+  };
+
+  const handleDownload = () => {
+    if (generatedVideo) {
+      const a = document.createElement("a");
+      a.href = generatedVideo;
+      a.download = "qas-generated-video.mp4";
+      a.click();
     }
   };
 
@@ -59,19 +204,76 @@ export default function VideoGenPage() {
           <div className="lg:col-span-5 space-y-6 animate-slide-up" style={{ animationDelay: "0.1s" }}>
             <div className="p-6 rounded-3xl bg-white/5 border border-white/10 backdrop-blur-md shadow-2xl">
               
+              {!hasApiKey && (
+                <div className="mb-6 p-4 bg-primary/10 border border-primary/30 rounded-2xl flex flex-col items-center text-center">
+                  <Key className="w-8 h-8 text-primary mb-2" />
+                  <p className="text-sm text-gray-300 mb-4">Connect your Google Cloud API Key to access Veo 3 video generation.</p>
+                  <button 
+                    onClick={handleSelectKey}
+                    className="px-6 py-2 bg-primary text-black font-bold rounded-full hover:bg-primary-hover transition-colors text-sm"
+                  >
+                    Connect API Key
+                  </button>
+                </div>
+              )}
+
               {/* Upload Zones */}
               <div className="grid grid-cols-3 gap-3 mb-6">
-                <div className="border-2 border-dashed border-white/20 rounded-2xl p-4 flex flex-col items-center justify-center text-center hover:border-primary/50 hover:bg-white/5 transition-all cursor-pointer group">
-                  <Upload className="w-6 h-6 text-gray-400 group-hover:text-primary mb-2 transition-colors" />
-                  <span className="text-xs font-medium text-gray-300">Product</span>
+                <div 
+                  onClick={() => productInputRef.current?.click()}
+                  className="border-2 border-dashed border-white/20 rounded-2xl p-4 flex flex-col items-center justify-center text-center hover:border-primary/50 hover:bg-white/5 transition-all cursor-pointer group relative overflow-hidden min-h-[100px]"
+                >
+                  <input 
+                    type="file" 
+                    ref={productInputRef} 
+                    className="hidden" 
+                    accept="image/*"
+                    onChange={(e) => handleImageUpload(e, setProductImage, setProductImagePreview)}
+                  />
+                  {productImagePreview ? (
+                    <img src={productImagePreview} alt="Product" className="absolute inset-0 w-full h-full object-cover opacity-50 group-hover:opacity-30 transition-opacity" />
+                  ) : (
+                    <Upload className="w-6 h-6 text-gray-400 group-hover:text-primary mb-2 transition-colors relative z-10" />
+                  )}
+                  <span className="text-xs font-medium text-gray-300 relative z-10">{productImagePreview ? 'Change' : 'Product'}</span>
                 </div>
-                <div className="border-2 border-dashed border-white/20 rounded-2xl p-4 flex flex-col items-center justify-center text-center hover:border-primary/50 hover:bg-white/5 transition-all cursor-pointer group">
-                  <Upload className="w-6 h-6 text-gray-400 group-hover:text-primary mb-2 transition-colors" />
-                  <span className="text-xs font-medium text-gray-300">Actor</span>
+                
+                <div 
+                  onClick={() => actorInputRef.current?.click()}
+                  className="border-2 border-dashed border-white/20 rounded-2xl p-4 flex flex-col items-center justify-center text-center hover:border-primary/50 hover:bg-white/5 transition-all cursor-pointer group relative overflow-hidden min-h-[100px]"
+                >
+                  <input 
+                    type="file" 
+                    ref={actorInputRef} 
+                    className="hidden" 
+                    accept="image/*"
+                    onChange={(e) => handleImageUpload(e, setActorImage, setActorImagePreview)}
+                  />
+                  {actorImagePreview ? (
+                    <img src={actorImagePreview} alt="Actor" className="absolute inset-0 w-full h-full object-cover opacity-50 group-hover:opacity-30 transition-opacity" />
+                  ) : (
+                    <Upload className="w-6 h-6 text-gray-400 group-hover:text-primary mb-2 transition-colors relative z-10" />
+                  )}
+                  <span className="text-xs font-medium text-gray-300 relative z-10">{actorImagePreview ? 'Change' : 'Actor'}</span>
                 </div>
-                <div className="border-2 border-dashed border-white/20 rounded-2xl p-4 flex flex-col items-center justify-center text-center hover:border-primary/50 hover:bg-white/5 transition-all cursor-pointer group">
-                  <Upload className="w-6 h-6 text-gray-400 group-hover:text-primary mb-2 transition-colors" />
-                  <span className="text-xs font-medium text-gray-300">Location</span>
+                
+                <div 
+                  onClick={() => locationInputRef.current?.click()}
+                  className="border-2 border-dashed border-white/20 rounded-2xl p-4 flex flex-col items-center justify-center text-center hover:border-primary/50 hover:bg-white/5 transition-all cursor-pointer group relative overflow-hidden min-h-[100px]"
+                >
+                  <input 
+                    type="file" 
+                    ref={locationInputRef} 
+                    className="hidden" 
+                    accept="image/*"
+                    onChange={(e) => handleImageUpload(e, setLocationImage, setLocationImagePreview)}
+                  />
+                  {locationImagePreview ? (
+                    <img src={locationImagePreview} alt="Location" className="absolute inset-0 w-full h-full object-cover opacity-50 group-hover:opacity-30 transition-opacity" />
+                  ) : (
+                    <Upload className="w-6 h-6 text-gray-400 group-hover:text-primary mb-2 transition-colors relative z-10" />
+                  )}
+                  <span className="text-xs font-medium text-gray-300 relative z-10">{locationImagePreview ? 'Change' : 'Location'}</span>
                 </div>
               </div>
 
@@ -119,16 +321,22 @@ export default function VideoGenPage() {
                 />
               </div>
 
+              {error && (
+                <div className="mb-4 p-3 bg-red-500/10 border border-red-500/30 rounded-xl text-red-400 text-sm text-center">
+                  {error}
+                </div>
+              )}
+
               {/* Action Button */}
               <button
                 onClick={handleGenerate}
-                disabled={isGenerating}
+                disabled={isGenerating || !hasApiKey}
                 className="w-full py-4 rounded-xl font-bold text-lg flex items-center justify-center gap-2 transition-all shadow-lg bg-primary text-black hover:bg-primary-hover hover:scale-[1.02] shadow-[0_0_20px_rgba(181,254,83,0.2)] disabled:opacity-70 disabled:hover:scale-100"
               >
                 {isGenerating ? (
                   <>
                     <Loader2 className="w-5 h-5 animate-spin" />
-                    Generating Video...
+                    Analyzing & Generating...
                   </>
                 ) : (
                   <>
@@ -147,6 +355,7 @@ export default function VideoGenPage() {
                 <div className="flex flex-col items-center text-primary">
                   <div className="w-16 h-16 border-4 border-primary/30 border-t-primary rounded-full animate-spin mb-4 shadow-[0_0_30px_rgba(181,254,83,0.5)]"></div>
                   <p className="font-medium animate-pulse">Rendering realistic video...</p>
+                  <p className="text-xs text-gray-500 mt-2">This may take a few minutes</p>
                 </div>
               ) : generatedVideo ? (
                 <div className="w-full h-full flex flex-col items-center justify-center">
@@ -160,7 +369,10 @@ export default function VideoGenPage() {
                       muted
                     />
                   </div>
-                  <button className="mt-6 px-8 py-3 rounded-full bg-white text-black font-bold flex items-center gap-2 hover:bg-gray-200 transition-colors">
+                  <button 
+                    onClick={handleDownload}
+                    className="mt-6 px-8 py-3 rounded-full bg-white text-black font-bold flex items-center gap-2 hover:bg-gray-200 transition-colors"
+                  >
                     <Download className="w-5 h-5" />
                     Download High-Quality Video
                   </button>
