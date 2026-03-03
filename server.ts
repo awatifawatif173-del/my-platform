@@ -84,7 +84,7 @@ async function updateGoogleSheets(sheetName: string, orderId: string, updates: a
 }
 
 const app = express();
-const PORT = process.env.PORT || 3000;
+const PORT = Number(process.env.PORT) || 3000;
 
 app.use(express.json({ limit: '50mb' }));
 
@@ -176,7 +176,7 @@ app.post("/api/generate-video", async (req, res) => {
   try {
     const { prompt, style, voice, productImage, actorImage, locationImage } = req.body;
     
-    const apiKey = req.headers['x-api-key'] || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
+    const apiKey = (req.headers['x-api-key'] as string) || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
     if (!apiKey) {
       return res.status(500).json({ error: "API key is missing. Please configure GEMINI_API_KEY or GOOGLE_API_KEY in your environment variables, or connect your key in the app." });
     }
@@ -254,7 +254,7 @@ app.get("/api/video-proxy", async (req, res) => {
       return res.status(400).send("Missing URI");
     }
 
-    const apiKey = req.headers['x-api-key'] || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
+    const apiKey = (req.headers['x-api-key'] as string) || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
     if (!apiKey) {
       return res.status(500).send("API key is missing");
     }

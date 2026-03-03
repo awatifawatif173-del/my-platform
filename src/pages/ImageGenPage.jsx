@@ -1,5 +1,5 @@
 import { useState, useRef } from "react";
-import { Upload, Image as ImageIcon, Download, Sparkles, Loader2 } from "lucide-react";
+import { Upload, Image as ImageIcon, Download, Sparkles, Loader2, Key } from "lucide-react";
 import Navbar from "../components/layout/Navbar";
 
 export default function ImageGenPage() {
@@ -17,6 +17,20 @@ export default function ImageGenPage() {
   const [generatedImage, setGeneratedImage] = useState(null);
   const [buttonState, setButtonState] = useState("generate"); // "generate", "download", "modify"
   const [error, setError] = useState(null);
+  const [customApiKey, setCustomApiKey] = useState("");
+  const [showApiKeyInput, setShowApiKeyInput] = useState(false);
+
+  useEffect(() => {
+    const storedKey = localStorage.getItem("qasma_api_key");
+    if (storedKey) {
+      setCustomApiKey(storedKey);
+    }
+  }, []);
+
+  const handleSaveApiKey = () => {
+    localStorage.setItem("qasma_api_key", customApiKey);
+    setShowApiKeyInput(false);
+  };
 
   const productInputRef = useRef(null);
   const referenceInputRef = useRef(null);
@@ -108,11 +122,19 @@ export default function ImageGenPage() {
 
       const response = await fetch('/api/generate-image', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 
+          'Content-Type': 'application/json',
+          ...(customApiKey ? { 'x-api-key': customApiKey } : {})
+        },
         body: JSON.stringify(payload)
       });
 
-      const data = await response.json();
+      let data;
+      try {
+        data = await response.json();
+      } catch (e) {
+        throw new Error("Service Connection Pending. The server returned an invalid response.");
+      }
 
       if (response.ok && data.imageUrl) {
         setGeneratedImage(data.imageUrl);
@@ -153,6 +175,43 @@ export default function ImageGenPage() {
           <div className="lg:col-span-5 space-y-6 animate-slide-up" style={{ animationDelay: "0.1s" }}>
             <div className="p-6 rounded-3xl bg-white/5 border border-white/10 backdrop-blur-md shadow-2xl">
               
+              <div className="mb-6 p-4 bg-primary/10 border border-primary/30 rounded-2xl flex flex-col items-center text-center">
+                <Key className="w-8 h-8 text-primary mb-2" />
+                <p className="text-sm text-gray-300 mb-4">Connect your Google Cloud API Key to access high-end image generation models.</p>
+                {!showApiKeyInput ? (
+                  <button 
+                    onClick={() => setShowApiKeyInput(true)}
+                    className="px-6 py-2 bg-primary text-black font-bold rounded-full hover:bg-primary-hover transition-colors text-sm"
+                  >
+                    {customApiKey ? "Update API Key" : "Connect API Key"}
+                  </button>
+                ) : (
+                  <div className="w-full flex flex-col gap-2">
+                    <input 
+                      type="password" 
+                      value={customApiKey}
+                      onChange={(e) => setCustomApiKey(e.target.value)}
+                      placeholder="Enter Google API Key"
+                      className="w-full bg-black/50 border border-white/10 rounded-xl px-4 py-2 text-white focus:border-primary outline-none"
+                    />
+                    <div className="flex gap-2 justify-center">
+                      <button 
+                        onClick={handleSaveApiKey}
+                        className="px-4 py-2 bg-primary text-black font-bold rounded-full hover:bg-primary-hover transition-colors text-sm"
+                      >
+                        Save
+                      </button>
+                      <button 
+                        onClick={() => setShowApiKeyInput(false)}
+                        className="px-4 py-2 bg-white/10 text-white font-bold rounded-full hover:bg-white/20 transition-colors text-sm"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
               {/* Upload Zones */}
               <div className="grid grid-cols-2 gap-4 mb-6">
                 <div 
