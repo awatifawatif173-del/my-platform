@@ -1,7 +1,6 @@
-import { useState, useRef, useEffect } from "react";
-import { Upload, Video, Download, Sparkles, Loader2, Play, Key } from "lucide-react";
+import { useState, useRef } from "react";
+import { Upload, Video, Download, Sparkles, Loader2, Play } from "lucide-react";
 import Navbar from "../components/layout/Navbar";
-import { GoogleGenAI, VideoGenerationReferenceType } from "@google/genai";
 
 export default function VideoGenPage() {
   const [prompt, setPrompt] = useState("");
@@ -18,27 +17,10 @@ export default function VideoGenPage() {
   const [isGenerating, setIsGenerating] = useState(false);
   const [generatedVideo, setGeneratedVideo] = useState(null);
   const [error, setError] = useState(null);
-  const [hasApiKey, setHasApiKey] = useState(false);
 
   const productInputRef = useRef(null);
   const actorInputRef = useRef(null);
   const locationInputRef = useRef(null);
-
-  useEffect(() => {
-    const checkApiKey = async () => {
-      if (window.aistudio && await window.aistudio.hasSelectedApiKey()) {
-        setHasApiKey(true);
-      }
-    };
-    checkApiKey();
-  }, []);
-
-  const handleSelectKey = async () => {
-    if (window.aistudio) {
-      await window.aistudio.openSelectKey();
-      setHasApiKey(true);
-    }
-  };
 
   const resizeImage = (file, maxWidth = 1024, maxHeight = 1024) => {
     return new Promise((resolve) => {
@@ -89,86 +71,49 @@ export default function VideoGenPage() {
       return;
     }
 
-    if (!hasApiKey) {
-      setError("Please connect your Google Cloud API Key first.");
-      return;
-    }
-
     setIsGenerating(true);
     setError(null);
     
     try {
-      const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
-      
-      const referenceImagesPayload = [];
+      const payload = {
+        prompt,
+        style,
+        voice,
+      };
       
       if (productImagePreview) {
-        referenceImagesPayload.push({
-          image: {
-            imageBytes: productImagePreview.split(',')[1],
-            mimeType: productImage?.type || 'image/jpeg',
-          },
-          referenceType: VideoGenerationReferenceType.ASSET,
-        });
+        payload.productImage = {
+          data: productImagePreview.split(',')[1],
+          mimeType: productImage.type || 'image/jpeg',
+        };
       }
       
       if (actorImagePreview) {
-        referenceImagesPayload.push({
-          image: {
-            imageBytes: actorImagePreview.split(',')[1],
-            mimeType: actorImage?.type || 'image/jpeg',
-          },
-          referenceType: VideoGenerationReferenceType.ASSET,
-        });
+        payload.actorImage = {
+          data: actorImagePreview.split(',')[1],
+          mimeType: actorImage.type || 'image/jpeg',
+        };
       }
       
       if (locationImagePreview) {
-        referenceImagesPayload.push({
-          image: {
-            imageBytes: locationImagePreview.split(',')[1],
-            mimeType: locationImage?.type || 'image/jpeg',
-          },
-          referenceType: VideoGenerationReferenceType.ASSET,
-        });
+        payload.locationImage = {
+          data: locationImagePreview.split(',')[1],
+          mimeType: locationImage.type || 'image/jpeg',
+        };
       }
 
-      const finalPrompt = `Style: ${style}. Voice/Audio: ${voice}. Action: ${prompt}`;
-
-      let operation = await ai.models.generateVideos({
-        model: 'veo-3.1-generate-preview',
-        prompt: finalPrompt,
-        config: {
-          numberOfVideos: 1,
-          referenceImages: referenceImagesPayload.length > 0 ? referenceImagesPayload : undefined,
-          resolution: '720p', // Required for reference images
-          aspectRatio: '16:9'
-        }
+      const response = await fetch('/api/generate-video', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
       });
 
-      while (!operation.done) {
-        await new Promise(resolve => setTimeout(resolve, 10000));
-        operation = await ai.operations.getVideosOperation({operation: operation});
-      }
+      const data = await response.json();
 
-      const downloadLink = operation.response?.generatedVideos?.[0]?.video?.uri;
-      
-      if (downloadLink) {
-        const response = await fetch(downloadLink, {
-          method: 'GET',
-          headers: {
-            'x-goog-api-key': process.env.API_KEY,
-          },
-        });
-        
-        if (response.ok) {
-          const blob = await response.blob();
-          const videoUrl = URL.createObjectURL(blob);
-          setGeneratedVideo(videoUrl);
-        } else {
-          throw new Error("Failed to fetch generated video.");
-        }
+      if (response.ok && data.videoUrl) {
+        setGeneratedVideo(data.videoUrl);
       } else {
-        throw new Error("No video generated.");
+        throw new Error(data.error || "No video generated.");
       }
     } catch (err) {
       console.error("Generation failed:", err);
@@ -204,19 +149,6 @@ export default function VideoGenPage() {
           <div className="lg:col-span-5 space-y-6 animate-slide-up" style={{ animationDelay: "0.1s" }}>
             <div className="p-6 rounded-3xl bg-white/5 border border-white/10 backdrop-blur-md shadow-2xl">
               
-              {!hasApiKey && (
-                <div className="mb-6 p-4 bg-primary/10 border border-primary/30 rounded-2xl flex flex-col items-center text-center">
-                  <Key className="w-8 h-8 text-primary mb-2" />
-                  <p className="text-sm text-gray-300 mb-4">Connect your Google Cloud API Key to access Veo 3 video generation.</p>
-                  <button 
-                    onClick={handleSelectKey}
-                    className="px-6 py-2 bg-primary text-black font-bold rounded-full hover:bg-primary-hover transition-colors text-sm"
-                  >
-                    Connect API Key
-                  </button>
-                </div>
-              )}
-
               {/* Upload Zones */}
               <div className="grid grid-cols-3 gap-3 mb-6">
                 <div 
@@ -330,7 +262,7 @@ export default function VideoGenPage() {
               {/* Action Button */}
               <button
                 onClick={handleGenerate}
-                disabled={isGenerating || !hasApiKey}
+                disabled={isGenerating}
                 className="w-full py-4 rounded-xl font-bold text-lg flex items-center justify-center gap-2 transition-all shadow-lg bg-primary text-black hover:bg-primary-hover hover:scale-[1.02] shadow-[0_0_20px_rgba(181,254,83,0.2)] disabled:opacity-70 disabled:hover:scale-100"
               >
                 {isGenerating ? (
