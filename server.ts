@@ -93,7 +93,7 @@ app.post("/api/generate-image", async (req, res) => {
     try {
       const { prompt, quality, lighting, background, productImage, referenceImage } = req.body;
       
-      const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
+      const apiKey = (req.headers['x-api-key'] as string) || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
       if (!apiKey) {
         return res.status(500).json({ error: "API key is missing. Please configure GEMINI_API_KEY or GOOGLE_API_KEY in your environment variables." });
       }
@@ -261,7 +261,7 @@ app.get("/api/video-proxy", async (req, res) => {
 
       const response = await fetch(uri, {
         headers: {
-          'x-goog-api-key': apiKey,
+          'x-goog-api-key': ((req.headers['x-api-key'] as string) || apiKey) as string,
         },
       });
 
