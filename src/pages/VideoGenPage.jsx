@@ -125,22 +125,39 @@ export default function VideoGenPage() {
         body: JSON.stringify(payload)
       });
 
-      let data;
-      try {
-        data = await response.json();
-      } catch (e) {
-        throw new Error("Service Connection Pending. The server returned an invalid response.");
-      }
+      const data = await response.json();
 
-      if (response.ok && data.videoUrl) {
-        setGeneratedVideo(data.videoUrl);
+      if (response.ok && data.operationName) {
+        pollVideoStatus(data.operationName);
       } else {
-        throw new Error(data.error || "No video generated.");
+        throw new Error(data.error || "Failed to initiate video generation.");
       }
     } catch (err) {
       console.error("Generation failed:", err);
       setError(err.message || "Failed to generate video. Please try again or adjust your prompt.");
-    } finally {
+      setIsGenerating(false);
+    }
+  };
+
+  const pollVideoStatus = async (operationName) => {
+    try {
+      const response = await fetch(`/api/video-status/${encodeURIComponent(operationName)}`);
+      const data = await response.json();
+
+      if (data.done) {
+        if (data.videoUrl) {
+          setGeneratedVideo(data.videoUrl);
+          setIsGenerating(false);
+        } else {
+          throw new Error(data.error?.message || "Video generation failed.");
+        }
+      } else {
+        // Continue polling
+        setTimeout(() => pollVideoStatus(operationName), 10000);
+      }
+    } catch (err) {
+      console.error("Polling failed:", err);
+      setError(err.message || "Failed to check video status.");
       setIsGenerating(false);
     }
   };

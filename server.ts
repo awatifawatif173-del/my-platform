@@ -83,6 +83,17 @@ async function updateGoogleSheets(sheetName: string, orderId: string, updates: a
   }
 }
 
+async function getAuthClient() {
+  if (!process.env.GOOGLE_SERVICE_ACCOUNT_KEY) {
+    throw new Error("GOOGLE_SERVICE_ACCOUNT_KEY is missing.");
+  }
+  const auth = new google.auth.GoogleAuth({
+    credentials: JSON.parse(process.env.GOOGLE_SERVICE_ACCOUNT_KEY),
+    scopes: ["https://www.googleapis.com/auth/cloud-platform"],
+  });
+  return await auth.getClient();
+}
+
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 
@@ -90,162 +101,94 @@ app.use(express.json({ limit: '50mb' }));
 
 // API Routes
 app.post("/api/generate-image", async (req, res) => {
-    try {
-      const { prompt, quality, lighting, background, productImage, referenceImage } = req.body;
-      
-      const apiKey = (req.headers['x-api-key'] as string) || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
-      if (!apiKey) {
-        return res.status(500).json({ error: "API key is missing. Please configure GEMINI_API_KEY or GOOGLE_API_KEY in your environment variables." });
-      }
-      
-      const ai = new GoogleGenAI({ apiKey });
-      const finalPrompt = `Generate a high-quality product image. Quality: ${quality}. Lighting: ${lighting}. Background: ${background}. Description: ${prompt}`;
-
-      if (productImage || referenceImage) {
-        const parts = [];
-        
-        if (productImage) {
-          parts.push({
-            inlineData: {
-              data: productImage.data,
-              mimeType: productImage.mimeType,
-            }
-          });
-        }
-        
-        if (referenceImage) {
-          parts.push({
-            inlineData: {
-              data: referenceImage.data,
-              mimeType: referenceImage.mimeType,
-            }
-          });
-        }
-        
-        parts.push({ text: finalPrompt });
-
-        const response = await ai.models.generateContent({
-          model: 'gemini-2.5-flash-image',
-          contents: { parts },
-          config: {
-            imageConfig: {
-              aspectRatio: "1:1"
-            }
-          }
-        });
-
-        let imageUrl = null;
-        for (const part of response.candidates?.[0]?.content?.parts || []) {
-          if (part.inlineData) {
-            imageUrl = `data:${part.inlineData.mimeType};base64,${part.inlineData.data}`;
-            break;
-          }
-        }
-
-        if (imageUrl) {
-          return res.status(200).json({ success: true, imageUrl });
-        } else {
-          throw new Error("No image generated.");
-        }
-      } else {
-        const response = await ai.models.generateImages({
-            model: 'imagen-4.0-generate-001',
-            prompt: finalPrompt,
-            config: {
-              numberOfImages: 1,
-              outputMimeType: 'image/jpeg',
-              aspectRatio: '1:1',
-            },
-        });
-
-        if (response.generatedImages && response.generatedImages.length > 0) {
-          const base64EncodeString = response.generatedImages[0].image.imageBytes;
-          const imageUrl = `data:image/jpeg;base64,${base64EncodeString}`;
-          return res.status(200).json({ success: true, imageUrl });
-        } else {
-          throw new Error("No image generated.");
-        }
-      }
-    } catch (error) {
-      console.error("Image generation error:", error);
-      return res.status(500).json({ error: error.message || "Failed to generate image. Please check your prompt and try again." });
-    }
-  });
-
-app.post("/api/generate-video", async (req, res) => {
   try {
-    const { prompt, style, voice, productImage, actorImage, locationImage } = req.body;
+    const { prompt, quality, lighting, background } = req.body;
     
-    const apiKey = (req.headers['x-api-key'] as string) || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
-    if (!apiKey) {
-      return res.status(500).json({ error: "API key is missing. Please configure GEMINI_API_KEY or GOOGLE_API_KEY in your environment variables, or connect your key in the app." });
-    }
-      
-      const ai = new GoogleGenAI({ apiKey });
-      
-      const referenceImagesPayload = [];
-      
-      if (productImage) {
-        referenceImagesPayload.push({
-          image: {
-            imageBytes: productImage.data,
-            mimeType: productImage.mimeType,
-          },
-          referenceType: VideoGenerationReferenceType.ASSET,
-        });
-      }
-      
-      if (actorImage) {
-        referenceImagesPayload.push({
-          image: {
-            imageBytes: actorImage.data,
-            mimeType: actorImage.mimeType,
-          },
-          referenceType: VideoGenerationReferenceType.ASSET,
-        });
-      }
-      
-      if (locationImage) {
-        referenceImagesPayload.push({
-          image: {
-            imageBytes: locationImage.data,
-            mimeType: locationImage.mimeType,
-          },
-          referenceType: VideoGenerationReferenceType.ASSET,
-        });
-      }
+    const authClient = await getAuthClient();
+    const projectId = JSON.parse(process.env.GOOGLE_SERVICE_ACCOUNT_KEY!).project_id;
+    const location = "us-central1"; 
+    
+    const aiplatform = google.aiplatform({ version: 'v1', auth: authClient });
+    
+    const finalPrompt = `Generate a high-quality product image. Quality: ${quality}. Lighting: ${lighting}. Background: ${background}. Description: ${prompt}. (If the prompt is in Darija or Arabic, process it accurately.)`;
 
-      const finalPrompt = `Style: ${style}. Voice/Audio: ${voice}. Action: ${prompt}`;
+    const response = await aiplatform.projects.locations.publishers.models.predict({
+      endpoint: `projects/${projectId}/locations/${location}/publishers/google/models/imagen-3.0-generate-001`,
+      requestBody: {
+        instances: [{ prompt: finalPrompt }],
+        parameters: { sampleCount: 1 }
+      }
+    });
 
-      let operation = await ai.models.generateVideos({
-        model: 'veo-3.1-generate-preview',
-        prompt: finalPrompt,
-        config: {
-          numberOfVideos: 1,
-          referenceImages: referenceImagesPayload.length > 0 ? referenceImagesPayload : undefined,
-          resolution: '720p',
-          aspectRatio: '16:9'
-        }
+    const imageUrl = response.data.predictions[0].bytesBase64Encoded;
+    return res.status(200).json({ success: true, imageUrl: `data:image/jpeg;base64,${imageUrl}` });
+  } catch (error) {
+    console.error("Image generation error:", error);
+    return res.status(500).json({ error: "Failed to generate image." });
+  }
+});
+
+  app.post("/api/generate-video", async (req, res) => {
+    try {
+      const { prompt, style, voice } = req.body;
+      
+      const authClient = await getAuthClient();
+      const credentials = JSON.parse(process.env.GOOGLE_APPLICATION_CREDENTIALS!);
+      const projectId = credentials.project_id;
+      const location = "us-central1"; 
+      
+      const accessToken = await (authClient as any).getAccessToken();
+
+      const finalPrompt = `Style: ${style}. Voice/Audio: ${voice}. Action: ${prompt}. (If the prompt is in Darija or Arabic, process it accurately.)`;
+
+      const response = await fetch(`https://${location}-aiplatform.googleapis.com/v1/projects/${projectId}/locations/${location}/publishers/google/models/veo-001:predictLongRunning`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${accessToken.token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          instances: [{ prompt: finalPrompt }],
+          parameters: { sampleCount: 1 }
+        })
       });
 
-      while (!operation.done) {
-        await new Promise(resolve => setTimeout(resolve, 10000));
-        operation = await ai.operations.getVideosOperation({operation: operation});
+      if (!response.ok) {
+        const errorText = await response.text();
+        throw new Error(`Vertex AI Error: ${response.status} - ${errorText}`);
       }
 
-      const downloadLink = operation.response?.generatedVideos?.[0]?.video?.uri;
-      
-      if (downloadLink) {
-        const proxyUrl = `/api/video-proxy?uri=${encodeURIComponent(downloadLink)}`;
-        return res.status(200).json({ success: true, videoUrl: proxyUrl });
-      } else {
-        throw new Error("No video generated.");
-      }
-    } catch (error) {
+      const data = await response.json();
+      return res.status(200).json({ success: true, operationName: data.name });
+    } catch (error: any) {
       console.error("Video generation error:", error);
-      return res.status(500).json({ error: error.message || "Failed to generate video. Please check your prompt and try again." });
+      return res.status(500).json({ error: error.message || "Failed to generate video." });
     }
   });
+
+app.get("/api/video-status/:operationName", async (req, res) => {
+  try {
+    const { operationName } = req.params;
+    const authClient = await getAuthClient();
+    const aiplatform = google.aiplatform({ version: 'v1', auth: authClient });
+    
+    const response = await aiplatform.projects.locations.operations.get({
+      name: decodeURIComponent(operationName)
+    });
+
+    const operation = response.data;
+    if (operation.done && operation.response?.generatedVideos?.[0]?.video?.uri) {
+      const downloadLink = operation.response.generatedVideos[0].video.uri;
+      const proxyUrl = `/api/video-proxy?uri=${encodeURIComponent(downloadLink)}`;
+      return res.status(200).json({ ...operation, videoUrl: proxyUrl });
+    }
+
+    return res.status(200).json(operation);
+  } catch (error: any) {
+    console.error("Video status error:", error);
+    return res.status(500).json({ error: error.message || "Failed to get video status." });
+  }
+});
 
 app.get("/api/video-proxy", async (req, res) => {
   try {
@@ -254,42 +197,40 @@ app.get("/api/video-proxy", async (req, res) => {
       return res.status(400).send("Missing URI");
     }
 
-    const apiKey = (req.headers['x-api-key'] as string) || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
-    if (!apiKey) {
-      return res.status(500).send("API key is missing");
+    const authClient = await getAuthClient();
+    const headers = await authClient.getRequestHeaders();
+
+    const response = await fetch(uri, {
+      headers: {
+        ...headers
+      },
+    });
+
+    if (!response.ok) {
+      return res.status(response.status).send("Failed to fetch video");
     }
 
-      const response = await fetch(uri, {
-        headers: {
-          'x-goog-api-key': ((req.headers['x-api-key'] as string) || apiKey) as string,
-        },
-      });
-
-      if (!response.ok) {
-        return res.status(response.status).send("Failed to fetch video");
-      }
-
-      const contentType = response.headers.get('content-type');
-      if (contentType) {
-        res.setHeader('Content-Type', contentType);
-      }
-
-      if (response.body) {
-        const reader = response.body.getReader();
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          res.write(value);
-        }
-        res.end();
-      } else {
-        res.status(500).send("No response body");
-      }
-    } catch (error) {
-      console.error("Video proxy error:", error);
-      res.status(500).send("Failed to proxy video");
+    const contentType = response.headers.get('content-type');
+    if (contentType) {
+      res.setHeader('Content-Type', contentType);
     }
-  });
+
+    if (response.body) {
+      const reader = response.body.getReader();
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        res.write(value);
+      }
+      res.end();
+    } else {
+      res.status(500).send("No response body");
+    }
+  } catch (error: any) {
+    console.error("Video proxy error:", error);
+    res.status(500).send("Failed to proxy video");
+  }
+});
 
   app.post("/api/submitForm", async (req, res) => {
     const {
