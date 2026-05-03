@@ -82,20 +82,38 @@ export const productsList: Product[] = [
 export const reviewsList = [
   {
     rating: 5,
-    text: "J'avais peur de commander en ligne, mais avec le paiement à la livraison j'ai sauté le pas. Le produit est exactement comme décrit, livré en 2 jours. Je recommande !",
+    text: "Qualité exceptionnelle !",
     name: "A. Koné",
     city: "Abidjan"
   },
   {
     rating: 5,
-    text: "Service client excellent, produit de qualité premium. J'ai commandé plusieurs fois et je suis toujours satisfait. Cauri SHOP c'est la référence !",
+    text: "Produit 100% authentique.",
     name: "M. Diallo",
     city: "Dakar"
   },
   {
     rating: 5,
-    text: "Enfin une boutique en ligne sérieuse ! Emballage soigné, livraison rapide, et le produit dépasse mes attentes. Zéro risque comme ils le disent !",
+    text: "Paiement à la livraison 💯",
     name: "F. Ouédraogo",
     city: "Ouagadougou"
+  },
+  {
+    rating: 5,
+    text: "Je recommande vivement !",
+    name: "S. Traoré",
+    city: "Bamako"
+  },
+  {
+    rating: 5,
+    text: "Qualité exceptionnelle, vraiment satisfait ! L'expérience d'achat est fluide et rassurante.",
+    name: "K. Ndiaye",
+    city: "Saint-Louis"
+  },
+  {
+    rating: 5,
+    text: "Paiement à la livraison, c'est ce qui m'a décidé. Aucun regret !",
+    name: "A. Mensah",
+    city: "Lomé"
   }
 ];

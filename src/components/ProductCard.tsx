@@ -39,48 +39,47 @@ export function ProductCard({ product }: { product: Product }) {
       </div>
 
       {/* Infos produit */}
-      <div className="p-3 sm:p-4 flex flex-col flex-1">
-        <h3 className="font-bold text-foreground text-sm sm:text-base leading-tight mb-0.5">
-          {product.name}
-        </h3>
-        <p className="text-muted text-xs sm:text-sm mb-3 flex-1">
-          {product.subtitle}
-        </p>
-
-        {/* Étoiles + avis */}
-        <div className="flex items-center gap-1 mb-3">
-          <div className="flex">
-            {[...Array(5)].map((_, i) => (
-              <Star
-                key={i}
-                className={`w-3 h-3 ${i < Math.floor(product.rating) ? 'text-gold fill-gold' : 'text-border'} shrink-0`}
-              />
-            ))}
+      <div className="p-3 flex flex-col flex-1 justify-between gap-2">
+        <div className="flex flex-col">
+          {/* Title & Reviews inline to save space */}
+          <div className="flex justify-between items-start gap-2">
+            <div className="flex flex-col min-w-0">
+              <h3 className="font-extrabold text-foreground text-[14px] leading-tight line-clamp-1">
+                {product.name}
+              </h3>
+              <p className="text-muted text-[11px] line-clamp-1 font-medium mt-0.5">
+                {product.subtitle}
+              </p>
+            </div>
+            <div className="flex items-center gap-0.5 bg-amber-50/80 rounded px-1.5 py-0.5 shrink-0">
+              <Star className="w-2.5 h-2.5 text-gold fill-gold" />
+              <span className="text-[10px] font-bold text-amber-700">
+                {product.rating}
+              </span>
+            </div>
           </div>
-          <span className="text-xs text-muted ml-1">
-            {product.rating} ({product.reviewCount})
-          </span>
         </div>
 
-        {/* Prix */}
-        <div className="flex items-baseline gap-2 mb-3">
-          <span className="text-primary font-extrabold text-lg sm:text-xl">
-            {product.price.toLocaleString('fr-FR')} FCFA
-          </span>
-          {product.originalPrice && (
-            <span className="text-muted line-through text-sm">
-              {product.originalPrice.toLocaleString('fr-FR')} FCFA
+        {/* Action / Price Row */}
+        <div className="flex items-center justify-between gap-2 pt-2 border-t border-border/40 mt-auto">
+          <div className="flex flex-col min-w-0">
+            <span className="text-primary font-extrabold text-[14px] sm:text-[15px] leading-none">
+              {product.price.toLocaleString('fr-FR')} FCFA
             </span>
-          )}
-        </div>
+            {product.originalPrice && (
+              <span className="text-muted line-through text-[10px] leading-none font-medium mt-1">
+                {product.originalPrice.toLocaleString('fr-FR')} FCFA
+              </span>
+            )}
+          </div>
 
-        {/* Bouton Commander */}
-        <Link
-          to={`/products/${product.id}`}
-          className="block w-full bg-primary hover:bg-primary/90 text-white font-bold py-2.5 px-4 rounded-xl text-sm text-center transition-all hover:scale-[1.02] active:scale-95"
-        >
-          Commander maintenant
-        </Link>
+          <Link
+            to={`/products/${product.id}`}
+            className="flex items-center justify-center shrink-0 bg-primary hover:bg-foreground active:bg-foreground text-white font-bold py-1.5 px-3 rounded-lg text-[10px] uppercase tracking-wide transition-colors duration-300 active:scale-95"
+          >
+            Commander
+          </Link>
+        </div>
       </div>
 
     </div>

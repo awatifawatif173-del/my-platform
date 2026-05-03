@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { ShieldCheck, HeartHandshake, Truck, ArrowRight } from 'lucide-react';
+import { ShieldCheck, HeartHandshake, Truck, ArrowRight, Star } from 'lucide-react';
 import { ProductCard } from '../components/ProductCard';
 import { FaqSection } from '../components/FaqSection';
 import { productsList, reviewsList } from '../data';
@@ -145,39 +145,88 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* ── TÉMOIGNAGES ── */}
-      <section className="bg-cauri-cream py-16 sm:py-20">
+      {/* ── TÉMOIGNAGES (Infographie Radiale) ── */}
+      <section className="bg-cauri-cream py-12 sm:py-20 overflow-hidden">
         <div className="max-w-container mx-auto px-4 sm:px-6 lg:px-8">
-
-          <div className="text-center mb-10">
-            <span className="text-secondary text-sm font-bold uppercase tracking-widest">
-              Témoignages
+          
+          <div className="text-center mb-8 sm:mb-12">
+            <span className="text-[#F97316] text-[10px] sm:text-xs font-bold uppercase tracking-[0.2em]">
+              L'Excellence Approuvée
             </span>
-            <h2 className="text-2xl sm:text-3xl font-extrabold text-foreground mt-2">
-              Ils nous font confiance
+            <h2 className="text-2xl sm:text-4xl font-extrabold text-[#3E2723] mt-2 tracking-tight">
+              Avis de nos clients
             </h2>
-            <p className="text-muted mt-2 text-sm sm:text-base">
-              Des milliers de clients satisfaits à travers l'Afrique.
-            </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
-            {reviewsList.map((review, i) => (
-              <div key={i} className="bg-white rounded-2xl p-5 sm:p-6 border border-border shadow-sm flex flex-col">
-                <div className="text-gold mb-3 text-lg">
-                  {"★".repeat(review.rating)}
+          {/* Wrapper for the radial infographic */}
+          <div 
+            className="relative w-full max-w-4xl mx-auto aspect-square bg-[#F9F6F0] rounded-[2cqw] shadow-sm border border-[#3E2723]/5"
+            style={{ containerType: 'inline-size' }}
+          >
+            {/* The Central Badge */}
+            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[30cqw] h-[30cqw] rounded-full bg-[#3E2723] shadow-2xl flex flex-col items-center justify-center border-[1.5cqw] border-[#F9F6F0] z-30">
+              <div className="absolute inset-0 rounded-full border-[0.2cqw] border-[#F97316]/40 m-[1.5cqw]" />
+              <div className="absolute inset-0 bg-[#F97316]/20 blur-[2cqw] rounded-full scale-110 pointer-events-none animate-pulse" />
+              
+              <span className="text-[7cqw] drop-shadow-md relative z-10 text-[#F97316] leading-none mb-[0.5cqw]">🐚</span>
+              <span className="font-extrabold text-white text-[3.5cqw] tracking-[0.1em] leading-none z-10 text-center uppercase">
+                CAURI<br/>SHOP
+              </span>
+              <span className="text-[#F97316] text-[1.5cqw] font-bold uppercase tracking-[0.2em] mt-[1.5cqw] z-10 opacity-90">
+                100% Vérifié
+              </span>
+            </div>
+
+            {/* Dashed Circular Arc representing connectivity */}
+            <div className="absolute top-[24%] left-[24%] right-[24%] bottom-[24%] rounded-full border-[0.3cqw] border-dashed border-[#3E2723]/20 z-10" />
+
+            {/* Review Nodes */}
+            {[
+              { id: 0, x: 28.7, y: 35.1, align: 'right', review: reviewsList[0] },
+              { id: 1, x: 28.7, y: 64.9, align: 'right', review: reviewsList[1] },
+              { id: 2, x: 71.3, y: 35.1, align: 'left',  review: reviewsList[2] },
+              { id: 3, x: 71.3, y: 64.9, align: 'left',  review: reviewsList[3] },
+            ].map((node) => (
+              <div 
+                key={node.id} 
+                className="absolute z-20"
+                style={{ left: `${node.x}%`, top: `${node.y}%` }}
+              >
+                {/* Node Dot / Marker */}
+                <div className="absolute w-[4cqw] h-[4cqw] -mt-[2cqw] -ml-[2cqw] rounded-full bg-[#F97316] border-[0.6cqw] border-[#F9F6F0] shadow-sm flex items-center justify-center">
+                   <span className="text-white font-bold leading-none text-[1.8cqw] uppercase">{node.review.name.charAt(0)}</span>
                 </div>
-                <p className="text-muted text-sm sm:text-base italic flex-1 mb-4">
-                  "{review.text}"
-                </p>
-                <div>
-                  <p className="font-bold text-foreground text-sm">— {review.name}</p>
-                  <p className="text-xs text-muted">{review.city}</p>
-                </div>
+                
+                {/* Review Context Container */}
+                {node.align === 'right' ? (
+                  <div className="absolute right-[3cqw] top-1/2 -translate-y-1/2 w-[24cqw] flex flex-col items-end text-right">
+                    <div className="flex gap-[0.2cqw] mb-[0.8cqw]">
+                      {[...Array(5)].map((_, i) => <Star key={i} className="w-[2.2cqw] h-[2.2cqw] text-[#F97316] fill-[#F97316]" />)}
+                    </div>
+                    <p className="text-[#3E2723] font-extrabold text-[2.4cqw] leading-tight line-clamp-3">
+                      "{node.review.text}"
+                    </p>
+                    <span className="text-[#3E2723]/60 font-semibold text-[1.8cqw] mt-[0.8cqw] uppercase tracking-wider">
+                      — {node.review.name}
+                    </span>
+                  </div>
+                ) : (
+                  <div className="absolute left-[3cqw] top-1/2 -translate-y-1/2 w-[24cqw] flex flex-col items-start text-left">
+                    <div className="flex gap-[0.2cqw] mb-[0.8cqw]">
+                      {[...Array(5)].map((_, i) => <Star key={i} className="w-[2.2cqw] h-[2.2cqw] text-[#F97316] fill-[#F97316]" />)}
+                    </div>
+                    <p className="text-[#3E2723] font-extrabold text-[2.4cqw] leading-tight line-clamp-3">
+                      "{node.review.text}"
+                    </p>
+                    <span className="text-[#3E2723]/60 font-semibold text-[1.8cqw] mt-[0.8cqw] uppercase tracking-wider">
+                      — {node.review.name}
+                    </span>
+                  </div>
+                )}
               </div>
             ))}
           </div>
-
+          
         </div>
       </section>
 
