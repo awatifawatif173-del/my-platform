@@ -1,72 +1,50 @@
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&family=Noto+Kufi+Arabic:wght@300;400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800;900&family=DM+Sans:wght@400;500;600;700;800&display=swap');
 @import "tailwindcss";
 
 @theme {
-  --color-primary: #b5fe53;
-  --color-primary-hover: #a2e849;
-  --color-primary-muted: #b5fe5320;
-  --color-primary-border: #b5fe5340;
-  --color-dark: #000000;
-  --color-dark-elevated: #0d0d0d;
-  --color-dark-card: #1a1a1a;
-  --color-dark-border: #2a2a2a;
-  --color-muted: #8c8c8c;
-  --color-gray-light: #f4f4f4;
+  --font-heading: "Playfair Display", serif;
+  --font-body: "DM Sans", sans-serif;
 
-  --font-sans: 'IBM Plex Sans Arabic', 'Noto Kufi Arabic', 'Outfit', -apple-system, sans-serif;
-  --font-arabic: 'IBM Plex Sans Arabic', 'Noto Kufi Arabic', sans-serif;
+  --color-primary: #5C3317;
+  --color-primary-soft: #F5E6D3;
+  --color-secondary: #E07B25;
+  --color-secondary-soft: #FDF0E0;
+  --color-secondary-foreground: #2C1A0E;
+  --color-background: #FDF8F2;
+  --color-surface-rose: #F5E6D3;
+  --color-foreground: #2C1A0E;
+  --color-muted: #7A5C40;
+  --color-border: #D4A574;
+  --color-success: #2D7D3A;
 
-  --animate-load-slide: loadSlide 1.5s ease-in-out infinite;
-  --animate-fade-in: fadeIn 0.3s ease-out;
-  --animate-slide-up: slideUp 0.4s ease-out;
-  --animate-marquee: marquee 20s linear infinite;
-
-  @keyframes loadSlide {
-    0% { transform: translateX(-120px); }
-    100% { transform: translateX(300px); }
-  }
-  @keyframes fadeIn {
-    0% { opacity: 0; }
-    100% { opacity: 1; }
-  }
-  @keyframes slideUp {
-    0% { transform: translateY(20px); opacity: 0; }
-    100% { transform: translateY(0); opacity: 1; }
-  }
-  @keyframes marquee {
-    0% { transform: translateX(0); }
-    100% { transform: translateX(-50%); }
-  }
+  --container-max-width: 1200px;
 }
 
-/* Latin / Default */
-@font-face {
-  font-family: 'Axiforma';
-  src: url('https://fonts.cdnfonts.com/s/29591/Axiforma-Regular.woff') format('woff');
-  font-weight: 400;
+:root {
+  --background: #FDF8F2;
+  --foreground: #2C1A0E;
 }
-@font-face {
-  font-family: 'Axiforma';
-  src: url('https://fonts.cdnfonts.com/s/29591/Axiforma-Medium.woff') format('woff');
-  font-weight: 500;
-}
-@font-face {
-  font-family: 'Axiforma';
-  src: url('https://fonts.cdnfonts.com/s/29591/Axiforma-SemiBold.woff') format('woff');
-  font-weight: 600;
-}
-@font-face {
-  font-family: 'Axiforma';
-  src: url('https://fonts.cdnfonts.com/s/29591/Axiforma-Bold.woff') format('woff');
-  font-weight: 700;
+
+html {
+  direction: ltr;
 }
 
 body {
-  font-family: var(--font-sans);
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-body);
 }
 
-.font-arabic {
-  font-family: var(--font-arabic);
+/* Base custom classes to match Next.js App Router utility style */
+.max-w-container {
+  max-width: var(--container-max-width);
+}
+
+/* Animations that are missing */
+@keyframes pulse-flame {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: .7; transform: scale(1.1); }
+}
+.animate-pulse-flame {
+  animation: pulse-flame 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }

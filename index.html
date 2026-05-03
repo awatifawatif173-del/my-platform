@@ -1,35 +1,62 @@
 <!doctype html>
-<html lang="en">
+<html lang="fr" dir="ltr">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Qas - Video Editing Service</title>
+    <title>Cauri SHOP | L'Excellence Africaine · Boutique Premium</title>
+    <meta name="description" content="Cauri SHOP — La boutique premium d'Afrique. Produits authentiques de qualité mondiale. Paiement à la livraison. Garantie 30 jours. Zéro risque." />
+    <meta name="theme-color" content="#5C3317" />
+    
+    <meta property="og:title" content="Cauri SHOP | L'Excellence Africaine" />
+    <meta property="og:description" content="La boutique premium d'Afrique. Produits authentiques. Paiement à la livraison. Garantie 30 jours." />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://caurishop.com/" />
+    
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Store",
+      "name": "Cauri SHOP",
+      "description": "Boutique premium africaine. Produits authentiques. Paiement à la livraison. Garantie 30 jours.",
+      "url": "https://caurishop.com"
+    }
+    </script>
   </head>
   <body>
     <!-- Loading Screen -->
     <div id="loading-screen" style="
       position:fixed;inset:0;z-index:9999;
       display:flex;align-items:center;justify-content:center;
-      background:#000;
+      background:#FDF8F2;
     ">
       <div style="display:flex;flex-direction:column;align-items:center;">
-        <img src="https://i.postimg.cc/nhfF0h4Q/20260228_134411.png" alt="Qas" style="height:45px;width:auto;" />
+        <span style="font-size: 32px; font-weight: 800; color: #5C3317;">CAURI SHOP</span>
         <div style="
-          margin-top:32px;width:120px;height:1.5px;
-          background:rgba(255,255,255,0.1);border-radius:1px;overflow:hidden;
+          margin-top:24px;width:100px;height:2px;
+          background:rgba(92,51,23,0.1);border-radius:1px;overflow:hidden;
         ">
           <div style="
-            height:100%;width:40%;background:#b5fe53;border-radius:1px;
+            height:100%;width:40%;background:#E07B25;border-radius:1px;
             animation:loadSlide 1.5s ease-in-out infinite;
           "></div>
         </div>
       </div>
       <style>
-        @keyframes loadSlide{0%{transform:translateX(-120px)}100%{transform:translateX(300px)}}
+        @keyframes loadSlide{0%{transform:translateX(-100px)}100%{transform:translateX(250px)}}
       </style>
     </div>
 
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
+    <script>
+      window.addEventListener('load', () => { setTimeout(() => {
+        const loader = document.getElementById('loading-screen');
+        if (loader) {
+          loader.style.opacity = '0';
+          loader.style.transition = 'opacity 0.5s ease';
+          setTimeout(() => loader.remove(), 500);
+        }
+      }, 500)});
+    </script>
   </body>
 </html>
