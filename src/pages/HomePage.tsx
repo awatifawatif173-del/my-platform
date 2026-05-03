@@ -7,56 +7,55 @@ import { productsList, reviewsList } from '../data';
 export function HomePage() {
   return (
     <>
-      {/* ── HERO ── */}
-      <section className="relative overflow-hidden">
-        {/* Image de fond */}
-        <div className="relative h-[85vh] min-h-[500px] max-h-[750px] bg-foreground">
-          <img
-            src="https://images.unsplash.com/photo-1618220179428-22790b46a0eb?auto=format&fit=crop&w=1920&q=80"
-            alt="Cauri SHOP — L'Excellence Africaine"
-            className="object-cover object-center w-full h-full"
-          />
-          {/* Overlay gradient */}
-          <div className="absolute inset-0 bg-gradient-to-r from-foreground/70 via-foreground/40 to-transparent" />
+      {/* ── HERO (BRAND MYTH) ── */}
+      <section className="relative w-full h-[280px] sm:h-[300px] md:h-[350px] bg-[#3E2723] overflow-hidden flex items-center">
+        {/* Right side abstract glowing floating Cauri elements */}
+        <div className="absolute right-0 top-0 bottom-0 w-[80%] sm:w-[60%] pointer-events-none flex items-center justify-end">
+          {/* Abstract glowing aura */}
+          <div className="absolute right-[-20%] md:right-[5%] top-1/2 -translate-y-1/2 w-[300px] sm:w-[400px] h-[300px] sm:h-[400px] bg-[#FF9800]/20 blur-[60px] md:blur-[80px] rounded-full" />
+          {/* Floating SVG curves representing the golden Cauri */}
+          <svg viewBox="0 0 200 200" className="w-[200px] h-[200px] sm:w-[300px] sm:h-[300px] md:w-[400px] md:h-[400px] absolute right-[-10%] md:right-[10%] top-1/2 -translate-y-1/2 drop-shadow-[0_0_20px_rgba(255,152,0,0.4)]" xmlns="http://www.w3.org/2000/svg">
+            <path d="M100 20 C 150 20, 180 60, 180 100 C 180 140, 150 180, 100 180 C 50 180, 20 140, 20 100 C 20 60, 50 20, 100 20 Z" fill="none" stroke="url(#goldGradient)" strokeWidth="2" opacity="0.3" />
+            <path d="M100 40 C 130 40, 160 70, 160 100 C 160 130, 130 160, 100 160 C 70 160, 40 130, 40 100 C 40 70, 70 40, 100 40 Z" fill="none" stroke="url(#goldGradient)" strokeWidth="4" opacity="0.6" />
+            <path d="M100 60 C 110 60, 140 80, 140 100 C 140 120, 110 140, 100 140 C 90 140, 60 120, 60 100 C 60 80, 90 60, 100 60 Z" fill="none" stroke="url(#goldGradient)" strokeWidth="6" />
+            <path stroke="url(#goldGradient)" strokeWidth="8" strokeLinecap="round" d="M100 80 L 100 120" />
+            <defs>
+              <linearGradient id="goldGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#FFC107" />
+                <stop offset="50%" stopColor="#FF9800" />
+                <stop offset="100%" stopColor="#E65100" />
+              </linearGradient>
+            </defs>
+          </svg>
         </div>
 
-        {/* Contenu texte par-dessus l'image */}
-        <div className="absolute inset-0 flex items-center">
-          <div className="max-w-container mx-auto px-4 sm:px-6 lg:px-8 w-full">
-            <div className="max-w-xl">
-              {/* Badge */}
-              <span className="inline-block bg-secondary/90 text-white text-xs font-bold px-3 py-1 rounded-full mb-4 uppercase tracking-wider backdrop-blur-sm shadow-sm">
-                🐚 Cauri SHOP · L'Excellence Africaine
-              </span>
+        <div className="max-w-container mx-auto px-4 sm:px-6 lg:px-8 w-full relative z-10 flex items-center h-full">
+          {/* Left Column: Typography */}
+          <div className="w-[90%] sm:w-[60%] flex flex-col justify-center h-full relative z-20">
+            {/* Eyebrow */}
+            <span className="text-[#F9F6F0]/80 text-[9px] sm:text-[11px] md:text-xs font-medium tracking-[0.3em] uppercase mb-3 block">
+              🐚 L'Héritage de la Confiance
+            </span>
 
-              {/* Titre principal */}
-              <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-white leading-tight mb-4">
-                La Boutique Premium<br />
-                <span className="text-secondary">Zéro Risque.</span><br />
-                Qualité Garantie.
-              </h1>
+            {/* Main Headline */}
+            <h1 className="text-xl sm:text-3xl md:text-4xl lg:text-5xl font-black text-[#F9F6F0] leading-[1.15] mb-4 font-sans tracking-tight">
+              L'Écrin de l'Excellence.<br />
+              <span className="text-[#FF9800]">La Signature de la Sérénité.</span>
+            </h1>
 
-              {/* Sous-titre */}
-              <p className="text-white/90 text-base sm:text-lg mb-8 leading-relaxed">
-                Des produits innovants sélectionnés avec soin.<br />
-                Paiement à la livraison · Satisfait ou remboursé 30 jours.
-              </p>
+            {/* Sub-headline */}
+            <p className="text-[#F9F6F0]/70 text-[10px] sm:text-xs md:text-sm lg:text-base leading-relaxed mb-6 max-w-[280px] sm:max-w-sm md:max-w-md font-sans">
+              Au-delà d'un simple achat, une expérience de prestige. Plongez dans l'innovation authentique et ne réglez qu'au moment où la magie opère entre vos mains.
+            </p>
 
-              {/* Boutons CTA */}
-              <div className="flex flex-col sm:flex-row gap-3">
-                <Link
-                  to="/collections"
-                  className="bg-secondary hover:bg-secondary/90 text-white font-bold px-8 py-4 rounded-xl text-base transition-all hover:scale-105 text-center shadow-lg"
-                >
-                  Découvrir la boutique →
-                </Link>
-                <a
-                  href="#produits"
-                  className="bg-white/15 hover:bg-white/25 text-white font-semibold px-8 py-4 rounded-xl text-base transition-all border border-white/30 backdrop-blur-sm text-center"
-                >
-                  Voir les produits
-                </a>
-              </div>
+            {/* CTA Button */}
+            <div>
+              <Link
+                to="/collections"
+                className="inline-flex items-center justify-center bg-transparent border border-[#F9F6F0]/30 hover:border-[#FF9800] hover:bg-[#FF9800]/10 text-[#F9F6F0] font-medium px-5 sm:px-8 py-2.5 sm:py-3 rounded-full text-[10px] sm:text-xs md:text-sm transition-all duration-300 backdrop-blur-sm"
+              >
+                Entrer dans l'Univers
+              </Link>
             </div>
           </div>
         </div>
@@ -160,6 +159,41 @@ export function HomePage() {
 
         </div>
       </section>
+
+      {/* ── SEPARATOR: BOLDEST CAURI-TEXTURED SNAKE ── */}
+      <div className="w-full h-12 sm:h-16 overflow-hidden flex items-center relative bg-transparent">
+        <div className="flex animate-liquid-snake shrink-0" style={{ filter: 'drop-shadow(0 0 10px #FF9800)' }}>
+          {[...Array(4)].map((_, i) => {
+            const patternId = `cauri-snake-pattern-${i}`;
+            return (
+              <svg key={i} width="1000" height="64" viewBox="0 0 1000 64" xmlns="http://www.w3.org/2000/svg" className="shrink-0 fill-none" style={{ strokeWidth: 8 }}>
+                <defs>
+                  <pattern id={patternId} x="0" y="0" width="60" height="60" patternUnits="userSpaceOnUse" patternTransform="rotate(30)">
+                    {/* Deep Mahogany Brown Base */}
+                    <rect width="60" height="60" fill="#3E2723" />
+                    {/* Luminous Citrus Orange Abstract Cauri Silhouette */}
+                    <path d="M 30 10 C 45 15, 45 45, 30 50 C 15 45, 15 15, 30 10 Z" fill="#FF9800" />
+                    {/* Inner Cauri Slit and Teeth (Mahogany over Orange) */}
+                    <path d="M 30 18 L 30 42" stroke="#3E2723" strokeWidth="3" strokeLinecap="round" />
+                    <path d="M 23 23 L 37 23 M 22 30 L 38 30 M 23 37 L 37 37" stroke="#3E2723" strokeWidth="2.5" strokeLinecap="round" />
+                    {/* Geometric Tribal Motifs (Orange on Mahogany) */}
+                    <polygon points="10,30 13,34 10,38 7,34" fill="#FF9800" />
+                    <polygon points="50,30 53,34 50,38 47,34" fill="#FF9800" />
+                    <circle cx="30" cy="5" r="2.5" fill="#FF9800" />
+                    <circle cx="30" cy="55" r="2.5" fill="#FF9800" />
+                  </pattern>
+                </defs>
+                {/* Wavy Path using the snake texture */}
+                <path 
+                  stroke={`url(#${patternId})`} 
+                  strokeLinecap="round" 
+                  d="M0,32 Q125,56 250,32 T500,32 Q625,56 750,32 T1000,32" 
+                />
+              </svg>
+            );
+          })}
+        </div>
+      </div>
 
       {/* ── TÉMOIGNAGES (Infographie Radiale) ── */}
       <section className="bg-cauri-cream pt-8 pb-4 sm:pt-10 sm:pb-6 overflow-hidden">

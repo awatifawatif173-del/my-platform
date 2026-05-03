@@ -59,3 +59,22 @@ body {
 .animate-marquee:hover {
   animation-play-state: paused;
 }
+
+@keyframes liquid-snake {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-1000px); }
+}
+.animate-liquid-snake {
+  animation: liquid-snake 45s linear infinite;
+}
+
+@keyframes wave-bg {
+  0% { background-position-x: 0px; }
+  100% { background-position-x: -1200px; }
+}
+.animate-wave-slow {
+  animation: wave-bg 15s linear infinite;
+}
+.animate-wave-fast {
+  animation: wave-bg 8s linear infinite reverse;
+}
