@@ -7,57 +7,21 @@ import { productsList, reviewsList } from '../data';
 export function HomePage() {
   return (
     <>
-      {/* ── HERO (BRAND MYTH) ── */}
-      <section className="relative w-full h-[280px] sm:h-[300px] md:h-[350px] bg-[#3E2723] overflow-hidden flex items-center">
-        {/* Right side abstract glowing floating Cauri elements */}
-        <div className="absolute right-0 top-0 bottom-0 w-[80%] sm:w-[60%] pointer-events-none flex items-center justify-end">
-          {/* Abstract glowing aura */}
-          <div className="absolute right-[-20%] md:right-[5%] top-1/2 -translate-y-1/2 w-[300px] sm:w-[400px] h-[300px] sm:h-[400px] bg-[#FF9800]/20 blur-[60px] md:blur-[80px] rounded-full" />
-          {/* Floating SVG curves representing the golden Cauri */}
-          <svg viewBox="0 0 200 200" className="w-[200px] h-[200px] sm:w-[300px] sm:h-[300px] md:w-[400px] md:h-[400px] absolute right-[-10%] md:right-[10%] top-1/2 -translate-y-1/2 drop-shadow-[0_0_20px_rgba(255,152,0,0.4)]" xmlns="http://www.w3.org/2000/svg">
-            <path d="M100 20 C 150 20, 180 60, 180 100 C 180 140, 150 180, 100 180 C 50 180, 20 140, 20 100 C 20 60, 50 20, 100 20 Z" fill="none" stroke="url(#goldGradient)" strokeWidth="2" opacity="0.3" />
-            <path d="M100 40 C 130 40, 160 70, 160 100 C 160 130, 130 160, 100 160 C 70 160, 40 130, 40 100 C 40 70, 70 40, 100 40 Z" fill="none" stroke="url(#goldGradient)" strokeWidth="4" opacity="0.6" />
-            <path d="M100 60 C 110 60, 140 80, 140 100 C 140 120, 110 140, 100 140 C 90 140, 60 120, 60 100 C 60 80, 90 60, 100 60 Z" fill="none" stroke="url(#goldGradient)" strokeWidth="6" />
-            <path stroke="url(#goldGradient)" strokeWidth="8" strokeLinecap="round" d="M100 80 L 100 120" />
-            <defs>
-              <linearGradient id="goldGradient" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#FFC107" />
-                <stop offset="50%" stopColor="#FF9800" />
-                <stop offset="100%" stopColor="#E65100" />
-              </linearGradient>
-            </defs>
-          </svg>
+      {/* ── HERO (IMAGE BANNER) ── */}
+      <section className="w-full bg-[#2A1610] flex flex-col items-center">
+        <div className="w-full max-w-[1920px] mx-auto">
+          <img 
+            src="https://i.ibb.co/QjXQhC0n/Prompt-A-masterpiece-202604221434.jpg" 
+            alt="Cauri Shop Nouveaux Deals" 
+            className="w-full h-auto object-contain block"
+          />
         </div>
-
-        <div className="max-w-container mx-auto px-4 sm:px-6 lg:px-8 w-full relative z-10 flex items-center h-full">
-          {/* Left Column: Typography */}
-          <div className="w-[90%] sm:w-[60%] flex flex-col justify-center h-full relative z-20">
-            {/* Eyebrow */}
-            <span className="text-[#F9F6F0]/80 text-[9px] sm:text-[11px] md:text-xs font-medium tracking-[0.3em] uppercase mb-3 block">
-              🐚 L'Héritage de la Confiance
-            </span>
-
-            {/* Main Headline */}
-            <h1 className="text-xl sm:text-3xl md:text-4xl lg:text-5xl font-black text-[#F9F6F0] leading-[1.15] mb-4 font-sans tracking-tight">
-              L'Écrin de l'Excellence.<br />
-              <span className="text-[#FF9800]">La Signature de la Sérénité.</span>
-            </h1>
-
-            {/* Sub-headline */}
-            <p className="text-[#F9F6F0]/70 text-[10px] sm:text-xs md:text-sm lg:text-base leading-relaxed mb-6 max-w-[280px] sm:max-w-sm md:max-w-md font-sans">
-              Au-delà d'un simple achat, une expérience de prestige. Plongez dans l'innovation authentique et ne réglez qu'au moment où la magie opère entre vos mains.
-            </p>
-
-            {/* CTA Button */}
-            <div>
-              <Link
-                to="/collections"
-                className="inline-flex items-center justify-center bg-transparent border border-[#F9F6F0]/30 hover:border-[#FF9800] hover:bg-[#FF9800]/10 text-[#F9F6F0] font-medium px-5 sm:px-8 py-2.5 sm:py-3 rounded-full text-[10px] sm:text-xs md:text-sm transition-all duration-300 backdrop-blur-sm"
-              >
-                Entrer dans l'Univers
-              </Link>
-            </div>
-          </div>
+        
+        {/* Pagination Dots */}
+        <div className="py-4 flex justify-center items-center gap-2">
+          <button className="w-8 h-2 rounded-full bg-[#FF9800] transition-all" aria-label="Slide 1" />
+          <button className="w-2 h-2 rounded-full bg-[#F9F6F0]/40 hover:bg-[#F9F6F0]/60 transition-all" aria-label="Slide 2" />
+          <button className="w-2 h-2 rounded-full bg-[#F9F6F0]/40 hover:bg-[#F9F6F0]/60 transition-all" aria-label="Slide 3" />
         </div>
       </section>
 
