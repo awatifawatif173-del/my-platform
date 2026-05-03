@@ -4,7 +4,7 @@ import { Flame, Star } from 'lucide-react';
 
 export function HeroSection({ product }: { product: Product }) {
   return (
-    <section className="bg-gradient-to-b from-background via-surface-rose to-primary-soft py-8 sm:py-12 lg:py-20 overflow-hidden relative">
+    <section className="bg-gradient-to-b from-background via-surface-rose to-primary-soft py-8 sm:py-8 lg:py-8 overflow-hidden relative">
       <div className="max-w-container mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-16 items-start">
           

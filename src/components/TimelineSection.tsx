@@ -3,10 +3,10 @@ import { Heart } from 'lucide-react';
 
 export function TimelineSection({ product }: { product: Product }) {
   return (
-    <section className="bg-surface-rose py-16 sm:py-24">
+    <section className="bg-surface-rose py-8 sm:py-8">
       <div className="max-w-container mx-auto px-4 sm:px-6 lg:px-8">
         
-        <div className="text-center mb-12 sm:mb-16">
+        <div className="text-center mb-6 sm:mb-6">
           <span className="inline-block text-[10px] sm:text-[11px] font-bold tracking-[0.25em] text-primary uppercase mb-3 bg-white px-3 py-1 rounded-full shadow-sm">
             Simple comme bonjour
           </span>
@@ -33,7 +33,7 @@ export function TimelineSection({ product }: { product: Product }) {
         </div>
 
         {/* Banner bas */}
-        <div className="mt-12 sm:mt-16 max-w-3xl mx-auto bg-white rounded-3xl p-6 sm:p-8 border-[3px] border-secondary/30 shadow-xl">
+        <div className="mt-6 sm:mt-6 max-w-3xl mx-auto bg-white rounded-3xl p-6 sm:p-8 border-[3px] border-secondary/30 shadow-xl">
           <div className="flex flex-col sm:flex-row items-center sm:items-start text-center sm:text-left gap-5 sm:gap-6">
             <div className="shrink-0 bg-primary text-secondary rounded-2xl p-4 ring-4 ring-secondary/15">
               <Heart className="w-8 h-8" />

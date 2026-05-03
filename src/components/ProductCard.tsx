@@ -1,3 +1,4 @@
+import React from 'react';
 import { Link } from 'react-router-dom';
 import { Star } from 'lucide-react';
 
@@ -13,7 +14,7 @@ export interface Product {
   reviewCount: number;
 }
 
-export function ProductCard({ product }: { product: Product }) {
+export const ProductCard: React.FC<{ product: Product }> = ({ product }) => {
   return (
     <div className="group bg-white rounded-2xl border border-border overflow-hidden hover:shadow-lg transition-all duration-300 hover:-translate-y-1 flex flex-col">
 
@@ -62,13 +63,13 @@ export function ProductCard({ product }: { product: Product }) {
         </div>
 
         {/* Action / Price Row */}
-        <div className="flex items-center justify-between gap-2 border-t border-border/50 pt-2.5 sm:pt-3">
-          <div className="flex flex-col min-w-0">
-            <span className="text-foreground font-black text-[12px] sm:text-[13px] leading-none">
+        <div className="flex flex-col gap-2 border-t border-border/50 pt-2.5 sm:pt-3">
+          <div className="flex items-center justify-center gap-2 flex-wrap">
+            <span className="text-foreground font-black text-[13px] sm:text-[14px] leading-none whitespace-nowrap">
               {product.price.toLocaleString('fr-FR')} FCFA
             </span>
             {product.originalPrice && (
-              <span className="text-muted line-through text-[9px] sm:text-[10px] leading-none font-medium mt-1">
+              <span className="text-muted decoration-red-500 line-through text-[10px] sm:text-[11px] leading-none font-medium whitespace-nowrap">
                 {product.originalPrice.toLocaleString('fr-FR')} FCFA
               </span>
             )}
@@ -76,7 +77,7 @@ export function ProductCard({ product }: { product: Product }) {
 
           <Link
             to={`/products/${product.id}`}
-            className="flex items-center justify-center shrink-0 bg-primary hover:bg-foreground active:bg-foreground text-white font-bold py-1.5 px-3.5 sm:px-4 rounded text-[10px] sm:text-[11px] uppercase tracking-wide transition-colors duration-300 active:scale-95 shadow-sm"
+            className="flex items-center justify-center w-[80%] mx-auto bg-primary hover:bg-foreground active:bg-foreground text-white font-bold py-2 rounded-lg text-[11px] uppercase tracking-wide transition-colors duration-300 active:scale-95 shadow-sm"
           >
             Commander
           </Link>

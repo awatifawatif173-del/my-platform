@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { ShieldCheck, HeartHandshake, Truck, ArrowRight, Star } from 'lucide-react';
+import { ShieldCheck, HeartHandshake, Truck, ArrowRight, Star, Crown, Shield } from 'lucide-react';
 import { ProductCard } from '../components/ProductCard';
 import { FaqSection } from '../components/FaqSection';
 import { productsList, reviewsList } from '../data';
@@ -62,54 +62,70 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* ── TRUST BADGES ── */}
-      <section className="bg-cauri-cream border-b border-border">
-        <div className="max-w-container mx-auto px-4 sm:px-6 lg:px-8 py-6">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6">
-
-            {/* Badge 1 */}
-            <div className="flex items-center gap-3 justify-center sm:justify-start">
-              <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
-                <ShieldCheck className="w-5 h-5 text-primary" />
+      {/* ── TRUST BADGES (Marquee) ── */}
+      <section className="bg-cauri-cream border-b border-border overflow-hidden flex relative z-20 py-2 sm:py-2.5">
+        <div className="flex shrink-0 animate-marquee items-center" style={{ animationDuration: '30s' }}>
+          {[...Array(6)].map((_, i) => (
+            <div key={i} className="flex items-center shrink-0">
+              <div className="flex items-center gap-2 px-6 sm:px-8">
+                <ShieldCheck className="w-4 h-4 text-[#3E2723]" />
+                <span className="text-[10px] sm:text-xs font-bold text-[#3E2723] uppercase tracking-wider whitespace-nowrap">
+                  100% Authentique
+                </span>
               </div>
-              <div>
-                <p className="font-bold text-foreground text-sm">100% Authentique</p>
-                <p className="text-muted text-xs">Produits certifiés & vérifiés</p>
+              <div className="w-1 h-1 rounded-full bg-[#3E2723]/30 shrink-0" />
+              <div className="flex items-center gap-2 px-6 sm:px-8">
+                <HeartHandshake className="w-4 h-4 text-[#3E2723]" />
+                <span className="text-[10px] sm:text-xs font-bold text-[#3E2723] uppercase tracking-wider whitespace-nowrap">
+                  Garantie 30 jours
+                </span>
               </div>
+              <div className="w-1 h-1 rounded-full bg-[#3E2723]/30 shrink-0" />
+              <div className="flex items-center gap-2 px-6 sm:px-8">
+                <Truck className="w-4 h-4 text-[#3E2723]" />
+                <span className="text-[10px] sm:text-xs font-bold text-[#3E2723] uppercase tracking-wider whitespace-nowrap">
+                  Paiement à la livraison
+                </span>
+              </div>
+              <div className="w-1 h-1 rounded-full bg-[#3E2723]/30 shrink-0" />
             </div>
-
-            {/* Badge 2 */}
-            <div className="flex items-center gap-3 justify-center">
-              <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
-                <HeartHandshake className="w-5 h-5 text-primary" />
+          ))}
+        </div>
+        <div className="flex shrink-0 animate-marquee items-center" aria-hidden="true" style={{ animationDuration: '30s' }}>
+          {[...Array(6)].map((_, i) => (
+            <div key={`dup-${i}`} className="flex items-center shrink-0">
+              <div className="flex items-center gap-2 px-6 sm:px-8">
+                <ShieldCheck className="w-4 h-4 text-[#3E2723]" />
+                <span className="text-[10px] sm:text-xs font-bold text-[#3E2723] uppercase tracking-wider whitespace-nowrap">
+                  100% Authentique
+                </span>
               </div>
-              <div>
-                <p className="font-bold text-foreground text-sm">Garantie 30 jours</p>
-                <p className="text-muted text-xs">Satisfait ou remboursé</p>
+              <div className="w-1 h-1 rounded-full bg-[#3E2723]/30 shrink-0" />
+              <div className="flex items-center gap-2 px-6 sm:px-8">
+                <HeartHandshake className="w-4 h-4 text-[#3E2723]" />
+                <span className="text-[10px] sm:text-xs font-bold text-[#3E2723] uppercase tracking-wider whitespace-nowrap">
+                  Garantie 30 jours
+                </span>
               </div>
+              <div className="w-1 h-1 rounded-full bg-[#3E2723]/30 shrink-0" />
+              <div className="flex items-center gap-2 px-6 sm:px-8">
+                <Truck className="w-4 h-4 text-[#3E2723]" />
+                <span className="text-[10px] sm:text-xs font-bold text-[#3E2723] uppercase tracking-wider whitespace-nowrap">
+                  Paiement à la livraison
+                </span>
+              </div>
+              <div className="w-1 h-1 rounded-full bg-[#3E2723]/30 shrink-0" />
             </div>
-
-            {/* Badge 3 */}
-            <div className="flex items-center gap-3 justify-center sm:justify-end">
-              <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
-                <Truck className="w-5 h-5 text-primary" />
-              </div>
-              <div>
-                <p className="font-bold text-foreground text-sm">Paiement à la livraison</p>
-                <p className="text-muted text-xs">Zéro risque · Zéro avance</p>
-              </div>
-            </div>
-
-          </div>
+          ))}
         </div>
       </section>
 
       {/* ── PRODUITS ── */}
-      <section id="produits" className="py-16 sm:py-20">
+      <section id="produits" className="py-8 sm:py-10">
         <div className="max-w-container mx-auto px-4 sm:px-6 lg:px-8">
 
           {/* En-tête section */}
-          <div className="text-center mb-10 sm:mb-14">
+          <div className="text-center mb-6 sm:mb-8">
             <span className="text-secondary text-sm font-bold uppercase tracking-widest">
               Notre Boutique
             </span>
@@ -132,7 +148,7 @@ export function HomePage() {
           </div>
 
           {/* Bouton voir plus */}
-          <div className="text-center mt-10">
+          <div className="text-center mt-6">
             <Link
               to="/collections"
               className="inline-flex items-center gap-2 bg-primary text-white font-bold px-8 py-4 rounded-xl hover:bg-primary/90 transition-all hover:scale-105"
@@ -146,21 +162,21 @@ export function HomePage() {
       </section>
 
       {/* ── TÉMOIGNAGES (Infographie Radiale) ── */}
-      <section className="bg-cauri-cream py-12 sm:py-20 overflow-hidden">
+      <section className="bg-cauri-cream pt-8 pb-4 sm:pt-10 sm:pb-6 overflow-hidden">
         <div className="max-w-container mx-auto px-4 sm:px-6 lg:px-8">
           
-          <div className="text-center mb-8 sm:mb-12">
+          <div className="text-center mb-4 sm:mb-6">
             <span className="text-[#F97316] text-[10px] sm:text-xs font-bold uppercase tracking-[0.2em]">
               L'Excellence Approuvée
             </span>
-            <h2 className="text-2xl sm:text-4xl font-extrabold text-[#3E2723] mt-2 tracking-tight">
+            <h2 className="text-2xl sm:text-3xl font-extrabold text-[#3E2723] mt-2 tracking-tight">
               Avis de nos clients
             </h2>
           </div>
 
           {/* Wrapper for the radial infographic */}
           <div 
-            className="relative w-full max-w-4xl mx-auto aspect-square bg-[#F9F6F0] rounded-[2cqw] shadow-sm border border-[#3E2723]/5"
+            className="relative w-full max-w-4xl mx-auto aspect-[1.8/1] sm:aspect-[2/1]"
             style={{ containerType: 'inline-size' }}
           >
             {/* The Central Badge */}
@@ -178,47 +194,49 @@ export function HomePage() {
             </div>
 
             {/* Dashed Circular Arc representing connectivity */}
-            <div className="absolute top-[24%] left-[24%] right-[24%] bottom-[24%] rounded-full border-[0.3cqw] border-dashed border-[#3E2723]/20 z-10" />
+            <div className="absolute w-[52cqw] h-[52cqw] top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border-[0.3cqw] border-dashed border-[#3E2723]/20 z-10" />
 
             {/* Review Nodes */}
             {[
-              { id: 0, x: 28.7, y: 35.1, align: 'right', review: reviewsList[0] },
-              { id: 1, x: 28.7, y: 64.9, align: 'right', review: reviewsList[1] },
-              { id: 2, x: 71.3, y: 35.1, align: 'left',  review: reviewsList[2] },
-              { id: 3, x: 71.3, y: 64.9, align: 'left',  review: reviewsList[3] },
+              { id: 0, xOffset: -21.3, yOffset: -14.9, align: 'right', review: reviewsList[0] },
+              { id: 1, xOffset: -21.3, yOffset: 14.9, align: 'right', review: reviewsList[1] },
+              { id: 2, xOffset: 21.3, yOffset: -14.9, align: 'left',  review: reviewsList[2] },
+              { id: 3, xOffset: 21.3, yOffset: 14.9, align: 'left',  review: reviewsList[3] },
             ].map((node) => (
               <div 
                 key={node.id} 
                 className="absolute z-20"
-                style={{ left: `${node.x}%`, top: `${node.y}%` }}
+                style={{ left: `calc(50% + ${node.xOffset}cqw)`, top: `calc(50% + ${node.yOffset}cqw)` }}
               >
                 {/* Node Dot / Marker */}
-                <div className="absolute w-[4cqw] h-[4cqw] -mt-[2cqw] -ml-[2cqw] rounded-full bg-[#F97316] border-[0.6cqw] border-[#F9F6F0] shadow-sm flex items-center justify-center">
-                   <span className="text-white font-bold leading-none text-[1.8cqw] uppercase">{node.review.name.charAt(0)}</span>
+                <div className="absolute w-[4cqw] h-[4cqw] -mt-[2cqw] -ml-[2cqw] rounded-full bg-[#F97316] border-[0.6cqw] border-[#F9F6F0] shadow-md flex items-center justify-center z-30 ring-1 ring-[#F97316]/20">
+                   <span className="text-white font-bold leading-none text-[1.6cqw] uppercase">{node.review.name.charAt(0)}</span>
                 </div>
                 
                 {/* Review Context Container */}
                 {node.align === 'right' ? (
-                  <div className="absolute right-[3cqw] top-1/2 -translate-y-1/2 w-[24cqw] flex flex-col items-end text-right">
-                    <div className="flex gap-[0.2cqw] mb-[0.8cqw]">
-                      {[...Array(5)].map((_, i) => <Star key={i} className="w-[2.2cqw] h-[2.2cqw] text-[#F97316] fill-[#F97316]" />)}
+                  <div className="absolute right-[3.5cqw] top-1/2 -translate-y-1/2 w-[26cqw] bg-white rounded-[1.5cqw] shadow-[0_8px_30px_-4px_rgba(249,115,22,0.15)] border border-[#F97316]/30 p-[2cqw] flex flex-col items-end text-right z-20 group transition-all duration-300 hover:scale-[1.03] hover:shadow-[0_12px_40px_-4px_rgba(249,115,22,0.25)] hover:border-[#F97316]/50">
+                    <div className="absolute top-1/2 -right-[0.61cqw] -translate-y-1/2 w-[1.2cqw] h-[1.2cqw] bg-white border-t border-r border-[#F97316]/30 group-hover:border-[#F97316]/50 rotate-45 transition-colors duration-300" />
+                    <div className="flex gap-[0.2cqw] mb-[0.8cqw] relative z-10">
+                      {[...Array(5)].map((_, i) => <Star key={i} className="w-[1.8cqw] h-[1.8cqw] text-[#F97316] fill-[#F97316]" />)}
                     </div>
-                    <p className="text-[#3E2723] font-extrabold text-[2.4cqw] leading-tight line-clamp-3">
+                    <p className="text-[#3E2723] font-bold text-[1.8cqw] leading-snug line-clamp-3 relative z-10">
                       "{node.review.text}"
                     </p>
-                    <span className="text-[#3E2723]/60 font-semibold text-[1.8cqw] mt-[0.8cqw] uppercase tracking-wider">
+                    <span className="text-[#F97316]/80 font-bold text-[1.4cqw] mt-[0.8cqw] uppercase tracking-wider relative z-10">
                       — {node.review.name}
                     </span>
                   </div>
                 ) : (
-                  <div className="absolute left-[3cqw] top-1/2 -translate-y-1/2 w-[24cqw] flex flex-col items-start text-left">
-                    <div className="flex gap-[0.2cqw] mb-[0.8cqw]">
-                      {[...Array(5)].map((_, i) => <Star key={i} className="w-[2.2cqw] h-[2.2cqw] text-[#F97316] fill-[#F97316]" />)}
+                  <div className="absolute left-[3.5cqw] top-1/2 -translate-y-1/2 w-[26cqw] bg-white rounded-[1.5cqw] shadow-[0_8px_30px_-4px_rgba(249,115,22,0.15)] border border-[#F97316]/30 p-[2cqw] flex flex-col items-start text-left z-20 group transition-all duration-300 hover:scale-[1.03] hover:shadow-[0_12px_40px_-4px_rgba(249,115,22,0.25)] hover:border-[#F97316]/50">
+                    <div className="absolute top-1/2 -left-[0.61cqw] -translate-y-1/2 w-[1.2cqw] h-[1.2cqw] bg-white border-b border-l border-[#F97316]/30 group-hover:border-[#F97316]/50 rotate-45 transition-colors duration-300" />
+                    <div className="flex gap-[0.2cqw] mb-[0.8cqw] relative z-10">
+                      {[...Array(5)].map((_, i) => <Star key={i} className="w-[1.8cqw] h-[1.8cqw] text-[#F97316] fill-[#F97316]" />)}
                     </div>
-                    <p className="text-[#3E2723] font-extrabold text-[2.4cqw] leading-tight line-clamp-3">
+                    <p className="text-[#3E2723] font-bold text-[1.8cqw] leading-snug line-clamp-3 relative z-10">
                       "{node.review.text}"
                     </p>
-                    <span className="text-[#3E2723]/60 font-semibold text-[1.8cqw] mt-[0.8cqw] uppercase tracking-wider">
+                    <span className="text-[#F97316]/80 font-bold text-[1.4cqw] mt-[0.8cqw] uppercase tracking-wider relative z-10">
                       — {node.review.name}
                     </span>
                   </div>
@@ -230,67 +248,74 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* ── HISTOIRE MARQUE ── */}
-      <section className="py-16 sm:py-20 bg-background">
-        <div className="max-w-container mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 sm:gap-16 items-center">
+      {/* ── NOTRE HISTOIRE (LUXURY SECTION) ── */}
+      <section className="py-8 sm:py-10 bg-cauri-cream relative overflow-hidden">
+        {/* Subtle Watermark (Optional) */}
+        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[800px] bg-[#F97316]/5 rounded-full blur-3xl pointer-events-none" />
 
-            {/* Image côté gauche */}
-            <div className="relative h-72 sm:h-96 rounded-2xl overflow-hidden shadow-xl">
-              <img
-                src="https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=800&q=80"
-                alt="Histoire de Cauri SHOP"
-                className="object-cover w-full h-full"
-              />
-              {/* Overlay avec icône cauri */}
-              <div className="absolute inset-0 bg-gradient-to-t from-foreground/60 to-transparent flex items-end p-6">
-                <div className="text-white">
-                  <p className="font-bold text-lg">🐚 Le Cauri</p>
-                  <p className="text-sm text-white/80">Premier symbole de confiance en Afrique</p>
+        <div className="max-w-container mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-8 md:gap-16 items-center">
+
+            {/* Left Column: Visual */}
+            <div className="relative w-full h-[300px] md:h-[500px]">
+              <div className="w-full h-full rounded-tr-[80px] rounded-bl-[80px] overflow-hidden shadow-2xl relative border-[4px] border-[#F9F6F0]">
+                <img
+                  src="https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=1000&q=80"
+                  alt="Histoire de Cauri"
+                  className="object-cover w-full h-full"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#3E2723]/60 via-transparent to-transparent flex items-end p-6 md:p-8">
+                  {/* Optional: Add content in bottom left if needed */}
                 </div>
+              </div>
+
+              {/* Overlapping Badge */}
+              <div className="absolute -bottom-6 -right-2 md:-bottom-10 md:-right-6 w-24 h-24 md:w-32 md:h-32 bg-[#3E2723] rounded-full flex flex-col items-center justify-center p-2 shadow-2xl border-4 border-[#F9F6F0] z-20">
+                <span className="text-[10px] md:text-xs text-secondary-soft mb-1 font-medium">100%</span>
+                <span className="text-[#F97316] font-extrabold text-[11px] md:text-[14px] uppercase tracking-wider text-center leading-tight">
+                  Confiance
+                </span>
               </div>
             </div>
 
-            {/* Texte côté droit */}
-            <div>
-              <span className="text-secondary text-sm font-bold uppercase tracking-widest">
+            {/* Right Column: Typography */}
+            <div className="flex flex-col pt-8 md:pt-0">
+              <span className="text-[#F97316] text-[10px] md:text-xs font-bold uppercase tracking-[0.2em] mb-2 md:mb-3">
                 Notre Histoire
               </span>
-              <h2 className="text-2xl sm:text-3xl font-extrabold text-foreground mt-2 mb-4">
-                Quand la Confiance<br />
-                <span className="text-primary">Devient une Marque</span>
+              <h2 className="text-2xl md:text-4xl font-extrabold text-[#3E2723] leading-tight mb-4 md:mb-6 font-sans">
+                Quand la Confiance<br className="hidden md:block" /> Devient une Marque
               </h2>
-              <div className="space-y-4 text-muted text-sm sm:text-base leading-relaxed">
-                <p>
-                  Au cœur de l'Afrique, le <strong className="text-foreground">Cauri</strong> était bien plus 
-                  qu'un simple coquillage. Première monnaie d'échange, il symbolisait la confiance absolue, 
-                  la richesse et la valeur authentique entre les peuples.
-                </p>
-                <p>
-                  Aujourd'hui, à l'ère du commerce en ligne, nous avons fait du Cauri notre emblème pour 
-                  dire à nos clients : <strong className="text-primary">votre argent est en sécurité, 
-                  votre valeur est préservée.</strong>
-                </p>
-                <p>
-                  <strong className="text-foreground">Cauri SHOP</strong> n'est pas qu'une boutique en ligne. 
-                  C'est un mouvement pour redonner confiance au consommateur africain et lui offrir 
-                  l'Excellence Premium qu'il mérite.
-                </p>
-              </div>
+              <p className="text-[#3E2723]/80 text-sm md:text-base leading-relaxed mb-6 md:mb-8 max-w-lg">
+                Au cœur de l'Afrique, le Cauri était la première monnaie d'échange, symbolisant la confiance absolue et la richesse.
+              </p>
 
-              {/* Statistiques */}
-              <div className="grid grid-cols-3 gap-4 mt-8 pt-8 border-t border-border">
-                <div className="text-center">
-                  <p className="text-2xl font-extrabold text-primary">1000+</p>
-                  <p className="text-xs text-muted mt-1">Clients satisfaits</p>
+              {/* Bullets */}
+              <div className="space-y-4 md:space-y-6">
+                {/* Bullet 1 */}
+                <div className="flex items-start gap-4">
+                  <div className="w-10 h-10 md:w-12 md:h-12 shrink-0 rounded-full bg-[#F97316]/20 flex items-center justify-center">
+                    <Shield className="w-5 h-5 md:w-6 md:h-6 text-[#3E2723]" />
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-[#3E2723] text-sm md:text-base mb-1">Votre valeur préservée</h3>
+                    <p className="text-[#3E2723]/70 text-xs md:text-sm leading-relaxed">
+                      Aujourd'hui, nous avons fait du Cauri notre emblème pour vous garantir une sécurité totale.
+                    </p>
+                  </div>
                 </div>
-                <div className="text-center">
-                  <p className="text-2xl font-extrabold text-primary">30j</p>
-                  <p className="text-xs text-muted mt-1">Garantie remboursement</p>
-                </div>
-                <div className="text-center">
-                  <p className="text-2xl font-extrabold text-primary">4.9★</p>
-                  <p className="text-xs text-muted mt-1">Note moyenne</p>
+
+                {/* Bullet 2 */}
+                <div className="flex items-start gap-4">
+                  <div className="w-10 h-10 md:w-12 md:h-12 shrink-0 rounded-full bg-[#F97316]/20 flex items-center justify-center">
+                    <Crown className="w-5 h-5 md:w-6 md:h-6 text-[#3E2723]" />
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-[#3E2723] text-sm md:text-base mb-1">L'Excellence Africaine</h3>
+                    <p className="text-[#3E2723]/70 text-xs md:text-sm leading-relaxed">
+                      Plus qu'une boutique, un mouvement pour vous offrir la qualité Premium que vous méritez.
+                    </p>
+                  </div>
                 </div>
               </div>
             </div>
@@ -303,7 +328,7 @@ export function HomePage() {
       <FaqSection />
 
       {/* ── FINAL CTA ── */}
-      <section className="bg-primary py-14 sm:py-20 relative overflow-hidden">
+      <section className="bg-primary py-8 sm:py-10 relative overflow-hidden">
         {/* Background details */}
         <div className="absolute top-0 right-0 w-64 h-64 bg-white/5 rounded-full blur-3xl -translate-y-1/2 translate-x-1/3 pointer-events-none" />
         <div className="absolute bottom-0 left-0 w-64 h-64 bg-white/5 rounded-full blur-3xl translate-y-1/2 -translate-x-1/3 pointer-events-none" />

@@ -35,10 +35,10 @@ function FAQAccordion({ items }: { items: { q: string, a: string }[] }) {
 
 export function FAQSection({ product }: { product: Product }) {
   return (
-    <section className="bg-surface-rose py-16 sm:py-24">
+    <section className="bg-surface-rose py-8 sm:py-8">
       <div className="max-w-container mx-auto px-4 sm:px-6 lg:px-8">
         
-        <div className="text-center mb-12 sm:mb-16">
+        <div className="text-center mb-6 sm:mb-6">
           <span className="inline-block text-[10px] sm:text-[11px] font-bold tracking-[0.25em] text-primary uppercase mb-3 bg-white px-3 py-1 rounded-full shadow-sm">
             Vos questions
           </span>

@@ -21,7 +21,7 @@ export default function App() {
     <BrowserRouter>
       <ScrollToTop />
       {/* We use font-body as the default font globally */}
-      <div className="font-body bg-background text-foreground min-h-screen flex flex-col">
+      <div className="font-body bg-background text-foreground min-h-0 flex flex-col">
         <Header />
         <main className="flex-1">
           <Routes>

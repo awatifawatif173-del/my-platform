@@ -4,16 +4,16 @@ import { ArrowRight } from 'lucide-react';
 export function AboutPage() {
   return (
     <div>
-      <section className="bg-primary py-16 sm:py-20 text-center text-white">
+      <section className="bg-primary py-8 sm:py-8 text-center text-white">
          <div className="max-w-container mx-auto px-4 sm:px-6 lg:px-8">
             <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold mb-4">L'Excellence Africaine</h1>
             <p className="text-white/80 max-w-xl mx-auto">Quand la confiance devient une marque.</p>
          </div>
       </section>
 
-      <section className="py-16 sm:py-20 bg-background">
+      <section className="py-8 sm:py-8 bg-background">
         <div className="max-w-container mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 sm:gap-16 items-center mb-20">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 sm:gap-16 items-center mb-6">
             <div className="relative h-72 sm:h-96 rounded-2xl overflow-hidden shadow-xl">
               <img
                 src="https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=800&q=80"
@@ -39,7 +39,7 @@ export function AboutPage() {
             </div>
           </div>
 
-          <div className="mb-20 text-center">
+          <div className="mb-6 text-center">
             <h2 className="text-2xl sm:text-3xl font-extrabold text-foreground mb-10">Nos 3 Piliers</h2>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-8">
                <div className="bg-white p-8 rounded-2xl shadow-sm border border-border">

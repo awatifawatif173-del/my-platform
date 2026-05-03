@@ -1,41 +1,10 @@
 import { Link } from 'react-router-dom';
-import { Truck, HeartHandshake, ShieldCheck, CheckCircle } from 'lucide-react';
 
 export function Footer() {
-  const trustItems = [
-    { icon: Truck, title: "Livraison Rapide", desc: "Dans toute la Côte d'Ivoire" },
-    { icon: CheckCircle, title: "Paiement à Réception", desc: "Zéro paiement en ligne" },
-    { icon: HeartHandshake, title: "Garantie 30 Jours", desc: "Satisfait ou remboursé" },
-    { icon: ShieldCheck, title: "Qualité Certifiée", desc: "Produits 100% authentiques" }
-  ];
-
   return (
     <footer className="bg-white border-t border-border">
-      
-      {/* Trust Bar (au-dessus du footer) */}
-      <div className="border-b border-border bg-white">
-        <div className="max-w-container mx-auto py-6 lg:py-8 overflow-x-auto no-scrollbar scroll-smooth">
-          <div className="flex lg:grid lg:grid-cols-4 gap-4 px-4 sm:px-6 lg:px-8 w-max lg:w-full min-w-full">
-            {trustItems.map((item, i) => {
-              const Icon = item.icon;
-              return (
-                <div key={i} className="flex items-center gap-3 sm:gap-4 shrink-0 snap-start w-72 sm:w-80 lg:w-auto bg-surface-rose lg:bg-transparent rounded-2xl p-4 lg:p-2 border border-border lg:border-0">
-                  <div className="w-12 h-12 rounded-2xl bg-primary/10 ring-2 ring-secondary/30 flex items-center justify-center shrink-0">
-                    <Icon className="text-primary w-6 h-6" />
-                  </div>
-                  <div>
-                    <p className="font-extrabold text-foreground text-sm">{item.title}</p>
-                    <p className="text-[11px] sm:text-xs text-muted font-medium">{item.desc}</p>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </div>
-
       {/* Footer principal (Grid 4 colonnes) */}
-      <div className="max-w-container mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-16">
+      <div className="max-w-container mx-auto px-4 sm:px-6 lg:px-8 py-8 lg:py-8">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-10 lg:gap-8">
           
           {/* Colonne 1 : Logo + Description + Badges */}
@@ -94,7 +63,7 @@ export function Footer() {
         </div>
 
         {/* Copyright */}
-        <div className="mt-12 pt-6 border-t border-border text-center flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div className="mt-6 pt-6 border-t border-border text-center flex flex-col sm:flex-row items-center justify-between gap-4">
           <p className="text-xs text-muted font-bold">
             © {new Date().getFullYear()} Cauri SHOP. Tous droits réservés. L'Excellence Africaine.
           </p>

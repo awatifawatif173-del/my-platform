@@ -21,7 +21,7 @@ export function CollectionsPage() {
       </div>
 
       {/* Grille de tous les produits */}
-      <section className="py-8 sm:py-16">
+      <section className="py-8 sm:py-8">
         <div className="max-w-container mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6">
             {productsList.map((product) => (

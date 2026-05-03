@@ -12,7 +12,7 @@ export function IngredientsSection({ product }: { product: Product }) {
   ];
 
   return (
-    <section className="bg-surface-rose py-16 sm:py-24">
+    <section className="bg-surface-rose py-8 sm:py-8">
       <div className="max-w-container mx-auto px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-center">
           

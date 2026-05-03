@@ -9,10 +9,10 @@ export function CrossSellSection({ product }: { product: Product }) {
   if (crossSells.length === 0) return null;
 
   return (
-    <section className="bg-white py-16 sm:py-24">
+    <section className="bg-white py-8 sm:py-8">
       <div className="max-w-container mx-auto px-4 sm:px-6 lg:px-8">
         
-        <div className="mb-10 sm:mb-12">
+        <div className="mb-10 sm:mb-6">
           <span className="inline-block text-[10px] sm:text-[11px] font-bold tracking-[0.25em] text-primary uppercase mb-3 bg-primary/5 px-3 py-1 rounded-full">
             Découvrez aussi
           </span>

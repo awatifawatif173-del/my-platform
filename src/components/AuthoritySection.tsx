@@ -3,11 +3,11 @@ import { UserCheck, Award } from 'lucide-react';
 
 export function AuthoritySection({ product }: { product: Product }) {
   return (
-    <section className="bg-white py-16 sm:py-24">
+    <section className="bg-white py-8 sm:py-8">
       <div className="max-w-container mx-auto px-4 sm:px-6 lg:px-8">
         
         {/* Badges de certifications (Grid 2x2 ou 4 colonnes) */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 mb-16 lg:mb-24">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 mb-6 lg:mb-6">
           {product.certifications.map((cert, i) => (
             <div key={i} className={`bg-gradient-to-br ${cert.gradient} rounded-2xl p-5 sm:p-6 text-center border border-black/5`}>
               <p className={`text-xl sm:text-2xl font-extrabold ${cert.textColor} mb-1`}>{cert.label}</p>

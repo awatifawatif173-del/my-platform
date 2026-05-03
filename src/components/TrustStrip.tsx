@@ -8,38 +8,46 @@ export function TrustStrip() {
     { icon: ShieldCheck, title: "Certifiés", desc: "100% Authentiques" }
   ];
 
-  const repeatedItems = [...trustItems, ...trustItems, ...trustItems];
+  const repeatedItems = [...trustItems, ...trustItems, ...trustItems, ...trustItems, ...trustItems];
 
   return (
-    <div className="bg-foreground text-white py-2.5 sm:py-4 relative z-10 border-b-2 sm:border-b-4 border-secondary overflow-hidden flex">
+    <div className="bg-[#1A1A1A] text-white py-1.5 sm:py-2 relative z-10 border-b border-white/5 overflow-hidden flex">
       {/* 2 lists to loop seamlessly */}
-      <div className="flex shrink-0 animate-marquee">
+      <div className="flex shrink-0 animate-marquee items-center" style={{ animationDuration: '60s' }}>
         {repeatedItems.map((item, i) => {
           const Icon = item.icon;
           return (
-            <div key={i} className="flex items-center gap-2 sm:gap-4 shrink-0 px-4 sm:px-8">
-              <div className="shrink-0 w-8 h-8 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-secondary/15 ring-1 ring-secondary/40 flex items-center justify-center">
-                <Icon className="w-4 h-4 sm:w-6 sm:h-6 text-secondary" />
+            <div key={i} className="flex items-center gap-2 sm:gap-3 shrink-0 px-5 sm:px-8">
+              <div className="shrink-0 w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#f97316]/10 flex items-center justify-center">
+                <Icon className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#f97316]" />
               </div>
-              <div className="min-w-0">
-                <p className="text-[10px] sm:text-base font-extrabold leading-tight tracking-tight whitespace-nowrap">{item.title}</p>
-                <p className="text-[9px] sm:text-xs text-white/70 leading-tight mt-0.5 whitespace-nowrap">{item.desc}</p>
+              <div className="flex flex-col justify-center">
+                <p className="text-[10px] sm:text-[11px] font-bold tracking-wide uppercase whitespace-nowrap text-white/90">
+                  {item.title}
+                </p>
+                <p className="text-[9px] sm:text-[10px] text-white/50 leading-none whitespace-nowrap mt-0.5">
+                  {item.desc}
+                </p>
               </div>
             </div>
           );
         })}
       </div>
-      <div className="flex shrink-0 animate-marquee">
+      <div className="flex shrink-0 animate-marquee items-center" aria-hidden="true" style={{ animationDuration: '60s' }}>
         {repeatedItems.map((item, i) => {
           const Icon = item.icon;
           return (
-            <div key={`dup-${i}`} className="flex items-center gap-2 sm:gap-4 shrink-0 px-4 sm:px-8">
-              <div className="shrink-0 w-8 h-8 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-secondary/15 ring-1 ring-secondary/40 flex items-center justify-center">
-                <Icon className="w-4 h-4 sm:w-6 sm:h-6 text-secondary" />
+            <div key={`dup-${i}`} className="flex items-center gap-2 sm:gap-3 shrink-0 px-5 sm:px-8">
+              <div className="shrink-0 w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#f97316]/10 flex items-center justify-center">
+                <Icon className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#f97316]" />
               </div>
-              <div className="min-w-0">
-                <p className="text-[10px] sm:text-base font-extrabold leading-tight tracking-tight whitespace-nowrap">{item.title}</p>
-                <p className="text-[9px] sm:text-xs text-white/70 leading-tight mt-0.5 whitespace-nowrap">{item.desc}</p>
+              <div className="flex flex-col justify-center">
+                <p className="text-[10px] sm:text-[11px] font-bold tracking-wide uppercase whitespace-nowrap text-white/90">
+                  {item.title}
+                </p>
+                <p className="text-[9px] sm:text-[10px] text-white/50 leading-none whitespace-nowrap mt-0.5">
+                  {item.desc}
+                </p>
               </div>
             </div>
           );
@@ -48,3 +56,4 @@ export function TrustStrip() {
     </div>
   );
 }
+

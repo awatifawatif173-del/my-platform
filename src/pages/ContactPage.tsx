@@ -2,9 +2,9 @@ import { MapPin, Phone, Mail } from 'lucide-react';
 
 export function ContactPage() {
   return (
-    <div className="bg-background py-16 sm:py-20">
+    <div className="bg-background py-8 sm:py-8">
       <div className="max-w-container mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="text-center mb-16">
+        <div className="text-center mb-6">
           <span className="text-secondary text-sm font-bold uppercase tracking-widest">
             Contact
           </span>
@@ -55,7 +55,7 @@ export function ContactPage() {
               </div>
             </div>
             
-            <div className="mt-12 p-6 bg-cauri-cream rounded-2xl border border-border">
+            <div className="mt-6 p-6 bg-cauri-cream rounded-2xl border border-border">
               <h3 className="font-bold text-foreground mb-2">Notre Promesse</h3>
               <p className="text-sm text-muted">Nous traitons chaque message avec la plus grande attention. Vous faites partie de la famille Cauri.</p>
             </div>

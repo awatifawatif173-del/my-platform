@@ -8,7 +8,7 @@ export function GuaranteeSection() {
   ];
 
   return (
-    <section className="bg-white py-16 sm:py-24">
+    <section className="bg-white py-8 sm:py-8">
       <div className="max-w-container mx-auto px-4 sm:px-6 lg:px-8">
         <div className="max-w-4xl mx-auto bg-surface-rose rounded-[2rem] sm:rounded-[3rem] border-2 border-secondary/40 shadow-2xl p-6 sm:p-10 lg:p-14 relative overflow-hidden">
           

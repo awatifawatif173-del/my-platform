@@ -11,7 +11,7 @@ import { TimelineSection } from '../components/TimelineSection';
 import { TestimonialsSection } from '../components/TestimonialsSection';
 import { ComparisonSection } from '../components/ComparisonSection';
 import { GuaranteeSection } from '../components/GuaranteeSection';
-import { FAQSection } from '../components/FAQSection';
+import { FAQSection } from '../components/ProductFAQSection';
 import { CrossSellSection } from '../components/CrossSellSection';
 import { StickyProductCTA } from '../components/StickyProductCTA';
 import { GenericProductView } from '../components/GenericProductView';
