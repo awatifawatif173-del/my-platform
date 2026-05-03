@@ -25,7 +25,6 @@ export function ProductPage() {
   if (advancedProduct) {
     return (
       <>
-        <AnnouncementBar />
         <TrustStrip />
         <HeroSection product={advancedProduct} />
         <PainSolutionSection product={advancedProduct} />
@@ -50,7 +49,6 @@ export function ProductPage() {
   if (basicProduct) {
     return (
       <>
-        <AnnouncementBar />
         <TrustStrip />
         <GenericProductView product={basicProduct} />
         <GuaranteeSection />
