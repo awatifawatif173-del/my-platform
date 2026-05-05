@@ -97,7 +97,7 @@ export function Header() {
               <div className="mt-8 pt-8 border-t border-black/5">
                 <h3 className="font-extrabold text-[#3E2723] mb-4">À propos de CAURI SHOP</h3>
                 <p className="text-sm text-[#3E2723]/80 mb-4 leading-relaxed font-medium">
-                  L'Excellence Africaine. Des produits authentiques livrés partout en Côte d'Ivoire. Nous mettons un point d'honneur à satisfaire nos clients avec un service de qualité et un paiement sécurisé à la réception.
+                  L'Excellence Africaine. Des produits authentiques livrés partout sur le continent. Nous mettons un point d'honneur à satisfaire nos clients avec un service de qualité et un paiement sécurisé à la réception.
                 </p>
                 <div className="bg-white/50 p-4 rounded-2xl border border-black/5">
                   <p className="text-xs font-bold text-green-600 flex items-center gap-2">

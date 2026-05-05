@@ -84,36 +84,36 @@ export const reviewsList = [
     rating: 5,
     text: "Qualité exceptionnelle !",
     name: "A. Koné",
-    city: "Abidjan"
+    city: "Client Vérifié"
   },
   {
     rating: 5,
     text: "Produit 100% authentique.",
     name: "M. Diallo",
-    city: "Dakar"
+    city: "Client Vérifié"
   },
   {
     rating: 5,
     text: "Paiement à la livraison 💯",
     name: "F. Ouédraogo",
-    city: "Ouagadougou"
+    city: "Client Vérifié"
   },
   {
     rating: 5,
     text: "Je recommande vivement !",
     name: "S. Traoré",
-    city: "Bamako"
+    city: "Client Vérifié"
   },
   {
     rating: 5,
     text: "Qualité exceptionnelle, vraiment satisfait ! L'expérience d'achat est fluide et rassurante.",
     name: "K. Ndiaye",
-    city: "Saint-Louis"
+    city: "Client Vérifié"
   },
   {
     rating: 5,
     text: "Paiement à la livraison, c'est ce qui m'a décidé. Aucun regret !",
     name: "A. Mensah",
-    city: "Lomé"
+    city: "Client Vérifié"
   }
 ];

@@ -49,8 +49,8 @@ export function ContactPage() {
                 </div>
                 <div>
                   <h3 className="font-bold text-foreground">Siège (Bureaux)</h3>
-                  <p className="text-muted mt-1">Abidjan, Côte d'Ivoire</p>
-                  <p className="text-xs text-muted mt-1">Disponible uniquement sur RDV</p>
+                  <p className="text-muted mt-1">Plateforme Panafricaine</p>
+                  <p className="text-xs text-muted mt-1">Disponible uniquement sur RDV en ligne</p>
                 </div>
               </div>
             </div>

@@ -35,21 +35,18 @@ export const ProductCard: React.FC<{ product: Product }> = ({ product }) => {
         {product.subtitle}
       </p>
 
-      {/* ── 3-Part Data Row (Rating & Pricing) ── */}
-      <div className="flex items-center justify-between w-full border-t border-b border-gray-100 py-1 mb-1 divide-x divide-gray-200/60">
-        <span className="text-[8px] sm:text-[9px] font-medium text-[#3E2723] px-1 text-center w-1/3 truncate">
+      {/* ── 2-Part Data Row (Rating & Pricing) ── */}
+      <div className="flex justify-between items-center w-full mt-auto pt-2 border-t border-gray-100 mb-1">
+        <span className="text-[10px] font-medium text-gray-500 px-1">
           ★ {product.rating}
         </span>
-        <span className="text-[8px] sm:text-[9px] text-gray-400 px-1 text-center w-1/3 truncate">
-          {product.originalPrice ? <s>{product.originalPrice.toLocaleString('fr-FR')}</s> : ''}
-        </span>
-        <span className="text-[9px] sm:text-[11px] font-extrabold text-[#3E2723] px-1 text-center w-1/3 truncate">
-          {product.price.toLocaleString('fr-FR')}
+        <span className="text-[11px] sm:text-xs font-extrabold text-[#3E2723] px-1">
+          {product.price.toLocaleString('fr-FR')} FCFA
         </span>
       </div>
 
       {/* CTA Button */}
-      <div className="w-full bg-[#111111] text-white text-[9px] sm:text-[11px] font-semibold py-1.5 rounded-[8px] mt-auto text-center group-hover:bg-[#FF9800] transition-colors duration-300">
+      <div className="w-full bg-[#FF9800] text-white text-[9px] sm:text-[11px] font-semibold py-1.5 rounded-[8px] text-center group-hover:bg-[#3E2723] transition-colors duration-300">
         Commander
       </div>
     </Link>

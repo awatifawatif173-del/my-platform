@@ -175,19 +175,19 @@ export const products: Product[] = [
       {
         text: "J'hésitais vraiment à commander des cosmétiques sur internet après une mauvaise expérience. Le fait de pouvoir payer à la livraison m'a rassurée. Le pack est arrivé bien emballé et la qualité est exceptionnelle. C'est ma deuxième commande !",
         name: "Aïcha Diallo",
-        city: "Abidjan",
+        city: "Cliente Vérifiée",
         age: "28 ans"
       },
       {
         text: "Le service client m'a appelée pour confirmer, très professionnels. Le produit correspond exactement à la description et je vois déjà les résultats sur ma peau.",
         name: "Fatou Diop",
-        city: "Dakar",
+        city: "Cliente Vérifiée",
         age: "35 ans"
       },
       {
         text: "Enfin des produits premium livrés rapidement avec zéro prise de tête pour le paiement. J'ai recommandé Cauri SHOP à toute ma famille.",
         name: "Marie K.",
-        city: "Lomé",
+        city: "Cliente Vérifiée",
         age: "42 ans"
       }
     ],
@@ -205,8 +205,8 @@ export const products: Product[] = [
         a: "Garantie 30 jours complète. Tu nous contactes, on organise la récupération, on te rembourse intégralement. Sans question, sans complication."
       },
       {
-        q: "Vous livrez dans quelle ville ?",
-        a: "Nous livrons à Abidjan, Bouaké, Yamoussoukro, San-Pédro, Korhogo, Daloa, Man, Gagnoa, Aboisso, Divo et partout ailleurs en Côte d'Ivoire !"
+        q: "Vous livrez dans quelle région ?",
+        a: "Nous livrons partout sur le continent ! Notre réseau logistique couvre les grandes villes ainsi que de nombreuses autres zones pour une livraison rapide."
       },
       {
         q: "Les produits sont-ils authentiques ?",

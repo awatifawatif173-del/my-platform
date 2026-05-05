@@ -55,8 +55,9 @@ export function Footer() {
               <li><Link to="/contact" className="text-muted hover:text-primary transition-colors text-sm font-medium">Nous contacter</Link></li>
               <li><a href="mailto:contact@caurishop.com" className="text-muted hover:text-primary transition-colors text-sm font-medium">contact@caurishop.com</a></li>
               <li><a href="https://wa.me/" className="text-muted hover:text-primary transition-colors text-sm font-medium">WhatsApp Assistance</a></li>
-              <li className="text-muted text-sm font-medium flex gap-2"><span className="text-primary font-bold">✓</span> Livraison en Côte d'Ivoire</li>
+              <li className="text-muted text-sm font-medium flex gap-2"><span className="text-primary font-bold">✓</span> Livraison panafricaine</li>
               <li className="text-muted text-sm font-medium flex gap-2"><span className="text-primary font-bold">✓</span> Paiement à la réception</li>
+              <li className="text-muted text-sm font-medium flex gap-2"><span className="text-primary font-bold">✓</span> Service client 24/7</li>
             </ul>
           </div>
 
