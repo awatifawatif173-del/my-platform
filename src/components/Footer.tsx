@@ -9,12 +9,12 @@ export function Footer() {
           
           {/* Colonne 1 : Logo + Description + Badges */}
           <div>
-            <Link to="/" className="flex items-center gap-2.5 mb-5 inline-flex">
-              <img src="https://images.unsplash.com/photo-1594035910387-fea47794261f?auto=format&fit=crop&w=128&q=80" alt="Cauri SHOP" width={44} height={44} className="w-11 h-11 object-contain rounded-md" />
-              <div>
-                <p className="text-foreground font-extrabold text-base tracking-tight leading-none mb-0.5">CAURI SHOP</p>
-                <p className="text-secondary text-[9px] font-bold tracking-[0.16em] uppercase leading-none">L'Excellence Africaine</p>
-              </div>
+            <Link to="/" className="flex items-center mb-5 inline-flex">
+              <img
+                src="https://i.ibb.co/Rpkh0mMN/A-professional-minimalist-202604221337.jpg"
+                alt="Cauri SHOP"
+                className="h-14 md:h-16 w-auto object-contain mix-blend-multiply drop-shadow-sm"
+              />
             </Link>
             <p className="text-muted text-sm font-medium leading-relaxed">
               L'Excellence Africaine. Produits premium sélectionnés, livrés avec confiance. Paiement à la livraison uniquement.

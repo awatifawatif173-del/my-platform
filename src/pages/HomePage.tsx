@@ -1,3 +1,4 @@
+import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { ShieldCheck, HeartHandshake, Truck, ArrowRight, Star, Crown, Shield } from 'lucide-react';
 import { ProductCard } from '../components/ProductCard';
@@ -5,23 +6,60 @@ import { FaqSection } from '../components/FaqSection';
 import { productsList, reviewsList } from '../data';
 
 export function HomePage() {
+  const heroImages = [
+    "https://i.ibb.co/QjXQhC0n/Prompt-A-masterpiece-202604221434.jpg",
+    "https://i.ibb.co/RGPWMHfh/A-masterpiece-highly-detailed-3-D-202605051516.jpg",
+    "https://i.ibb.co/1YHZ3Wj8/A-masterpiece-highly-detailed-3-D-202605051514.jpg"
+  ];
+  
+  const [currentSlide, setCurrentSlide] = useState(0);
+  const [isHovered, setIsHovered] = useState(false);
+
+  useEffect(() => {
+    if (isHovered) return;
+    const timer = setInterval(() => {
+      setCurrentSlide((prev) => (prev + 1) % heroImages.length);
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [isHovered, heroImages.length]);
+
   return (
     <>
-      {/* ── HERO (IMAGE BANNER) ── */}
-      <section className="w-full bg-[#2A1610] flex flex-col items-center">
-        <div className="w-full max-w-[1920px] mx-auto">
-          <img 
-            src="https://i.ibb.co/QjXQhC0n/Prompt-A-masterpiece-202604221434.jpg" 
-            alt="Cauri Shop Nouveaux Deals" 
-            className="w-full h-auto object-contain block"
-          />
-        </div>
-        
-        {/* Pagination Dots */}
-        <div className="py-4 flex justify-center items-center gap-2">
-          <button className="w-8 h-2 rounded-full bg-[#FF9800] transition-all" aria-label="Slide 1" />
-          <button className="w-2 h-2 rounded-full bg-[#F9F6F0]/40 hover:bg-[#F9F6F0]/60 transition-all" aria-label="Slide 2" />
-          <button className="w-2 h-2 rounded-full bg-[#F9F6F0]/40 hover:bg-[#F9F6F0]/60 transition-all" aria-label="Slide 3" />
+      {/* ── HERO (PREMIUM SLIDER) ── */}
+      <section 
+        className="w-full bg-[#2A1610] flex flex-col items-center relative overflow-hidden"
+        onMouseEnter={() => setIsHovered(true)}
+        onMouseLeave={() => setIsHovered(false)}
+      >
+        <div className="w-full max-w-[1920px] mx-auto relative flex items-center">
+          <div 
+            className="flex w-full transition-transform duration-[800ms] ease-[cubic-bezier(0.25,1,0.5,1)]"
+            style={{ transform: `translateX(-${currentSlide * 100}%)` }}
+          >
+            {heroImages.map((src, index) => (
+              <div key={index} className="w-full shrink-0 flex items-center justify-center">
+                <img 
+                  src={src} 
+                  alt={`Cauri Shop Hero Slide ${index + 1}`} 
+                  className="w-full h-auto object-contain block"
+                />
+              </div>
+            ))}
+          </div>
+          
+          {/* Pagination Indicators */}
+          <div className="absolute bottom-3 sm:bottom-4 md:bottom-6 left-0 right-0 flex justify-center items-center gap-2 sm:gap-3 z-20">
+            {heroImages.map((_, index) => (
+              <button 
+                key={index}
+                onClick={() => setCurrentSlide(index)}
+                className={`h-1 cursor-pointer rounded-full transition-all duration-500 ${
+                  currentSlide === index ? 'w-8 sm:w-10 bg-[#FF9800]' : 'w-4 sm:w-6 bg-[#F9F6F0]/40 hover:bg-[#F9F6F0]/80'
+                }`}
+                aria-label={`Go to slide ${index + 1}`} 
+              />
+            ))}
+          </div>
         </div>
       </section>
 
