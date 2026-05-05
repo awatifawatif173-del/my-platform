@@ -16,6 +16,9 @@ export function HomePage() {
   const [isPaused, setIsPaused] = useState(false);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const pauseTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const isJumpingRef = useRef(false);
+
+  const heroImagesLoop = [...heroImages, heroImages[0]]; // Duplicate first slide at end for seamless looping
 
   const pauseAutoPlay = () => {
     setIsPaused(true);
@@ -30,36 +33,57 @@ export function HomePage() {
     }
     pauseTimeoutRef.current = setTimeout(() => {
       setIsPaused(false);
-    }, 5000);
+    }, 4000);
   };
 
   useEffect(() => {
     if (isPaused) return;
     const timer = setInterval(() => {
-      setCurrentSlide((prev) => (prev + 1) % heroImages.length);
-    }, 5000);
+      setCurrentSlide((prev) => prev + 1);
+    }, 3000);
     return () => clearInterval(timer);
-  }, [isPaused, heroImages.length]);
+  }, [isPaused]);
 
   useEffect(() => {
-    if (!isPaused && scrollContainerRef.current) {
-      const scrollWidth = scrollContainerRef.current.clientWidth;
-      scrollContainerRef.current.scrollTo({ left: currentSlide * scrollWidth, behavior: 'smooth' });
+    const el = scrollContainerRef.current;
+    if (!el || isJumpingRef.current) return;
+
+    if (currentSlide === heroImagesLoop.length - 1) {
+      // Smooth scroll to the duplicated first slide
+      el.scrollTo({ left: currentSlide * el.clientWidth, behavior: 'smooth' });
+      // Instantly jump back to true first slide once animation settles
+      const jumpTimer = setTimeout(() => {
+        if (scrollContainerRef.current) {
+          isJumpingRef.current = true;
+          scrollContainerRef.current.scrollTo({ left: 0, behavior: 'auto' }); // 'auto' is instant
+          setCurrentSlide(0);
+          setTimeout(() => { isJumpingRef.current = false; }, 50);
+        }
+      }, 500); // 500ms allows the smooth CSS snap to visually complete
+      return () => clearTimeout(jumpTimer);
+    } else {
+      el.scrollTo({ left: currentSlide * el.clientWidth, behavior: 'smooth' });
     }
-  }, [currentSlide, isPaused]);
+  }, [currentSlide]);
 
   const handleScroll = () => {
-    // Only invoke pause if the scroll isn't triggered by our own effect, but we can just call it to be safe, 
-    // though that might prevent it from resuming quickly if user watches. 
-    // Let's just call it, meaning auto-play won't resume for 5s after ANY scroll (programmatic or manual).
-    pauseAutoPlay();
-    resumeAutoPlayAfterDelay();
-    if (scrollContainerRef.current) {
-      const scrollPosition = scrollContainerRef.current.scrollLeft;
-      const slideWidth = scrollContainerRef.current.clientWidth;
+    if (isJumpingRef.current || !scrollContainerRef.current) return;
+    
+    // We only track the active index here. Pausing is strictly handled by touch events.
+    const scrollPosition = scrollContainerRef.current.scrollLeft;
+    const slideWidth = scrollContainerRef.current.clientWidth;
+    if (slideWidth > 0) {
       const activeIndex = Math.round(scrollPosition / slideWidth);
       if (activeIndex !== currentSlide) {
-        setCurrentSlide(activeIndex);
+        if (activeIndex === heroImagesLoop.length - 1) {
+          // If user manually swiped to the duplicate at the end:
+          isJumpingRef.current = true;
+          scrollContainerRef.current.scrollTo({ left: 0, behavior: 'auto' });
+          setCurrentSlide(0);
+          setTimeout(() => { isJumpingRef.current = false; }, 50);
+        } else {
+          setCurrentSlide(activeIndex);
+        }
       }
     }
   };
@@ -74,6 +98,9 @@ export function HomePage() {
         onTouchStart={pauseAutoPlay}
         onTouchEnd={resumeAutoPlayAfterDelay}
         onPointerDown={pauseAutoPlay}
+        onPointerUp={resumeAutoPlayAfterDelay}
+        onMouseDown={pauseAutoPlay}
+        onMouseUp={resumeAutoPlayAfterDelay}
       >
         <div className="w-full h-auto max-w-[1920px] mx-auto relative flex items-center">
           <div 
@@ -82,7 +109,7 @@ export function HomePage() {
             className="flex w-full h-auto overflow-x-auto snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden will-change-transform"
             style={{ transform: 'translateZ(0)', WebkitOverflowScrolling: 'touch', touchAction: 'pan-y pinch-zoom' }}
           >
-            {heroImages.map((src, index) => (
+            {heroImagesLoop.map((src, index) => (
               <div key={index} className="w-full h-auto flex-shrink-0 min-w-full snap-center flex items-center justify-center">
                 <img 
                   src={src} 
@@ -98,9 +125,13 @@ export function HomePage() {
             {heroImages.map((_, index) => (
               <button 
                 key={index}
-                onClick={() => setCurrentSlide(index)}
+                onClick={() => {
+                  pauseAutoPlay();
+                  setCurrentSlide(index);
+                  resumeAutoPlayAfterDelay();
+                }}
                 className={`h-1 cursor-pointer rounded-full transition-all duration-500 ${
-                  currentSlide === index ? 'w-8 sm:w-10 bg-[#FF9800]' : 'w-4 sm:w-6 bg-[#F9F6F0]/40 hover:bg-[#F9F6F0]/80'
+                  (currentSlide === index || (currentSlide === heroImagesLoop.length - 1 && index === 0)) ? 'w-8 sm:w-10 bg-[#FF9800]' : 'w-4 sm:w-6 bg-[#F9F6F0]/40 hover:bg-[#F9F6F0]/80'
                 }`}
                 aria-label={`Go to slide ${index + 1}`} 
               />

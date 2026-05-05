@@ -8,7 +8,7 @@ export function Header() {
   return (
     <>
       <header className="relative w-full bg-[#FF9800] py-2 sm:py-3 z-50 flex justify-center">
-        <div className="w-[96%] max-w-5xl h-9 sm:h-10 border-t-2 border-t-[#3E2723] rounded-full flex items-center justify-between px-2 bg-[#F9F6F0]/95 backdrop-blur-xl shadow-[0_8px_30px_rgb(0,0,0,0.08)]">
+        <div className="w-[96%] max-w-5xl h-9 sm:h-10 border border-transparent rounded-full flex items-center justify-between px-2 bg-[#F9F6F0]/95 backdrop-blur-xl shadow-sm">
           {/* ── LEFT (Logo) ── */}
           <Link to="/" className="w-7 h-7 sm:w-8 sm:h-8 flex-shrink-0 rounded-full overflow-hidden border border-transparent hover:border-[#FF9800] transition-colors" aria-label="Cauri SHOP">
             <img
@@ -47,6 +47,14 @@ export function Header() {
               </svg>
             </button>
           </div>
+        </div>
+
+        {/* WAVE DIVIDER (Static Overlay) */}
+        <div className="absolute bottom-0 translate-y-[98%] left-0 w-full z-20 pointer-events-none">
+          <svg className="block w-full h-4 sm:h-5 text-[#FF9800] fill-current" viewBox="0 0 1200 120" preserveAspectRatio="none">
+            <path d="M0,0V46.29c47.79,22.2,103.59,32.17,158,28,70.36-5.37,136.33-33.31,206.8-37.5C438.64,32.43,512.34,53.67,583,72.05c69.27,18,138.3,24.88,209.4,13.08,36.15-6,69.85-17.84,104.45-29.34C989.49,25,1113-14.29,1200,52.47V0Z" opacity=".25"></path>
+            <path d="M0,0V15.81C13,36.92,27.64,56.86,47.69,72.05,99.41,111.27,165,111,224.58,91.58c31.15-10.15,60.09-26.07,89.67-39.8,40.92-19,84.73-46,130.83-49.67,36.26-2.85,70.9,9.42,98.6,31.56,31.77,25.39,62.32,62,103.63,73,40.44,10.79,81.35-6.69,119.13-24.28s75.16-39,116.92-43.05c59.73-5.85,113.28,22.88,168.9,38.84,30.2,8.66,59,6.17,87.09-7.5,22.43-10.89,48-26.93,60.65-23.89V0Z"></path>
+          </svg>
         </div>
       </header>
 
