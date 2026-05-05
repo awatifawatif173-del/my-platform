@@ -1,20 +1,7 @@
 import { useParams } from 'react-router-dom';
 import { products } from '../lib/products';
 import { productsList } from '../data';
-import { AnnouncementBar } from '../components/AnnouncementBar';
-import { TrustStrip } from '../components/TrustStrip';
-import { HeroSection } from '../components/HeroSection';
-import { PainSolutionSection } from '../components/PainSolutionSection';
-import { IngredientsSection } from '../components/IngredientsSection';
-import { AuthoritySection } from '../components/AuthoritySection';
-import { TimelineSection } from '../components/TimelineSection';
-import { TestimonialsSection } from '../components/TestimonialsSection';
-import { ComparisonSection } from '../components/ComparisonSection';
-import { GuaranteeSection } from '../components/GuaranteeSection';
-import { FAQSection } from '../components/ProductFAQSection';
-import { CrossSellSection } from '../components/CrossSellSection';
-import { StickyProductCTA } from '../components/StickyProductCTA';
-import { GenericProductView } from '../components/GenericProductView';
+import { ProductTemplate } from '../components/ProductTemplate';
 
 export function ProductPage() {
   const { slug } = useParams();
@@ -24,22 +11,9 @@ export function ProductPage() {
   
   if (advancedProduct) {
     return (
-      <>
-        <TrustStrip />
-        <HeroSection product={advancedProduct} />
-        <PainSolutionSection product={advancedProduct} />
-        <IngredientsSection product={advancedProduct} />
-        <AuthoritySection product={advancedProduct} />
-        <TimelineSection product={advancedProduct} />
-        <TestimonialsSection product={advancedProduct} />
-        <ComparisonSection product={advancedProduct} />
-        <GuaranteeSection />
-        <FAQSection product={advancedProduct} />
-        {advancedProduct.crossSells && advancedProduct.crossSells.length > 0 && (
-          <CrossSellSection product={advancedProduct} />
-        )}
-        <StickyProductCTA product={advancedProduct} />
-      </>
+      <div className="pt-2 pb-8 px-2 sm:px-4">
+        <ProductTemplate product={advancedProduct} />
+      </div>
     );
   }
 
@@ -48,11 +22,9 @@ export function ProductPage() {
   
   if (basicProduct) {
     return (
-      <>
-        <TrustStrip />
-        <GenericProductView product={basicProduct} />
-        <GuaranteeSection />
-      </>
+      <div className="pt-2 pb-8 px-2 sm:px-4">
+        <ProductTemplate product={basicProduct as any} />
+      </div>
     );
   }
 
