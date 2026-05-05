@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { ShieldCheck, HeartHandshake, Truck, ArrowRight, Star, Crown, Shield } from 'lucide-react';
 import { ProductCard } from '../components/ProductCard';
@@ -14,6 +14,7 @@ export function HomePage() {
   
   const [currentSlide, setCurrentSlide] = useState(0);
   const [isHovered, setIsHovered] = useState(false);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (isHovered) return;
@@ -23,6 +24,24 @@ export function HomePage() {
     return () => clearInterval(timer);
   }, [isHovered, heroImages.length]);
 
+  useEffect(() => {
+    if (scrollContainerRef.current) {
+      const scrollWidth = scrollContainerRef.current.clientWidth;
+      scrollContainerRef.current.scrollTo({ left: currentSlide * scrollWidth, behavior: 'smooth' });
+    }
+  }, [currentSlide]);
+
+  const handleScroll = () => {
+    if (scrollContainerRef.current) {
+      const scrollPosition = scrollContainerRef.current.scrollLeft;
+      const slideWidth = scrollContainerRef.current.clientWidth;
+      const activeIndex = Math.round(scrollPosition / slideWidth);
+      if (activeIndex !== currentSlide) {
+        setCurrentSlide(activeIndex);
+      }
+    }
+  };
+
   return (
     <>
       {/* ── HERO (PREMIUM SLIDER) ── */}
@@ -30,14 +49,19 @@ export function HomePage() {
         className="w-full h-auto bg-[#2A1610] relative overflow-hidden"
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
+        onTouchStart={() => setIsHovered(true)}
+        onTouchEnd={() => {
+          setTimeout(() => setIsHovered(false), 2000); // pause a bit after touch ends
+        }}
       >
         <div className="w-full h-auto max-w-[1920px] mx-auto relative flex items-center">
           <div 
-            className="flex w-full h-auto transition-transform duration-[800ms] ease-[cubic-bezier(0.25,1,0.5,1)]"
-            style={{ transform: `translateX(-${currentSlide * 100}%)` }}
+            ref={scrollContainerRef}
+            onScroll={handleScroll}
+            className="flex w-full h-auto overflow-x-auto snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
             {heroImages.map((src, index) => (
-              <div key={index} className="w-full h-auto shrink-0 flex items-center justify-center">
+              <div key={index} className="w-full h-auto flex-shrink-0 min-w-full snap-center flex items-center justify-center">
                 <img 
                   src={src} 
                   alt={`Cauri Shop Hero Slide ${index + 1}`} 

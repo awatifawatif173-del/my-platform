@@ -7,10 +7,10 @@ export function Header() {
 
   return (
     <>
-      <header className="relative w-full bg-[#3E2723] py-2 sm:py-3 z-50">
-        <div className="mx-auto w-[96%] max-w-5xl h-11 sm:h-12 border-t-2 border-t-[#3E2723] rounded-full flex items-center justify-between px-2 bg-[#F9F6F0]/95 backdrop-blur-xl shadow-[0_8px_30px_rgb(0,0,0,0.08)]">
+      <header className="relative w-full bg-[#3E2723] py-2 sm:py-3 z-50 flex justify-center">
+        <div className="w-[96%] max-w-5xl h-9 sm:h-10 border-t-2 border-t-[#3E2723] rounded-full flex items-center justify-between px-2 bg-[#F9F6F0]/95 backdrop-blur-xl shadow-[0_8px_30px_rgb(0,0,0,0.08)]">
           {/* ── LEFT (Logo) ── */}
-          <Link to="/" className="w-8 h-8 flex-shrink-0 rounded-full overflow-hidden border border-transparent hover:border-[#FF9800] transition-colors" aria-label="Cauri SHOP">
+          <Link to="/" className="w-7 h-7 sm:w-8 sm:h-8 flex-shrink-0 rounded-full overflow-hidden border border-transparent hover:border-[#FF9800] transition-colors" aria-label="Cauri SHOP">
             <img
               src="https://i.ibb.co/Rpkh0mMN/A-professional-minimalist-202604221337.jpg"
               alt="Cauri SHOP"
@@ -20,26 +20,22 @@ export function Header() {
 
           {/* ── CENTER (Visible Nav Links) ── */}
           <nav className="flex-1 flex items-center justify-center gap-1 sm:gap-2 px-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden whitespace-nowrap font-sans">
-            <Link to="/" className="relative group px-2 sm:px-3 py-1.5 rounded-full overflow-hidden transition-colors duration-300">
-              <span className="absolute inset-0 w-full h-full bg-[#FF9800] rounded-full scale-0 opacity-0 group-hover:scale-100 group-hover:opacity-100 transition-all duration-400 ease-out z-0"></span>
-              <span className="relative z-10 text-[10px] sm:text-xs font-bold text-[#3E2723] group-hover:text-white transition-colors duration-300">Accueil</span>
+            <Link to="/" className="px-2 py-[2px] rounded-md text-[10px] sm:text-xs font-bold text-[#3E2723] hover:bg-[#FF9800] hover:text-white transition-colors duration-200">
+              Accueil
             </Link>
-            <Link to="/collections" className="relative group px-2 sm:px-3 py-1.5 rounded-full overflow-hidden transition-colors duration-300">
-              <span className="absolute inset-0 w-full h-full bg-[#FF9800] rounded-full scale-0 opacity-0 group-hover:scale-100 group-hover:opacity-100 transition-all duration-400 ease-out z-0"></span>
-              <span className="relative z-10 text-[10px] sm:text-xs font-bold text-[#3E2723] group-hover:text-white transition-colors duration-300">Produits</span>
+            <Link to="/collections" className="px-2 py-[2px] rounded-md text-[10px] sm:text-xs font-bold text-[#3E2723] hover:bg-[#FF9800] hover:text-white transition-colors duration-200">
+              Produits
             </Link>
-            <Link to="/about" className="relative group px-2 sm:px-3 py-1.5 rounded-full overflow-hidden transition-colors duration-300">
-              <span className="absolute inset-0 w-full h-full bg-[#FF9800] rounded-full scale-0 opacity-0 group-hover:scale-100 group-hover:opacity-100 transition-all duration-400 ease-out z-0"></span>
-              <span className="relative z-10 text-[10px] sm:text-xs font-bold text-[#3E2723] group-hover:text-white transition-colors duration-300">Histoire</span>
+            <Link to="/about" className="px-2 py-[2px] rounded-md text-[10px] sm:text-xs font-bold text-[#3E2723] hover:bg-[#FF9800] hover:text-white transition-colors duration-200">
+              Histoire
             </Link>
-            <Link to="/contact" className="relative group px-2 sm:px-3 py-1.5 rounded-full overflow-hidden transition-colors duration-300">
-              <span className="absolute inset-0 w-full h-full bg-[#FF9800] rounded-full scale-0 opacity-0 group-hover:scale-100 group-hover:opacity-100 transition-all duration-400 ease-out z-0"></span>
-              <span className="relative z-10 text-[10px] sm:text-xs font-bold text-[#3E2723] group-hover:text-white transition-colors duration-300">Contact</span>
+            <Link to="/contact" className="px-2 py-[2px] rounded-md text-[10px] sm:text-xs font-bold text-[#3E2723] hover:bg-[#FF9800] hover:text-white transition-colors duration-200">
+              Contact
             </Link>
           </nav>
 
           {/* ── RIGHT (Hamburger Menu) ── */}
-          <div className="w-8 h-8 flex-shrink-0 flex items-center justify-end text-[#3E2723]">
+          <div className="w-7 h-7 sm:w-8 sm:h-8 flex-shrink-0 flex items-center justify-end text-[#3E2723]">
             <button
               aria-label="Menu"
               className="p-1 rounded-full hover:bg-black/5 transition-colors"
