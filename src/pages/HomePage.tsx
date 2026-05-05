@@ -13,25 +13,47 @@ export function HomePage() {
   ];
   
   const [currentSlide, setCurrentSlide] = useState(0);
-  const [isHovered, setIsHovered] = useState(false);
+  const [isPaused, setIsPaused] = useState(false);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const pauseTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  const pauseAutoPlay = () => {
+    setIsPaused(true);
+    if (pauseTimeoutRef.current) {
+      clearTimeout(pauseTimeoutRef.current);
+    }
+  };
+
+  const resumeAutoPlayAfterDelay = () => {
+    if (pauseTimeoutRef.current) {
+      clearTimeout(pauseTimeoutRef.current);
+    }
+    pauseTimeoutRef.current = setTimeout(() => {
+      setIsPaused(false);
+    }, 5000);
+  };
 
   useEffect(() => {
-    if (isHovered) return;
+    if (isPaused) return;
     const timer = setInterval(() => {
       setCurrentSlide((prev) => (prev + 1) % heroImages.length);
     }, 5000);
     return () => clearInterval(timer);
-  }, [isHovered, heroImages.length]);
+  }, [isPaused, heroImages.length]);
 
   useEffect(() => {
-    if (scrollContainerRef.current) {
+    if (!isPaused && scrollContainerRef.current) {
       const scrollWidth = scrollContainerRef.current.clientWidth;
       scrollContainerRef.current.scrollTo({ left: currentSlide * scrollWidth, behavior: 'smooth' });
     }
-  }, [currentSlide]);
+  }, [currentSlide, isPaused]);
 
   const handleScroll = () => {
+    // Only invoke pause if the scroll isn't triggered by our own effect, but we can just call it to be safe, 
+    // though that might prevent it from resuming quickly if user watches. 
+    // Let's just call it, meaning auto-play won't resume for 5s after ANY scroll (programmatic or manual).
+    pauseAutoPlay();
+    resumeAutoPlayAfterDelay();
     if (scrollContainerRef.current) {
       const scrollPosition = scrollContainerRef.current.scrollLeft;
       const slideWidth = scrollContainerRef.current.clientWidth;
@@ -47,18 +69,18 @@ export function HomePage() {
       {/* ── HERO (PREMIUM SLIDER) ── */}
       <section 
         className="w-full h-auto bg-[#2A1610] relative overflow-hidden"
-        onMouseEnter={() => setIsHovered(true)}
-        onMouseLeave={() => setIsHovered(false)}
-        onTouchStart={() => setIsHovered(true)}
-        onTouchEnd={() => {
-          setTimeout(() => setIsHovered(false), 2000); // pause a bit after touch ends
-        }}
+        onMouseEnter={() => { pauseAutoPlay(); resumeAutoPlayAfterDelay(); }}
+        onMouseLeave={resumeAutoPlayAfterDelay}
+        onTouchStart={pauseAutoPlay}
+        onTouchEnd={resumeAutoPlayAfterDelay}
+        onPointerDown={pauseAutoPlay}
       >
         <div className="w-full h-auto max-w-[1920px] mx-auto relative flex items-center">
           <div 
             ref={scrollContainerRef}
             onScroll={handleScroll}
-            className="flex w-full h-auto overflow-x-auto snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            className="flex w-full h-auto overflow-x-auto snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden will-change-transform"
+            style={{ transform: 'translateZ(0)', WebkitOverflowScrolling: 'touch', touchAction: 'pan-y pinch-zoom' }}
           >
             {heroImages.map((src, index) => (
               <div key={index} className="w-full h-auto flex-shrink-0 min-w-full snap-center flex items-center justify-center">
