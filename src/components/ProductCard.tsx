@@ -1,6 +1,5 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Star } from 'lucide-react';
 
 export interface Product {
   id: string;
@@ -16,74 +15,60 @@ export interface Product {
 
 export const ProductCard: React.FC<{ product: Product }> = ({ product }) => {
   return (
-    <div className="group bg-white rounded-2xl border border-border overflow-hidden hover:shadow-lg transition-all duration-300 hover:-translate-y-1 flex flex-col">
-
-      {/* Image produit */}
-      <div className="relative aspect-square bg-cauri-cream overflow-hidden">
+    <Link 
+      to={`/products/${product.id}`} 
+      className="group block rounded-[2rem] p-3 sm:p-4 bg-[#F9F6F0] relative overflow-hidden transition-all duration-500 ease-[cubic-bezier(0.25,1,0.5,1)] hover:bg-[#3E2723] hover:shadow-[0_20px_50px_rgba(62,39,35,0.3)] hover:-translate-y-1"
+    >
+      {/* ── IMAGE AREA ── */}
+      <div className="relative aspect-square w-full rounded-3xl overflow-hidden bg-white">
         <img
           src={product.image}
           alt={product.name}
-          className="object-cover w-full h-full group-hover:scale-105 transition-transform duration-500"
+          className="object-cover w-full h-full group-hover:scale-105 transition-transform duration-700 ease-out"
         />
-        {/* Badge (Bestseller, Nouveau, etc.) */}
-        {product.badge && (
-          <span className="absolute top-2 left-2 bg-secondary text-white text-[10px] font-bold px-2 py-0.5 rounded-full">
-            {product.badge}
-          </span>
-        )}
-        {/* Badge réduction */}
-        {product.originalPrice && (
-          <span className="absolute top-2 right-2 bg-primary text-white text-[10px] font-bold px-2 py-0.5 rounded-full">
-            -{Math.round((1 - product.price / product.originalPrice) * 100)}%
-          </span>
-        )}
-      </div>
-
-      {/* Infos produit */}
-      <div className="p-3 sm:p-4 flex flex-col flex-1 gap-3">
-        <div className="flex flex-col gap-1.5 flex-1">
-          <div className="flex flex-col min-w-0">
-            <h3 className="font-extrabold text-foreground text-[13px] sm:text-[14px] leading-snug">
-              {product.name}
-            </h3>
-            <p className="text-muted text-[11px] font-medium mt-0.5 line-clamp-1">
-              {product.subtitle}
-            </p>
-          </div>
-          
-          <div className="flex items-center gap-1 mt-auto">
-            <div className="flex items-center gap-0.5 bg-amber-50/80 border border-amber-100 rounded px-1.5 py-0.5">
-              <Star className="w-2.5 h-2.5 text-gold fill-gold" />
-              <span className="text-[10px] font-bold text-amber-700">
-                {product.rating}
-              </span>
-            </div>
-            <span className="text-[9px] text-muted font-medium">({product.reviewCount})</span>
-          </div>
+        
+        {/* Price Tag (Top Right) */}
+        <div className="absolute top-3 right-3 bg-white/95 backdrop-blur-sm text-[#3E2723] px-3 py-1.5 rounded-full font-black text-xs sm:text-sm shadow-sm z-10 transition-colors duration-500">
+          {product.price.toLocaleString('fr-FR')} FCFA
         </div>
 
-        {/* Action / Price Row */}
-        <div className="flex flex-col gap-2 border-t border-border/50 pt-2.5 sm:pt-3">
-          <div className="flex items-center justify-center gap-2 flex-wrap">
-            <span className="text-foreground font-black text-[13px] sm:text-[14px] leading-none whitespace-nowrap">
-              {product.price.toLocaleString('fr-FR')} FCFA
+        {/* Curved / Soft Overlapping Banner (Bottom) */}
+        <div className="absolute bottom-2 sm:bottom-3 left-1/2 -translate-x-1/2 w-[85%] max-w-[200px] bg-white/90 backdrop-blur-md text-center py-2 sm:py-2.5 rounded-[1.25rem] font-bold text-[10px] sm:text-[11px] text-[#3E2723] shadow-sm group-hover:bg-[#FF9800] group-hover:text-white transition-colors duration-500 z-10">
+          Livraison Gratuite
+        </div>
+      </div>
+
+      {/* ── DETAILS AREA ── */}
+      <div className="mt-4 sm:mt-5 px-1 sm:px-2 flex flex-col gap-3">
+        {/* Title */}
+        <h3 className="text-base sm:text-lg font-bold text-[#3E2723] group-hover:text-[#F9F6F0] transition-colors duration-500 leading-tight">
+          {product.name}
+        </h3>
+
+        {/* Action & Mini Tags Row */}
+        <div className="flex items-end justify-between gap-2 mt-1">
+          {/* Tags */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[9px] sm:text-[10px] font-semibold px-2.5 py-1 rounded-full bg-[#3E2723]/10 text-[#3E2723] group-hover:bg-white/20 group-hover:text-white transition-colors duration-500 whitespace-nowrap">
+              Premium
             </span>
-            {product.originalPrice && (
-              <span className="text-muted decoration-red-500 line-through text-[10px] sm:text-[11px] leading-none font-medium whitespace-nowrap">
-                {product.originalPrice.toLocaleString('fr-FR')} FCFA
+            <span className="hidden sm:inline-block text-[9px] sm:text-[10px] font-semibold px-2.5 py-1 rounded-full bg-[#3E2723]/10 text-[#3E2723] group-hover:bg-white/20 group-hover:text-white transition-colors duration-500 whitespace-nowrap">
+              Garanti
+            </span>
+            {product.badge && (
+              <span className="text-[9px] sm:text-[10px] font-semibold px-2.5 py-1 rounded-full bg-[#3E2723]/10 text-[#3E2723] group-hover:bg-white/20 group-hover:text-white transition-colors duration-500 whitespace-nowrap">
+                {product.badge}
               </span>
             )}
           </div>
 
-          <Link
-            to={`/products/${product.id}`}
-            className="flex items-center justify-center w-[80%] mx-auto bg-primary hover:bg-foreground active:bg-foreground text-white font-bold py-2 rounded-lg text-[11px] uppercase tracking-wide transition-colors duration-300 active:scale-95 shadow-sm"
-          >
-            Commander
-          </Link>
+          {/* Action Link */}
+          <span className="text-xs sm:text-sm font-bold text-[#3E2723] group-hover:text-white transition-colors duration-500 whitespace-nowrap shrink-0">
+            <span className="hidden sm:inline">Commander</span>
+            <span className="sm:hidden">Acheter</span> ↗
+          </span>
         </div>
       </div>
-
-    </div>
+    </Link>
   );
 }

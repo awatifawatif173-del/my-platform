@@ -1,35 +1,14 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Menu, X, ShoppingCart } from 'lucide-react';
 
 export function Header() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const [isScrolledPast, setIsScrolledPast] = useState(false);
-
-  useEffect(() => {
-    let lastScrollY = window.scrollY;
-
-    const handleScroll = () => {
-      const currentScrollY = window.scrollY;
-      // Hide if scrolling down past 400px. Show if scrolling up.
-      if (currentScrollY > 400 && currentScrollY > lastScrollY) {
-        setIsScrolledPast(true);
-      } else {
-        setIsScrolledPast(false);
-      }
-      lastScrollY = currentScrollY;
-    };
-
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
 
   return (
     <>
-      <header 
-        id="smart-navbar" 
-        className={`fixed z-50 top-1.5 left-1/2 -translate-x-1/2 w-[96%] max-w-5xl h-11 sm:h-12 border-t-2 border-t-[#3E2723] rounded-full flex items-center justify-between px-2 bg-[#F9F6F0]/95 backdrop-blur-xl shadow-[0_8px_30px_rgb(0,0,0,0.08)] transition-transform duration-500 ease-in-out ${isScrolledPast ? '-translate-y-[150%]' : 'translate-y-0'}`}
-      >
+      <header className="relative w-full bg-[#3E2723] py-2 sm:py-3 z-50">
+        <div className="mx-auto w-[96%] max-w-5xl h-11 sm:h-12 border-t-2 border-t-[#3E2723] rounded-full flex items-center justify-between px-2 bg-[#F9F6F0]/95 backdrop-blur-xl shadow-[0_8px_30px_rgb(0,0,0,0.08)]">
           {/* ── LEFT (Logo) ── */}
           <Link to="/" className="w-8 h-8 flex-shrink-0 rounded-full overflow-hidden border border-transparent hover:border-[#FF9800] transition-colors" aria-label="Cauri SHOP">
             <img
@@ -72,6 +51,7 @@ export function Header() {
               </svg>
             </button>
           </div>
+        </div>
       </header>
 
       {/* ── MOBILE MENU OVERLAY ── */}

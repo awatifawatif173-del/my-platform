@@ -27,17 +27,17 @@ export function HomePage() {
     <>
       {/* ── HERO (PREMIUM SLIDER) ── */}
       <section 
-        className="w-full bg-[#2A1610] flex flex-col items-center relative overflow-hidden"
+        className="w-full h-auto bg-[#2A1610] relative overflow-hidden"
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
       >
-        <div className="w-full max-w-[1920px] mx-auto relative flex items-center">
+        <div className="w-full h-auto max-w-[1920px] mx-auto relative flex items-center">
           <div 
-            className="flex w-full transition-transform duration-[800ms] ease-[cubic-bezier(0.25,1,0.5,1)]"
+            className="flex w-full h-auto transition-transform duration-[800ms] ease-[cubic-bezier(0.25,1,0.5,1)]"
             style={{ transform: `translateX(-${currentSlide * 100}%)` }}
           >
             {heroImages.map((src, index) => (
-              <div key={index} className="w-full shrink-0 flex items-center justify-center">
+              <div key={index} className="w-full h-auto shrink-0 flex items-center justify-center">
                 <img 
                   src={src} 
                   alt={`Cauri Shop Hero Slide ${index + 1}`} 
