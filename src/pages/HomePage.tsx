@@ -141,8 +141,8 @@ export function HomePage() {
             </p>
           </div>
 
-          {/* Grille 2 colonnes mobile / 3 colonnes desktop */}
-          <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
+          {/* Grille 3 colonnes mobile / 4 à 6 colonnes desktop */}
+          <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-1.5 sm:gap-3">
             {productsList.slice(0, 6).map((product) => (
               <ProductCard key={product.id} product={product} />
             ))}
