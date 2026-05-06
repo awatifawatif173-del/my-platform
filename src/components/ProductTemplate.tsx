@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
-import { ShieldCheck, Truck, BadgeCheck, ShoppingCart, Minus, Plus, ChevronLeft } from 'lucide-react';
+import { useMemo, useState, useRef, useCallback } from 'react';
+import { Link } from 'react-router-dom';
+import { ShieldCheck, Truck, BadgeCheck, ShoppingCart, Minus, Plus, ChevronLeft, ChevronRight } from 'lucide-react';
 import { CheckoutSheet, type CheckoutLineItem } from './CheckoutSheet';
 import { fallbackImage, formatFcfa } from '../lib/format';
 
@@ -122,61 +122,6 @@ function normalize(product: AnyProduct | undefined): NormalizedProduct {
 }
 
 /* ──────────────────────────────────────────────────
-   Sub-nav (route-aware) — preserves the wave-header
-   visual identity unique to the product page.
-   ────────────────────────────────────────────────── */
-
-const SUB_NAV = [
-  { to: '/', label: 'Accueil', match: (p: string) => p === '/' },
-  { to: '/collections', label: 'Produits', match: (p: string) => p.startsWith('/collections') || p.startsWith('/products/') },
-  { to: '/about', label: 'Histoire', match: (p: string) => p.startsWith('/about') },
-  { to: '/contact', label: 'Contact', match: (p: string) => p.startsWith('/contact') },
-];
-
-function ProductSubNav() {
-  const { pathname } = useLocation();
-  return (
-    <div className="bg-[#FF9800] px-3 py-2 relative">
-      <div className="bg-[#F9F6F0] h-9 rounded-full flex items-center px-1.5 gap-1 max-w-3xl mx-auto w-full">
-        {/* Back arrow on mobile, logo on desktop */}
-        <Link
-          to="/collections"
-          aria-label="Retour à la boutique"
-          className="w-7 h-7 rounded-full bg-[#3E2723] shrink-0 flex items-center justify-center hover:bg-[#5C3317] transition-colors"
-        >
-          <ChevronLeft className="w-4 h-4 text-[#FF9800]" />
-        </Link>
-        <div className="flex-1 flex items-center justify-center gap-1 sm:gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {SUB_NAV.map(({ to, label, match }) => {
-            const isActive = match(pathname);
-            return (
-              <Link
-                key={to}
-                to={to}
-                aria-current={isActive ? 'page' : undefined}
-                className={[
-                  'text-[11px] font-medium px-2 py-1 rounded-md flex-shrink-0 transition-colors',
-                  isActive
-                    ? 'text-white bg-[#FF9800]'
-                    : 'text-[#3E2723] hover:bg-[#FF9800]/10',
-                ].join(' ')}
-              >
-                {label}
-              </Link>
-            );
-          })}
-        </div>
-        <div className="w-6 h-6 flex flex-col justify-center gap-[3px] px-1 shrink-0">
-          <div className="h-[1.5px] bg-[#3E2723] rounded-sm"></div>
-          <div className="h-[1.5px] bg-[#3E2723] rounded-sm"></div>
-          <div className="h-[1.5px] bg-[#3E2723] rounded-sm"></div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/* ──────────────────────────────────────────────────
    Main template
    ────────────────────────────────────────────────── */
 
@@ -184,6 +129,20 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
   const data = useMemo(() => normalize(product), [product]);
 
   const [activeImage, setActiveImage] = useState(0);
+  const thumbTrackRef = useRef<HTMLDivElement>(null);
+  const touchStartX = useRef<number | null>(null);
+
+  const goToImage = useCallback((idx: number) => {
+    const next = ((idx % data.images.length) + data.images.length) % data.images.length;
+    setActiveImage(next);
+    // scroll thumb into view
+    const track = thumbTrackRef.current;
+    if (track) {
+      const thumb = track.children[next] as HTMLElement | undefined;
+      thumb?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+    }
+  }, [data.images.length]);
+
   const [selectedOfferId, setSelectedOfferId] = useState<string>(() => {
     const preferred = data.offers.find((o) => o.badge === 'Le plus choisi');
     return preferred?.id ?? data.offers[1]?.id ?? data.offers[0].id;
@@ -210,19 +169,23 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
 
   return (
     <div className="bg-[#F9F6F0] rounded-[16px] p-0 font-sans text-[#3E2723] overflow-hidden w-full max-w-6xl mx-auto">
-      {/* Sub-nav with wave */}
-      <ProductSubNav />
-      <svg viewBox="0 0 680 24" preserveAspectRatio="none" className="block w-full h-[18px] -mt-[2px]" aria-hidden="true">
-        <path d="M0,0 L680,0 L680,12 Q510,28 340,12 Q170,-4 0,12 Z" fill="#FF9800" />
-      </svg>
-
-      <div className="px-3.5 pt-1 pb-4.5 max-w-5xl mx-auto">
+      <div className="px-3.5 pt-3 pb-4.5 max-w-5xl mx-auto">
         {/* Main grid */}
         <div className="grid grid-cols-1 md:grid-cols-[0.95fr_1fr] gap-4 md:gap-6 lg:gap-8 mt-2">
 
           {/* ── LEFT: Gallery ────────────────────────────── */}
           <div className="w-full mx-auto md:max-w-full">
-            <div className="aspect-square bg-white border border-[#3E2723]/10 rounded-[16px] flex items-center justify-center relative overflow-hidden group">
+            {/* Main image with arrows + swipe */}
+            <div
+              className="aspect-square bg-white border border-[#3E2723]/10 rounded-[16px] flex items-center justify-center relative overflow-hidden group select-none"
+              onTouchStart={(e) => { touchStartX.current = e.touches[0].clientX; }}
+              onTouchEnd={(e) => {
+                if (touchStartX.current === null) return;
+                const dx = e.changedTouches[0].clientX - touchStartX.current;
+                if (Math.abs(dx) > 40) goToImage(activeImage + (dx < 0 ? 1 : -1));
+                touchStartX.current = null;
+              }}
+            >
               {discountPct > 0 && (
                 <div className="absolute top-2 left-2 bg-[#3E2723] text-[#F9F6F0] text-[11px] font-medium px-2 py-1 rounded-full z-10 shadow-sm">
                   -{discountPct}%
@@ -241,26 +204,63 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
                   loading={i === 0 ? 'eager' : 'lazy'}
                   decoding="async"
                   className={[
-                    'absolute inset-0 w-full h-full object-cover transition-opacity duration-300',
+                    'absolute inset-0 w-full h-full object-cover transition-opacity duration-400',
                     i === activeImage ? 'opacity-100' : 'opacity-0',
                   ].join(' ')}
                 />
               ))}
+
+              {/* Prev arrow */}
+              <button
+                type="button"
+                aria-label="Image précédente"
+                onClick={() => goToImage(activeImage - 1)}
+                className="absolute left-2 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-white/85 backdrop-blur-sm border border-black/10 flex items-center justify-center shadow-md text-[#3E2723] hover:bg-white hover:scale-110 active:scale-95 transition-all duration-200 opacity-0 group-hover:opacity-100"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              {/* Next arrow */}
+              <button
+                type="button"
+                aria-label="Image suivante"
+                onClick={() => goToImage(activeImage + 1)}
+                className="absolute right-2 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-white/85 backdrop-blur-sm border border-black/10 flex items-center justify-center shadow-md text-[#3E2723] hover:bg-white hover:scale-110 active:scale-95 transition-all duration-200 opacity-0 group-hover:opacity-100"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+
+              {/* Dot indicator */}
+              <div className="absolute bottom-2 left-0 right-0 flex justify-center gap-1.5 z-20">
+                {data.images.map((_, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    onClick={() => goToImage(i)}
+                    className={[
+                      'rounded-full transition-all duration-300',
+                      i === activeImage ? 'w-4 h-1.5 bg-[#FF9800]' : 'w-1.5 h-1.5 bg-white/60 hover:bg-white/90',
+                    ].join(' ')}
+                  />
+                ))}
+              </div>
             </div>
 
-            {/* Thumbnails — real switching */}
-            <div className="grid grid-cols-4 gap-1.5 mt-2">
+            {/* Thumbnails — horizontal scroll, overflow hidden */}
+            <div
+              ref={thumbTrackRef}
+              className="flex gap-1.5 mt-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            >
               {data.images.map((src, i) => {
                 const isActive = i === activeImage;
                 return (
                   <button
                     key={`thumb-${i}`}
                     type="button"
-                    onClick={() => setActiveImage(i)}
+                    onClick={() => goToImage(i)}
                     aria-label={`Voir l'image ${i + 1}`}
                     aria-pressed={isActive}
                     className={[
-                      'relative aspect-square rounded-[10px] overflow-hidden transition-all duration-200',
+                      'relative aspect-square w-16 flex-shrink-0 rounded-[10px] overflow-hidden transition-all duration-200',
                       isActive
                         ? 'border-2 border-[#FF9800] ring-2 ring-[#FF9800]/20 scale-[1.02]'
                         : 'border border-[#3E2723]/15 hover:border-[#FF9800]/60',

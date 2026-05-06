@@ -187,3 +187,14 @@ a, button {
   from { opacity: 0; }
   to   { opacity: 1; }
 }
+
+/* ──────────────────────────────────────────────────
+   WAVE FLOAT — gentle up/down on header wave
+   ────────────────────────────────────────────────── */
+@keyframes wave-float {
+  0%, 100% { margin-top: 0px; }
+  50%       { margin-top: -4px; }
+}
+.animate-wave-float {
+  animation: wave-float 3.5s ease-in-out infinite;
+}

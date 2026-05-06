@@ -1,4 +1,5 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { motion } from 'motion/react';
 import { CheckCircle2, PhoneCall, Truck, PackageCheck, Sparkles } from 'lucide-react';
 import { formatFcfa } from '../lib/format';
@@ -21,7 +22,7 @@ const STEPS = [
   {
     icon: PhoneCall,
     title: 'Appel de confirmation',
-    desc: 'Notre équipe vous appellera sous 24h pour valider l’adresse de livraison.',
+    desc: "Notre équipe vous appellera sous 24h pour valider l'adresse de livraison.",
     accent: '#FF9800',
   },
   {
@@ -34,15 +35,40 @@ const STEPS = [
 
 const CONFETTI_COLORS = ['#FF9800', '#F97316', '#E07B25', '#5C3317', '#FFD54F', '#FFFFFF', '#FCB852'];
 
+function playVictorySound() {
+  try {
+    const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
+    // Rising arpeggio: C5 E5 G5 C6
+    const notes = [523, 659, 784, 1047];
+    notes.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.frequency.value = freq;
+      osc.type = 'sine';
+      const t = ctx.currentTime + i * 0.14;
+      gain.gain.setValueAtTime(0, t);
+      gain.gain.linearRampToValueAtTime(0.25, t + 0.04);
+      gain.gain.linearRampToValueAtTime(0, t + 0.32);
+      osc.start(t);
+      osc.stop(t + 0.4);
+    });
+  } catch {
+    // AudioContext not available — silent fallback
+  }
+}
+
 export function ThankYouOverlay({ orderRef, total, currency = 'FCFA', customerName, onClose }: ThankYouOverlayProps) {
-  // Build confetti once, then forget — pure CSS animation does the rest.
+  const navigate = useNavigate();
+
   const confetti = useMemo(
     () =>
       Array.from({ length: 90 }).map((_, i) => {
         const left = Math.random() * 100;
         const delay = Math.random() * 0.6;
         const duration = 2.6 + Math.random() * 2.2;
-        const drift = (Math.random() - 0.5) * 30; // horizontal drift in vw
+        const drift = (Math.random() - 0.5) * 30;
         const size = 6 + Math.random() * 7;
         const color = CONFETTI_COLORS[i % CONFETTI_COLORS.length];
         const rotate = Math.floor(Math.random() * 720);
@@ -53,6 +79,17 @@ export function ThankYouOverlay({ orderRef, total, currency = 'FCFA', customerNa
   );
 
   const firstName = (customerName || '').trim().split(/\s+/)[0];
+
+  /* Play sound + trigger confetti on mount */
+  useEffect(() => {
+    const t = setTimeout(playVictorySound, 150);
+    return () => clearTimeout(t);
+  }, []);
+
+  function handleContinue() {
+    onClose();
+    navigate('/collections');
+  }
 
   return (
     <motion.div
@@ -80,12 +117,41 @@ export function ThankYouOverlay({ orderRef, total, currency = 'FCFA', customerNa
               backgroundColor: p.color,
               animationDelay: `${p.delay}s`,
               animationDuration: `${p.duration}s`,
-              // CSS variables consumed by the @keyframes (see index.css)
               ['--drift' as string]: `${p.drift}vw`,
               ['--rot' as string]: `${p.rotate}deg`,
             }}
           />
         ))}
+      </div>
+
+      {/* Hands celebration animation */}
+      <div className="pointer-events-none absolute inset-0 overflow-hidden flex items-center justify-between" aria-hidden="true">
+        <motion.div
+          className="text-[72px] sm:text-[96px] leading-none select-none"
+          initial={{ x: '-120%', rotate: -25, opacity: 0 }}
+          animate={[
+            { x: '-120%', rotate: -25, opacity: 0 },
+            { x: '-10%', rotate: 15, opacity: 1 },
+            { x: '-15%', rotate: 10, opacity: 1 },
+            { x: '-120%', rotate: -25, opacity: 0 },
+          ]}
+          transition={{ duration: 2.4, times: [0, 0.3, 0.6, 1], ease: 'easeInOut', delay: 0.1 }}
+        >
+          🤲
+        </motion.div>
+        <motion.div
+          className="text-[72px] sm:text-[96px] leading-none select-none scale-x-[-1]"
+          initial={{ x: '120%', rotate: 25, opacity: 0 }}
+          animate={[
+            { x: '120%', rotate: 25, opacity: 0 },
+            { x: '10%', rotate: -15, opacity: 1 },
+            { x: '15%', rotate: -10, opacity: 1 },
+            { x: '120%', rotate: 25, opacity: 0 },
+          ]}
+          transition={{ duration: 2.4, times: [0, 0.3, 0.6, 1], ease: 'easeInOut', delay: 0.1 }}
+        >
+          🤲
+        </motion.div>
       </div>
 
       {/* Soft warm vignette */}
@@ -96,37 +162,37 @@ export function ThankYouOverlay({ orderRef, total, currency = 'FCFA', customerNa
 
       {/* Card */}
       <motion.div
-        initial={{ scale: 0.92, opacity: 0, y: 12 }}
+        initial={{ scale: 0.88, opacity: 0, y: 16 }}
         animate={{ scale: 1, opacity: 1, y: 0 }}
-        transition={{ delay: 0.1, type: 'spring', damping: 22, stiffness: 280 }}
-        className="relative w-full max-w-md md:max-w-lg bg-white rounded-3xl shadow-2xl border border-black/5 overflow-hidden"
+        transition={{ delay: 0.12, type: 'spring', damping: 22, stiffness: 280 }}
+        className="relative w-full max-w-sm bg-white rounded-3xl shadow-2xl border border-black/5 overflow-hidden"
       >
         {/* Top accent strip */}
         <div className="h-1.5 w-full bg-gradient-to-r from-[#FF9800] via-[#F97316] to-[#E07B25]" />
 
-        <div className="px-6 pt-7 pb-5 text-center">
+        <div className="px-5 pt-5 pb-4 text-center">
           {/* Animated check */}
           <motion.div
             initial={{ scale: 0 }}
             animate={{ scale: 1 }}
-            transition={{ delay: 0.2, type: 'spring', damping: 14, stiffness: 200 }}
-            className="relative mx-auto mb-4 w-20 h-20 rounded-full bg-gradient-to-br from-[#FF9800] to-[#F97316] flex items-center justify-center shadow-xl shadow-[#FF9800]/30"
+            transition={{ delay: 0.25, type: 'spring', damping: 14, stiffness: 200 }}
+            className="relative mx-auto mb-3 w-16 h-16 rounded-full bg-gradient-to-br from-[#FF9800] to-[#F97316] flex items-center justify-center shadow-xl shadow-[#FF9800]/30"
           >
             <span className="absolute inset-0 rounded-full bg-[#FF9800]/40 animate-ping" />
-            <CheckCircle2 className="relative w-11 h-11 text-white" strokeWidth={2.5} />
-            <Sparkles className="absolute -top-1 -right-1 w-5 h-5 text-yellow-300 animate-pulse" />
+            <CheckCircle2 className="relative w-9 h-9 text-white" strokeWidth={2.5} />
+            <Sparkles className="absolute -top-1 -right-1 w-4 h-4 text-yellow-300 animate-pulse" />
           </motion.div>
 
-          <p className="text-[10px] font-bold uppercase tracking-[0.25em] text-[#FF9800] mb-1">Commande validée</p>
-          <h2 id="thank-you-title" className="font-extrabold text-2xl md:text-3xl text-[#2C1A0E] leading-tight">
+          <p className="text-[10px] font-bold uppercase tracking-[0.25em] text-[#FF9800] mb-0.5">Commande validée</p>
+          <h2 id="thank-you-title" className="font-extrabold text-xl text-[#2C1A0E] leading-tight">
             Merci{firstName ? `, ${firstName}` : ''} !
           </h2>
-          <p className="text-[#7A5C40] text-sm font-medium mt-1.5 leading-relaxed">
+          <p className="text-[#7A5C40] text-xs font-medium mt-1 leading-relaxed">
             Votre commande est entre de bonnes mains. Nous vous appelons sous 24h.
           </p>
 
           {/* Order summary chip */}
-          <div className="mt-4 inline-flex flex-col items-center gap-0.5 px-4 py-2 rounded-2xl bg-[#FDF8F2] border border-black/5">
+          <div className="mt-3 inline-flex flex-col items-center gap-0.5 px-4 py-2 rounded-2xl bg-[#FDF8F2] border border-black/5">
             <span className="text-[10px] font-bold uppercase tracking-wider text-[#7A5C40]">Référence</span>
             <span className="font-extrabold text-sm text-[#2C1A0E] tracking-wider">{orderRef}</span>
             <span className="text-[11px] text-[#7A5C40] font-bold mt-0.5">
@@ -136,34 +202,32 @@ export function ThankYouOverlay({ orderRef, total, currency = 'FCFA', customerNa
         </div>
 
         {/* 3 next steps */}
-        <div className="px-5 pb-5">
-          <ol className="space-y-2.5">
+        <div className="px-4 pb-4">
+          <ol className="space-y-2">
             {STEPS.map((s, i) => {
               const Icon = s.icon;
               return (
                 <motion.li
                   key={s.title}
-                  initial={{ opacity: 0, x: -12 }}
+                  initial={{ opacity: 0, x: -10 }}
                   animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: 0.45 + i * 0.12, duration: 0.4 }}
-                  className="flex items-start gap-3 p-3 rounded-2xl bg-[#FDF8F2] border border-black/5"
+                  transition={{ delay: 0.4 + i * 0.1, duration: 0.35 }}
+                  className="flex items-start gap-2.5 p-2.5 rounded-2xl bg-[#FDF8F2] border border-black/5"
                 >
                   <div className="relative shrink-0">
                     <span
-                      className="flex items-center justify-center w-10 h-10 rounded-xl text-white shadow-sm"
+                      className="flex items-center justify-center w-9 h-9 rounded-xl text-white shadow-sm"
                       style={{ backgroundColor: s.accent }}
                     >
-                      <Icon className="w-5 h-5" />
+                      <Icon className="w-4 h-4" />
                     </span>
-                    <span
-                      className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-white border border-black/10 flex items-center justify-center text-[10px] font-extrabold text-[#2C1A0E]"
-                    >
+                    <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-white border border-black/10 flex items-center justify-center text-[10px] font-extrabold text-[#2C1A0E]">
                       {i + 1}
                     </span>
                   </div>
                   <div className="min-w-0 pt-0.5">
-                    <p className="font-extrabold text-sm text-[#2C1A0E] leading-tight">{s.title}</p>
-                    <p className="text-[12px] text-[#7A5C40] font-medium leading-snug mt-0.5">{s.desc}</p>
+                    <p className="font-extrabold text-[13px] text-[#2C1A0E] leading-tight">{s.title}</p>
+                    <p className="text-[11px] text-[#7A5C40] font-medium leading-snug mt-0.5">{s.desc}</p>
                   </div>
                 </motion.li>
               );
@@ -171,13 +235,13 @@ export function ThankYouOverlay({ orderRef, total, currency = 'FCFA', customerNa
           </ol>
 
           <button
-            onClick={onClose}
-            className="mt-4 w-full bg-[#2C1A0E] text-white font-extrabold py-3.5 rounded-2xl text-base hover:bg-[#3E2723] active:scale-[0.99] transition-all shadow-md"
+            onClick={handleContinue}
+            className="mt-3 w-full bg-[#2C1A0E] text-white font-extrabold py-3.5 rounded-2xl text-base hover:bg-[#3E2723] active:scale-[0.99] transition-all shadow-md"
           >
             Continuer mes achats
           </button>
 
-          <p className="mt-3 text-center text-[11px] text-[#7A5C40] font-bold uppercase tracking-wider">
+          <p className="mt-2 text-center text-[11px] text-[#7A5C40] font-bold uppercase tracking-wider">
             Une question ? Écrivez-nous sur WhatsApp
           </p>
         </div>

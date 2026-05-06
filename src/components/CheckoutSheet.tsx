@@ -16,22 +16,19 @@ interface CheckoutSheetProps {
   open: boolean;
   onClose: () => void;
   items: CheckoutLineItem[];
-  /** Currency suffix, defaults to FCFA */
   currency?: string;
 }
 
 interface FormState {
   fullName: string;
   phone: string;
-  address: string;
-  city: string;
+  addressCity: string;
 }
 
 const initialForm: FormState = {
   fullName: '',
   phone: '',
-  address: '',
-  city: '',
+  addressCity: '',
 };
 
 export function CheckoutSheet({ open, onClose, items, currency = 'FCFA' }: CheckoutSheetProps) {
@@ -39,14 +36,17 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA' }: Check
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState<{ orderRef: string; total: number } | null>(null);
   const [touched, setTouched] = useState<Record<keyof FormState, boolean>>({
-    fullName: false, phone: false, address: false, city: false,
+    fullName: false, phone: false, addressCity: false,
   });
 
   const titleId = useId();
   const firstFieldRef = useRef<HTMLInputElement>(null);
 
   const subtotal = items.reduce((s, i) => s + i.unitPrice * i.quantity, 0);
-  const total = subtotal; // free shipping baked in
+  const total = subtotal;
+
+  const errors = validate(form);
+  const isValid = Object.keys(errors).length === 0;
 
   /* ─── Body scroll lock + ESC + autofocus ─────────── */
   useEffect(() => {
@@ -70,19 +70,15 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA' }: Check
   /* ─── Reset state once the entire flow closes ─── */
   useEffect(() => {
     if (!open) {
-      // small delay so close animation finishes before state wipe
       const t = setTimeout(() => {
         setForm(initialForm);
         setSuccess(null);
         setSubmitting(false);
-        setTouched({ fullName: false, phone: false, address: false, city: false });
+        setTouched({ fullName: false, phone: false, addressCity: false });
       }, 350);
       return () => clearTimeout(t);
     }
   }, [open]);
-
-  const errors = validate(form);
-  const isValid = Object.keys(errors).length === 0;
 
   function update<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((f) => ({ ...f, [key]: value }));
@@ -90,12 +86,11 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA' }: Check
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setTouched({ fullName: true, phone: true, address: true, city: true });
+    setTouched({ fullName: true, phone: true, addressCity: true });
     if (!isValid) return;
 
     setSubmitting(true);
-    // Simulated submission. Wire to your real /api/orders POST when ready.
-    await new Promise((r) => setTimeout(r, 1100));
+    await new Promise((r) => setTimeout(r, 900));
     const orderRef = generateOrderRef();
     setSubmitting(false);
     setSuccess({ orderRef, total });
@@ -106,7 +101,7 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA' }: Check
       {open && (
         <motion.div
           key="checkout-root"
-          className="fixed inset-0 z-[200] flex items-end md:items-center md:justify-center"
+          className="fixed inset-0 z-[200] flex items-center justify-center p-4"
           initial="closed"
           animate="open"
           exit="closed"
@@ -114,40 +109,35 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA' }: Check
         >
           {/* Backdrop */}
           <motion.div
-            className="absolute inset-0 bg-black/55 backdrop-blur-sm"
+            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
             variants={{ closed: { opacity: 0 }, open: { opacity: 1 } }}
             transition={{ duration: 0.2 }}
             onClick={() => !success && onClose()}
             aria-hidden="true"
           />
 
-          {/* Sheet / Modal */}
+          {/* Modal — centered, phone-screen shaped */}
           <motion.div
             role="dialog"
             aria-modal="true"
             aria-labelledby={titleId}
             className={[
-              'relative w-full md:max-w-lg bg-[#FDF8F2] shadow-2xl',
-              'rounded-t-[28px] md:rounded-[24px]',
-              'max-h-[92vh] md:max-h-[90vh] flex flex-col overflow-hidden',
+              'relative w-full max-w-sm bg-[#FDF8F2] shadow-2xl',
+              'rounded-[28px]',
+              'max-h-[88vh] flex flex-col overflow-hidden',
               'pb-[max(env(safe-area-inset-bottom),0px)]',
             ].join(' ')}
             variants={{
-              closed: { y: '100%', opacity: 0.6 },
-              open: { y: 0, opacity: 1 },
+              closed: { scale: 0.88, opacity: 0, y: 20 },
+              open: { scale: 1, opacity: 1, y: 0 },
             }}
-            transition={{ type: 'spring', damping: 32, stiffness: 320, mass: 0.9 }}
+            transition={{ type: 'spring', damping: 28, stiffness: 340, mass: 0.85 }}
           >
-            {/* Drag handle (mobile) */}
-            <div className="md:hidden pt-2.5 pb-1 flex justify-center">
-              <span className="w-10 h-1 rounded-full bg-black/15" aria-hidden="true" />
-            </div>
-
             {/* Header */}
-            <div className="flex items-start justify-between gap-3 px-5 pt-3 pb-3 md:pt-5 md:pb-4 border-b border-black/5">
+            <div className="flex items-start justify-between gap-3 px-5 pt-5 pb-3 border-b border-black/5">
               <div className="min-w-0">
                 <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#FF9800]">Finaliser</p>
-                <h2 id={titleId} className="font-extrabold text-[#2C1A0E] text-lg md:text-xl leading-tight mt-0.5">
+                <h2 id={titleId} className="font-extrabold text-[#2C1A0E] text-lg leading-tight mt-0.5">
                   Votre commande
                 </h2>
               </div>
@@ -163,7 +153,7 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA' }: Check
 
             {/* Scrollable body */}
             <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
-              {/* Free shipping badge — animated entry */}
+              {/* Free shipping badge */}
               <motion.div
                 initial={{ opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -241,25 +231,16 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA' }: Check
                   error={touched.phone ? errors.phone : undefined}
                   onBlur={() => setTouched((t) => ({ ...t, phone: true }))}
                   autoComplete="tel"
-                  placeholder="+221 77 000 00 00"
+                  placeholder="+212 6 00 00 00 00"
                 />
                 <Field
-                  label="Adresse de livraison"
-                  value={form.address}
-                  onChange={(v) => update('address', v)}
-                  error={touched.address ? errors.address : undefined}
-                  onBlur={() => setTouched((t) => ({ ...t, address: true }))}
+                  label="Adresse & Ville"
+                  value={form.addressCity}
+                  onChange={(v) => update('addressCity', v)}
+                  error={touched.addressCity ? errors.addressCity : undefined}
+                  onBlur={() => setTouched((t) => ({ ...t, addressCity: true }))}
                   autoComplete="street-address"
-                  placeholder="123 Rue de la Liberté"
-                />
-                <Field
-                  label="Ville"
-                  value={form.city}
-                  onChange={(v) => update('city', v)}
-                  error={touched.city ? errors.city : undefined}
-                  onBlur={() => setTouched((t) => ({ ...t, city: true }))}
-                  autoComplete="address-level2"
-                  placeholder="Dakar"
+                  placeholder="123 Rue de la Liberté, Casablanca"
                 />
 
                 {/* Trust strip */}
@@ -276,14 +257,16 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA' }: Check
 
                 <button
                   type="submit"
-                  disabled={submitting || !isValid}
+                  disabled={submitting}
                   className={[
                     'w-full mt-1 inline-flex items-center justify-center gap-2',
-                    'bg-[#FF9800] text-white font-extrabold py-3.5 rounded-2xl text-base',
-                    'shadow-lg shadow-[#FF9800]/30',
-                    'transition-all duration-200',
-                    'hover:bg-[#E68A00] active:scale-[0.99]',
-                    'disabled:opacity-60 disabled:cursor-not-allowed disabled:active:scale-100',
+                    'text-white font-extrabold py-3.5 rounded-2xl text-base',
+                    'transition-all duration-300',
+                    'active:scale-[0.99]',
+                    'disabled:cursor-not-allowed disabled:active:scale-100',
+                    isValid
+                      ? 'bg-[#FF9800] shadow-lg shadow-[#FF9800]/30 hover:bg-[#E68A00]'
+                      : 'bg-[#2C1A0E] shadow-md opacity-90 hover:opacity-100',
                   ].join(' ')}
                 >
                   {submitting ? (
@@ -304,7 +287,7 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA' }: Check
             </div>
           </motion.div>
 
-          {/* Thank-you overlay (renders above the sheet on success) */}
+          {/* Thank-you overlay */}
           <AnimatePresence>
             {success && (
               <ThankYouOverlay
@@ -386,8 +369,7 @@ function validate(f: FormState): Partial<Record<keyof FormState, string>> {
   if (f.fullName.trim().length < 2) e.fullName = 'Indiquez votre nom complet.';
   const phoneDigits = f.phone.replace(/\D+/g, '');
   if (phoneDigits.length < 8) e.phone = 'Numéro de téléphone invalide.';
-  if (f.address.trim().length < 5) e.address = 'Adresse trop courte.';
-  if (f.city.trim().length < 2) e.city = 'Indiquez votre ville.';
+  if (f.addressCity.trim().length < 5) e.addressCity = 'Indiquez votre adresse et ville.';
   return e;
 }
 
