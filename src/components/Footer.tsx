@@ -117,7 +117,7 @@ export function Footer() {
         </div>
 
         {/* ── 3-column horizontal grid (Boutique · Légal · Support) ── */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-8 sm:gap-10">
+        <div className="grid grid-cols-3 gap-3 sm:gap-10">
 
           {/* Colonne 1 : Boutique */}
           <FooterColumn icon={<IconBoutique />} title="Boutique">
@@ -179,15 +179,15 @@ function FooterColumn({
 }) {
   return (
     <div>
-      <div className="flex items-center gap-2.5 mb-4">
-        <span className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-[#FF9800]/10 text-[#FF9800] border border-[#FF9800]/15 shadow-sm">
+      <div className="flex items-center gap-1.5 sm:gap-2.5 mb-3 sm:mb-4">
+        <span className="hidden sm:inline-flex items-center justify-center w-9 h-9 rounded-xl bg-[#FF9800]/10 text-[#FF9800] border border-[#FF9800]/15 shadow-sm">
           {icon}
         </span>
-        <h3 className="font-extrabold text-foreground text-base uppercase tracking-wider">
+        <h3 className="font-extrabold text-foreground text-[11px] sm:text-base uppercase tracking-wider">
           {title}
         </h3>
       </div>
-      <ul className="space-y-2.5">{children}</ul>
+      <ul className="space-y-1.5 sm:space-y-2.5">{children}</ul>
     </div>
   );
 }
@@ -197,9 +197,9 @@ function FooterLink({ to, children }: { to: string; children: React.ReactNode })
     <li>
       <Link
         to={to}
-        className="group inline-flex items-center gap-1.5 text-muted hover:text-primary transition-colors text-sm font-medium"
+        className="group inline-flex items-center gap-1 sm:gap-1.5 text-muted hover:text-primary transition-colors text-[10px] sm:text-sm font-medium"
       >
-        <span className="opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-200 text-[#FF9800]">
+        <span className="hidden sm:block opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-200 text-[#FF9800]">
           <IconChevron />
         </span>
         <span>{children}</span>
@@ -224,11 +224,11 @@ function FooterExternal({
         target={href.startsWith('http') ? '_blank' : undefined}
         rel={href.startsWith('http') ? 'noopener noreferrer' : undefined}
         className={[
-          'group inline-flex items-center gap-1.5 transition-colors text-sm font-medium',
+          'group inline-flex items-center gap-1 sm:gap-1.5 transition-colors text-[10px] sm:text-sm font-medium',
           highlight ? 'text-[#FF9800] hover:text-primary' : 'text-muted hover:text-primary',
         ].join(' ')}
       >
-        <span className="opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-200 text-[#FF9800]">
+        <span className="hidden sm:block opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-200 text-[#FF9800]">
           <IconChevron />
         </span>
         <span>{children}</span>

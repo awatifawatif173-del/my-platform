@@ -1,8 +1,8 @@
-import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { ShieldCheck, HeartHandshake, Truck, ArrowRight, Star, Crown, Shield } from 'lucide-react';
 import { ProductCard } from '../components/ProductCard';
 import { FaqSection } from '../components/FaqSection';
+import { HeroCarousel } from '../components/HeroCarousel';
 import { productsList, reviewsList } from '../data';
 
 export function HomePage() {
@@ -11,134 +11,11 @@ export function HomePage() {
     "https://i.ibb.co/RGPWMHfh/A-masterpiece-highly-detailed-3-D-202605051516.jpg",
     "https://i.ibb.co/1YHZ3Wj8/A-masterpiece-highly-detailed-3-D-202605051514.jpg"
   ];
-  
-  const [currentSlide, setCurrentSlide] = useState(0);
-  const [isPaused, setIsPaused] = useState(false);
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
-  const pauseTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-  const isJumpingRef = useRef(false);
-
-  const heroImagesLoop = [...heroImages, heroImages[0]]; // Duplicate first slide at end for seamless looping
-
-  const pauseAutoPlay = () => {
-    setIsPaused(true);
-    if (pauseTimeoutRef.current) {
-      clearTimeout(pauseTimeoutRef.current);
-    }
-  };
-
-  const resumeAutoPlayAfterDelay = () => {
-    if (pauseTimeoutRef.current) {
-      clearTimeout(pauseTimeoutRef.current);
-    }
-    pauseTimeoutRef.current = setTimeout(() => {
-      setIsPaused(false);
-    }, 4000);
-  };
-
-  useEffect(() => {
-    if (isPaused) return;
-    const timer = setInterval(() => {
-      setCurrentSlide((prev) => prev + 1);
-    }, 3000);
-    return () => clearInterval(timer);
-  }, [isPaused]);
-
-  useEffect(() => {
-    const el = scrollContainerRef.current;
-    if (!el || isJumpingRef.current) return;
-
-    if (currentSlide === heroImagesLoop.length - 1) {
-      // Smooth scroll to the duplicated first slide
-      el.scrollTo({ left: currentSlide * el.clientWidth, behavior: 'smooth' });
-      // Instantly jump back to true first slide once animation settles
-      const jumpTimer = setTimeout(() => {
-        if (scrollContainerRef.current) {
-          isJumpingRef.current = true;
-          scrollContainerRef.current.scrollTo({ left: 0, behavior: 'auto' }); // 'auto' is instant
-          setCurrentSlide(0);
-          setTimeout(() => { isJumpingRef.current = false; }, 50);
-        }
-      }, 500); // 500ms allows the smooth CSS snap to visually complete
-      return () => clearTimeout(jumpTimer);
-    } else {
-      el.scrollTo({ left: currentSlide * el.clientWidth, behavior: 'smooth' });
-    }
-  }, [currentSlide]);
-
-  const handleScroll = () => {
-    if (isJumpingRef.current || !scrollContainerRef.current) return;
-    
-    // We only track the active index here. Pausing is strictly handled by touch events.
-    const scrollPosition = scrollContainerRef.current.scrollLeft;
-    const slideWidth = scrollContainerRef.current.clientWidth;
-    if (slideWidth > 0) {
-      const activeIndex = Math.round(scrollPosition / slideWidth);
-      if (activeIndex !== currentSlide) {
-        if (activeIndex === heroImagesLoop.length - 1) {
-          // If user manually swiped to the duplicate at the end:
-          isJumpingRef.current = true;
-          scrollContainerRef.current.scrollTo({ left: 0, behavior: 'auto' });
-          setCurrentSlide(0);
-          setTimeout(() => { isJumpingRef.current = false; }, 50);
-        } else {
-          setCurrentSlide(activeIndex);
-        }
-      }
-    }
-  };
 
   return (
     <>
       {/* ── HERO (PREMIUM SLIDER) ── */}
-      <section 
-        className="w-full h-auto bg-[#2A1610] relative overflow-hidden"
-        onMouseEnter={() => { pauseAutoPlay(); resumeAutoPlayAfterDelay(); }}
-        onMouseLeave={resumeAutoPlayAfterDelay}
-        onTouchStart={pauseAutoPlay}
-        onTouchEnd={resumeAutoPlayAfterDelay}
-        onPointerDown={pauseAutoPlay}
-        onPointerUp={resumeAutoPlayAfterDelay}
-        onMouseDown={pauseAutoPlay}
-        onMouseUp={resumeAutoPlayAfterDelay}
-      >
-        <div className="w-full h-auto max-w-[1920px] mx-auto relative flex items-center">
-          <div 
-            ref={scrollContainerRef}
-            onScroll={handleScroll}
-            className="flex w-full h-auto overflow-x-auto snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden will-change-transform"
-            style={{ transform: 'translateZ(0)', WebkitOverflowScrolling: 'touch', touchAction: 'pan-y pinch-zoom' }}
-          >
-            {heroImagesLoop.map((src, index) => (
-              <div key={index} className="w-full h-auto flex-shrink-0 min-w-full snap-center flex items-center justify-center">
-                <img 
-                  src={src} 
-                  alt={`Cauri Shop Hero Slide ${index + 1}`} 
-                  className="w-full h-auto object-contain block"
-                />
-              </div>
-            ))}
-          </div>
-          
-          {/* Pagination Indicators */}
-          <div className="absolute bottom-3 sm:bottom-4 md:bottom-6 left-0 right-0 flex justify-center items-center gap-2 sm:gap-3 z-20">
-            {heroImages.map((_, index) => (
-              <button 
-                key={index}
-                onClick={() => {
-                  pauseAutoPlay();
-                  setCurrentSlide(index);
-                  resumeAutoPlayAfterDelay();
-                }}
-                className={`h-1 cursor-pointer rounded-full transition-all duration-500 ${
-                  (currentSlide === index || (currentSlide === heroImagesLoop.length - 1 && index === 0)) ? 'w-8 sm:w-10 bg-[#FF9800]' : 'w-4 sm:w-6 bg-[#F9F6F0]/40 hover:bg-[#F9F6F0]/80'
-                }`}
-                aria-label={`Go to slide ${index + 1}`} 
-              />
-            ))}
-          </div>
-        </div>
-      </section>
+      <HeroCarousel images={heroImages} intervalMs={3000} resumeAfterMs={3500} />
 
       {/* ── TRUST BADGES (Marquee) ── */}
       <section className="bg-cauri-cream border-b border-border overflow-hidden flex relative z-20 py-2 sm:py-2.5">
