@@ -17,12 +17,9 @@ function ScrollToTop() {
 }
 
 function GlobalLayout({ children }: { children: ReactNode }) {
-  const { pathname } = useLocation();
-  const isProductPage = pathname.startsWith('/products/');
-
   return (
     <div className="font-body bg-background text-foreground min-h-0 flex flex-col">
-      {!isProductPage && <Header />}
+      <Header />
       <main className="flex-1">
         {children}
       </main>
@@ -47,4 +44,3 @@ export default function App() {
     </BrowserRouter>
   );
 }
-
