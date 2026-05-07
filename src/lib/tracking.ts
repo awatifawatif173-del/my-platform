@@ -128,9 +128,10 @@ export async function fetchLiveSessions(): Promise<LiveSession[]> {
 
 /** Subscribe to session changes (INSERT + UPDATE). Returns unsubscribe fn. */
 export function subscribeToSessions(onChange: () => void): () => void {
+  const name = `sessions-rt-${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const channel = supabase
-    .channel('sessions-realtime')
+    .channel(name)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'sessions' }, onChange)
     .subscribe();
-  return () => { supabase.removeChannel(channel); };
+  return () => { void supabase.removeChannel(channel); };
 }

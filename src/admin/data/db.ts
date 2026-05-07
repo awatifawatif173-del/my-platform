@@ -124,8 +124,9 @@ export async function updateOrderStatusDB(id: string, status: OrderStatus): Prom
  * Returns an unsubscribe function.
  */
 export function subscribeToOrders(onNew: (order: AdminOrder) => void): () => void {
+  const name = `orders-rt-${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const channel = supabase
-    .channel('orders-realtime')
+    .channel(name)
     .on(
       'postgres_changes',
       { event: 'INSERT', schema: 'public', table: 'orders' },
@@ -141,7 +142,7 @@ export function subscribeToOrders(onNew: (order: AdminOrder) => void): () => voi
     )
     .subscribe();
 
-  return () => { supabase.removeChannel(channel); };
+  return () => { void supabase.removeChannel(channel); };
 }
 
 // ──────────────────────────────────────────────────────────────
