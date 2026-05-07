@@ -1,34 +1,52 @@
-import { useMemo, useState } from 'react';
-import { Search, Mail, Phone, Users } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Search, Mail, Phone, Users, Loader2 } from 'lucide-react';
 import { Card } from '../components/ui/Card';
-import { MOCK_CUSTOMERS, MOCK_ORDERS } from '../data/mock';
-import { getStoredOrders } from '../data/orders-store';
+import { MOCK_CUSTOMERS } from '../data/mock';
+import { fetchOrders } from '../data/db';
 import { useLocale } from '../contexts/LocaleContext';
 
 export function CustomersPage() {
   const { t } = useLocale();
   const [query, setQuery] = useState('');
+  const [allCustomers, setAllCustomers] = useState(MOCK_CUSTOMERS.slice(0, 5));
+  const [loading, setLoading] = useState(true);
 
-  // Build customer list from real stored orders + mock
-  const allCustomers = useMemo(() => {
-    const stored = getStoredOrders();
-    const realCustomers = stored.map((o, i) => ({
-      id: `REAL-${i}`,
-      name: o.customerName,
-      email: o.customerEmail || `${o.customerName.toLowerCase().replace(/\s+/g, '.')}@email.com`,
-      phone: o.customerPhone,
-      city: o.market,
-      totalOrders: 1,
-      totalSpent: o.total,
-      lastOrder: o.date,
-    }));
-    // Only show 5 mock + real customers (keep it clean)
-    return [...realCustomers, ...MOCK_CUSTOMERS.slice(0, 5)];
+  useEffect(() => {
+    fetchOrders().then((orders) => {
+      const fromOrders = orders.map((o, i) => ({
+        id: `DB-${i}`,
+        name: o.customerName,
+        email: o.customerEmail || `${o.customerName.toLowerCase().replace(/\s+/g, '.')}@email.com`,
+        phone: o.customerPhone,
+        city: o.market,
+        totalOrders: 1,
+        totalSpent: o.total,
+        lastOrder: o.date,
+      }));
+      // Merge with mock, deduplicate by phone
+      const seen = new Set<string>();
+      const merged = [...fromOrders, ...MOCK_CUSTOMERS.slice(0, 5)].filter((c) => {
+        if (seen.has(c.phone)) return false;
+        seen.add(c.phone);
+        return true;
+      });
+      setAllCustomers(merged);
+      setLoading(false);
+    });
   }, []);
 
   const filtered = allCustomers.filter((c) =>
     [c.name, c.email, c.phone, c.city].some((f) => f.toLowerCase().includes(query.toLowerCase())),
   );
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-24 gap-3 text-[var(--admin-muted)]">
+        <Loader2 className="w-6 h-6 animate-spin" />
+        <span className="text-sm font-medium">{t('common.loading')}</span>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-5">

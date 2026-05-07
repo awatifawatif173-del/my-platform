@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import { Activity, ArrowRight, Eye, ShoppingBag, TrendingUp, Users } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -6,8 +6,8 @@ import { Card } from '../components/ui/Card';
 import { MetricCard } from '../components/ui/MetricCard';
 import { Sparkline } from '../components/ui/Sparkline';
 import { WorldMap } from '../components/WorldMap';
-import { KPI_DATA, MOCK_ORDERS, ORDER_STATUSES } from '../data/mock';
-import { getStoredOrders } from '../data/orders-store';
+import { KPI_DATA, ORDER_STATUSES } from '../data/mock';
+import { fetchOrders, subscribeToOrders } from '../data/db';
 import { useLocale } from '../contexts/LocaleContext';
 
 type Period = 'today' | '7d' | 'month' | 'year';
@@ -27,6 +27,7 @@ export function DashboardPage() {
   const { t } = useLocale();
   const [live, setLive] = useState(28);
   const [period, setPeriod] = useState<Period>('month');
+  const [recentOrders, setRecentOrders] = useState<import('../data/mock').AdminOrder[]>([]);
 
   useEffect(() => {
     const id = setInterval(() => {
@@ -35,16 +36,17 @@ export function DashboardPage() {
     return () => clearInterval(id);
   }, []);
 
-  // Merge stored (real) orders with mock orders for display
-  const allOrders = useMemo(() => {
-    const stored = getStoredOrders();
-    const merged = [...stored, ...MOCK_ORDERS];
-    // Deduplicate by id
-    const seen = new Set<string>();
-    return merged.filter((o) => { if (seen.has(o.id)) return false; seen.add(o.id); return true; });
+  // Fetch latest orders from Supabase
+  useEffect(() => {
+    fetchOrders().then((data) => setRecentOrders(data.slice(0, 6)));
   }, []);
 
-  const recentOrders = allOrders.slice(0, 6);
+  // Realtime: prepend new orders to the recent list
+  useEffect(() => {
+    return subscribeToOrders((newOrder) => {
+      setRecentOrders((prev) => [newOrder, ...prev].slice(0, 6));
+    });
+  }, []);
 
   const scale = PERIOD_SCALE[period];
 
