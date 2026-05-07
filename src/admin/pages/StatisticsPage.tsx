@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, ReactNode } from 'react';
 import { Filter, Globe, Package, Calendar, Smartphone, Monitor, Tablet, Clock, ZoomIn } from 'lucide-react';
 import { Card } from '../components/ui/Card';
 import { Sparkline } from '../components/ui/Sparkline';
@@ -29,10 +29,12 @@ export function StatisticsPage() {
   const [zoomLevel, setZoomLevel] = useState<ZoomLevel>('day');
 
   useEffect(() => {
-    Promise.all([fetchEnabledMarkets(), fetchProducts()]).then(([mkts, prods]) => {
-      setMarketsList(['Tous les marchés', ...mkts.map((m) => `${m.flag_emoji} ${m.country_name}`)]);
-      setProductsList(['Tous les produits', ...prods.map((p) => p.name)]);
-    });
+    Promise.all([fetchEnabledMarkets(), fetchProducts()])
+      .then(([mkts, prods]) => {
+        setMarketsList(['Tous les marchés', ...mkts.map((m) => `${m.flag_emoji} ${m.country_name}`)]);
+        setProductsList(['Tous les produits', ...prods.map((p) => p.name)]);
+      })
+      .catch((e) => console.error('[StatisticsPage] filter load error:', e));
   }, []);
 
   const metrics = PERIOD_SCALE[date] ?? PERIOD_SCALE['Ce mois'];
@@ -112,7 +114,7 @@ export function StatisticsPage() {
             <h3 className="font-extrabold text-[var(--admin-text)] text-base">
               Commandes par {ZOOM_LABELS[zoomLevel].toLowerCase().slice(0, -1)}
               {' '}· {date}
-              {market !== MARKETS[0] ? ` · ${market}` : ''}
+              {market !== 'Tous les marchés' ? ` · ${market}` : ''}
             </h3>
           </div>
           <div className="flex items-center gap-2">
@@ -249,7 +251,7 @@ function TrendChart({ data, zoomLevel }: { data: number[]; zoomLevel: ZoomLevel 
   );
 }
 
-function FilterSelect({ icon, value, onChange, options }: { icon: React.ReactNode; value: string; onChange: (v: string) => void; options: string[] }) {
+function FilterSelect({ icon, value, onChange, options }: { icon: ReactNode; value: string; onChange: (v: string) => void; options: string[] }) {
   return (
     <label className="inline-flex items-center gap-1.5 h-9 px-2.5 rounded-lg bg-[var(--admin-input)] border border-[var(--admin-border)] text-xs font-semibold text-[var(--admin-text)] cursor-pointer hover:border-[#FF9800]/40 transition">
       <span className="text-[var(--admin-muted)]">{icon}</span>
@@ -266,7 +268,7 @@ function FilterSelect({ icon, value, onChange, options }: { icon: React.ReactNod
   );
 }
 
-function DeviceTile({ icon, label, pct, count }: { icon: React.ReactNode; label: string; pct: number; count: string }) {
+function DeviceTile({ icon, label, pct, count }: { icon: ReactNode; label: string; pct: number; count: string }) {
   return (
     <div className="rounded-xl bg-[var(--admin-hover)] p-3 text-center">
       <span className="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-[#FF9800]/15 text-[#FF9800] mb-2">{icon}</span>

@@ -117,7 +117,7 @@ export function WorldMap({ small = false }: { small?: boolean }) {
       </div>
 
       <div className={['relative flex-1 rounded-xl overflow-hidden bg-[var(--admin-hover)] border border-[var(--admin-border)]', small ? 'min-h-[140px]' : 'min-h-[180px]'].join(' ')}>
-        <svg viewBox="0 0 1000 500" className="w-full h-full" preserveAspectRatio="xMidYMid meet">
+        <svg viewBox="0 0 1000 500" className="w-full h-full" preserveAspectRatio="xMidYMid meet" dir="ltr" style={{ direction: 'ltr' }}>
           <defs>
             <filter id="ping-glow"><feGaussianBlur stdDeviation="3" /></filter>
           </defs>
