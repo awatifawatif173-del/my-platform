@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, ReactNode } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Loader2, Save, Trash2 } from 'lucide-react';
 import { Card } from '../components/ui/Card';
@@ -33,14 +33,19 @@ export function IntegrationConfigPage() {
 
   useEffect(() => {
     if (!meta) { navigate('/admin/apps'); return; }
-    Promise.all([fetchIntegration(provKey), fetchEnabledMarkets()]).then(([integ, mkts]) => {
-      if (integ) {
-        setConfig(integ.config ?? {});
-        setEnabled(integ.enabled);
-      }
-      setMarkets(mkts);
-      setLoading(false);
-    });
+    Promise.all([fetchIntegration(provKey), fetchEnabledMarkets()])
+      .then(([integ, mkts]) => {
+        if (integ) {
+          setConfig(integ.config ?? {});
+          setEnabled(integ.enabled);
+        }
+        setMarkets(mkts);
+        setLoading(false);
+      })
+      .catch((e) => {
+        console.error('[IntegrationConfigPage] load error:', e);
+        setLoading(false);
+      });
   }, [provKey, meta, navigate]);
 
   async function handleSave() {
@@ -272,7 +277,7 @@ export function IntegrationConfigPage() {
   );
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <label className="block">
       <span className="block text-[11px] font-extrabold uppercase tracking-wider text-[var(--admin-muted)] mb-1.5">{label}</span>
