@@ -1,47 +1,45 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { RefreshCw, Trash2, ChevronDown, Search, ShoppingCart, X, Phone, MapPin, Package, Clock, Check } from 'lucide-react';
+import { RefreshCw, Trash2, ChevronDown, Search, ShoppingCart, X, Phone, MapPin, Package, Clock, Check, Loader2 } from 'lucide-react';
 import { Card } from '../components/ui/Card';
-import { MOCK_ORDERS, ORDER_STATUSES, OrderStatus, AdminOrder } from '../data/mock';
-import { getStoredOrders, updateOrderStatus } from '../data/orders-store';
+import { ORDER_STATUSES, OrderStatus, AdminOrder } from '../data/mock';
+import { fetchOrders, updateOrderStatusDB, subscribeToOrders } from '../data/db';
 import { useLocale } from '../contexts/LocaleContext';
-
-function mergeOrders(stored: AdminOrder[], mock: AdminOrder[]): AdminOrder[] {
-  const seen = new Set<string>();
-  return [...stored, ...mock].filter((o) => { if (seen.has(o.id)) return false; seen.add(o.id); return true; });
-}
 
 export function OrdersPage() {
   const { t } = useLocale();
-  const [baseOrders, setBaseOrders] = useState<AdminOrder[]>(() => mergeOrders(getStoredOrders(), MOCK_ORDERS));
-  const [orders, setOrders] = useState<AdminOrder[]>(baseOrders);
+  const [orders, setOrders] = useState<AdminOrder[]>([]);
+  const [loading, setLoading] = useState(true);
   const [activeStatus, setActiveStatus] = useState<OrderStatus | 'all'>('all');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [query, setQuery] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const [detailOrder, setDetailOrder] = useState<AdminOrder | null>(null);
-  const [statusMenuOpen, setStatusMenuOpen] = useState(false);
   const statusRef = useRef<HTMLDivElement>(null);
 
-  // Listen for new orders from storefront
+  // Initial fetch
   useEffect(() => {
-    const handler = (e: Event) => {
-      const order = (e as CustomEvent<AdminOrder>).detail;
-      setOrders((prev) => {
-        if (prev.some((o) => o.id === order.id)) return prev;
-        return [order, ...prev];
-      });
-    };
-    window.addEventListener('cauri:new-order', handler);
-    return () => window.removeEventListener('cauri:new-order', handler);
+    fetchOrders().then((data) => { setOrders(data); setLoading(false); });
   }, []);
 
+  // Realtime subscription — new inserts arrive instantly
   useEffect(() => {
-    const onClick = (e: MouseEvent) => {
-      if (statusRef.current && !statusRef.current.contains(e.target as Node)) setStatusMenuOpen(false);
+    const unsub = subscribeToOrders((newOrder) => {
+      setOrders((prev) => {
+        if (prev.some((o) => o.id === newOrder.id)) return prev;
+        return [newOrder, ...prev];
+      });
+    });
+    // Also handle updates from the detail panel (same tab)
+    const handler = (e: Event) => {
+      const updated = (e as CustomEvent<AdminOrder>).detail;
+      setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
     };
-    window.addEventListener('mousedown', onClick);
-    return () => window.removeEventListener('mousedown', onClick);
+    window.addEventListener('cauri:order-updated', handler);
+    return () => {
+      unsub();
+      window.removeEventListener('cauri:order-updated', handler);
+    };
   }, []);
 
   const counts = useMemo(() => {
@@ -76,23 +74,33 @@ export function OrdersPage() {
     setSelected(next);
   }
   function bulkDelete() {
+    // Optimistic UI — no DB delete for now (soft-delete would need a deleted_at column)
     setOrders((arr) => arr.filter((o) => !selected.has(o.id)));
     setSelected(new Set());
   }
   function bulkUpdate(status: OrderStatus) {
+    const ids = Array.from(selected);
     setOrders((arr) => arr.map((o) => (selected.has(o.id) ? { ...o, status } : o)));
     setSelected(new Set());
+    ids.forEach((id) => void updateOrderStatusDB(id, status));
   }
   function updateSingleStatus(id: string, status: OrderStatus) {
     setOrders((arr) => arr.map((o) => (o.id === id ? { ...o, status } : o)));
     if (detailOrder?.id === id) setDetailOrder((o) => o ? { ...o, status } : o);
-    updateOrderStatus(id, status); // persist to localStorage
+    void updateOrderStatusDB(id, status);
   }
   function refresh() {
     setRefreshing(true);
-    const fresh = mergeOrders(getStoredOrders(), MOCK_ORDERS);
-    setOrders(fresh);
-    setTimeout(() => setRefreshing(false), 700);
+    fetchOrders().then((data) => { setOrders(data); setRefreshing(false); });
+  }
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-24 gap-3 text-[var(--admin-muted)]">
+        <Loader2 className="w-6 h-6 animate-spin" />
+        <span className="text-sm font-medium">{t('common.loading')}</span>
+      </div>
+    );
   }
 
   return (

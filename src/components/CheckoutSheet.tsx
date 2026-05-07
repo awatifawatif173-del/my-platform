@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { X, Truck, ShieldCheck, Loader2, Lock } from 'lucide-react';
 import { formatFcfa } from '../lib/format';
 import { ThankYouOverlay } from './ThankYouOverlay';
-import { saveOrder } from '../admin/data/orders-store';
+import { insertOrder, insertLead } from '../admin/data/db';
 
 export interface CheckoutLineItem {
   id: string;
@@ -91,10 +91,10 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA' }: Check
     if (!isValid) return;
 
     setSubmitting(true);
-    await new Promise((r) => setTimeout(r, 900));
     const orderRef = generateOrderRef();
-    // Persist order so admin dashboard can see it
-    saveOrder({
+    const city = form.addressCity.split(',').pop()?.trim() ?? form.addressCity;
+    // Persist order + lead to Supabase (fire-and-forget; UX not blocked)
+    void insertOrder({
       id: orderRef,
       date: new Date().toISOString(),
       status: 'pending',
@@ -102,10 +102,12 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA' }: Check
       customerName: form.fullName,
       customerPhone: form.phone,
       customerEmail: '',
-      market: form.addressCity.split(',').pop()?.trim() ?? form.addressCity,
+      market: city,
       total,
       items: items.map((it) => ({ name: it.name, image: it.image ?? '', qty: it.quantity })),
     });
+    void insertLead({ name: form.fullName, phone: form.phone, city, source: 'checkout' });
+    await new Promise((r) => setTimeout(r, 700));
     setSubmitting(false);
     setSuccess({ orderRef, total });
   }

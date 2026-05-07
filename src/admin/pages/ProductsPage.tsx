@@ -3,10 +3,11 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   Plus, Eye, Copy, BarChart2, Trash2, ChevronDown, Search, Package,
   Sparkles, Smartphone, Download, X, Save, ToggleLeft, ToggleRight,
-  ImagePlus, Edit2,
+  ImagePlus, Edit2, Loader2,
 } from 'lucide-react';
 import { Card } from '../components/ui/Card';
-import { MOCK_PRODUCTS, AdminProduct } from '../data/mock';
+import { AdminProduct } from '../data/mock';
+import { fetchProducts, updateProductDB, deleteProductDB } from '../data/db';
 import { useLocale } from '../contexts/LocaleContext';
 
 type ProductStatus = AdminProduct['status'];
@@ -43,7 +44,8 @@ function toEditState(p: AdminProduct): EditState {
 
 export function ProductsPage() {
   const { t } = useLocale();
-  const [products, setProducts] = useState<AdminProduct[]>(MOCK_PRODUCTS);
+  const [products, setProducts] = useState<AdminProduct[]>([]);
+  const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [query, setQuery] = useState('');
   const [addMenuOpen, setAddMenuOpen] = useState(false);
@@ -52,6 +54,11 @@ export function ProductsPage() {
   const [editTab, setEditTab] = useState<'info' | 'media' | 'seo'>('info');
   const [saving, setSaving] = useState(false);
   const addRef = useRef<HTMLDivElement>(null);
+
+  // Load products from Supabase on mount
+  useEffect(() => {
+    fetchProducts().then((data) => { setProducts(data); setLoading(false); });
+  }, []);
 
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
@@ -74,11 +81,14 @@ export function ProductsPage() {
     setSelected(next);
   }
   function deleteSelected() {
+    const ids = Array.from(selected);
     setProducts((arr) => arr.filter((p) => !selected.has(p.id)));
     setSelected(new Set());
+    ids.forEach((id) => void deleteProductDB(id));
   }
   function deleteOne(id: string) {
     setProducts((arr) => arr.filter((p) => p.id !== id));
+    void deleteProductDB(id);
   }
   function openEdit(p: AdminProduct) {
     setEditProduct(p);
@@ -93,17 +103,23 @@ export function ProductsPage() {
   async function saveEdit() {
     if (!editProduct || !editState) return;
     setSaving(true);
-    await new Promise((r) => setTimeout(r, 600));
+    const updates = {
+      name: editState.name,
+      image: editState.image,
+      price: parseInt(editState.price) || editProduct.price,
+      original_price: parseInt(editState.originalPrice) || 0,
+      status: editState.status,
+      sku: editState.sku,
+      description: editState.description,
+      seo_title: editState.seoTitle,
+      seo_desc: editState.seoDesc,
+      seo_slug: editState.seoSlug,
+    };
+    await updateProductDB(editProduct.id, updates);
     setProducts((arr) =>
       arr.map((p) =>
         p.id === editProduct.id
-          ? {
-              ...p,
-              name: editState.name,
-              price: parseInt(editState.price) || p.price,
-              status: editState.status,
-              image: editState.image,
-            }
+          ? { ...p, name: updates.name, price: updates.price, status: updates.status, image: updates.image }
           : p,
       ),
     );
@@ -120,6 +136,15 @@ export function ProductsPage() {
     draft: { label: t('products.status.draft'), color: '#6B7280' },
     archived: { label: t('products.status.archived'), color: '#F59E0B' },
   };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-24 gap-3 text-[var(--admin-muted)]">
+        <Loader2 className="w-6 h-6 animate-spin" />
+        <span className="text-sm font-medium">{t('common.loading')}</span>
+      </div>
+    );
+  }
 
   return (
     <>
