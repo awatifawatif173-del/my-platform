@@ -198,3 +198,47 @@ a, button {
 .animate-wave-float {
   animation: wave-float 3.5s ease-in-out infinite;
 }
+
+/* ──────────────────────────────────────────────────
+   ADMIN DASHBOARD THEMING (light + dark via data attr)
+   Scoped to `.admin-shell` so the storefront is unaffected.
+   ────────────────────────────────────────────────── */
+.admin-shell {
+  /* Light defaults */
+  --admin-bg:        #F5F1EA;
+  --admin-surface:   #FFFFFF;
+  --admin-sidebar:   #FFFFFF;
+  --admin-glass:     rgba(255, 255, 255, 0.78);
+  --admin-input:     #FAF7F2;
+  --admin-hover:     #F1ECE3;
+  --admin-border:    #E6DECF;
+  --admin-text:      #1F1410;
+  --admin-text-soft: #4A3829;
+  --admin-muted:     #8A7458;
+  color-scheme: light;
+}
+
+html[data-admin-theme='dark'] .admin-shell {
+  --admin-bg:        #0F0805;
+  --admin-surface:   #1A100A;
+  --admin-sidebar:   #140B07;
+  --admin-glass:     rgba(20, 11, 7, 0.72);
+  --admin-input:     #221610;
+  --admin-hover:     #2A1A11;
+  --admin-border:    #2E1F16;
+  --admin-text:      #F4ECDD;
+  --admin-text-soft: #C9B89B;
+  --admin-muted:     #8A7458;
+  color-scheme: dark;
+}
+
+/* Subtle premium scrollbar inside admin */
+.admin-shell *::-webkit-scrollbar { width: 10px; height: 10px; }
+.admin-shell *::-webkit-scrollbar-track { background: transparent; }
+.admin-shell *::-webkit-scrollbar-thumb {
+  background: var(--admin-border);
+  border-radius: 8px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+.admin-shell *::-webkit-scrollbar-thumb:hover { background: #FF9800; background-clip: padding-box; }
