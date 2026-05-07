@@ -48,10 +48,17 @@ export function StorePage() {
 
   useEffect(() => {
     Promise.all([
-      supabase.from('store_config').select('*').single(),
+      supabase.from('store_config').select('*').maybeSingle(),
       fetchProducts(),
     ]).then(([{ data }, prods]) => {
-      if (data) setConfig(data as StoreConfig);
+      if (data) {
+        setConfig({
+          ...DEFAULT_CONFIG,
+          ...data,
+          hero_images: Array.isArray(data.hero_images) ? data.hero_images : [],
+          featured_product_ids: Array.isArray(data.featured_product_ids) ? data.featured_product_ids : [],
+        });
+      }
       setProducts(prods as AdminProduct[]);
     }).catch(console.error).finally(() => setLoading(false));
   }, []);

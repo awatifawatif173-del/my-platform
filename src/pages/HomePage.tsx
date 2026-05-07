@@ -1,11 +1,30 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ShieldCheck, HeartHandshake, Truck, ArrowRight, Star, Crown, Shield } from 'lucide-react';
-import { ProductCard } from '../components/ProductCard';
+import { ProductCard, type Product } from '../components/ProductCard';
 import { FaqSection } from '../components/FaqSection';
 import { HeroCarousel } from '../components/HeroCarousel';
-import { productsList, reviewsList } from '../data';
+import { reviewsList } from '../data';
+import { fetchFeaturedProducts } from '../lib/storefront-products';
 
 export function HomePage() {
+  const [featured, setFeatured] = useState<Product[]>([]);
+  const [loadingProducts, setLoadingProducts] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchFeaturedProducts()
+      .then((items) => {
+        if (!cancelled) setFeatured(items.slice(0, 6));
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingProducts(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const heroImages = [
     "https://i.ibb.co/QjXQhC0n/Prompt-A-masterpiece-202604221434.jpg",
     "https://i.ibb.co/RGPWMHfh/A-masterpiece-highly-detailed-3-D-202605051516.jpg",
@@ -97,9 +116,22 @@ export function HomePage() {
 
           {/* Grille 3 colonnes mobile / 4 à 6 colonnes desktop */}
           <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-1.5 sm:gap-3">
-            {productsList.slice(0, 6).map((product) => (
-              <ProductCard key={product.id} product={product} />
-            ))}
+            {loadingProducts
+              ? Array.from({ length: 6 }).map((_, i) => (
+                  <div
+                    key={`skeleton-${i}`}
+                    className="border border-gray-200 rounded-[14px] bg-white p-1.5 flex flex-col h-full animate-pulse"
+                  >
+                    <div className="aspect-square w-full rounded-lg bg-gray-200 mb-1.5" />
+                    <div className="h-2.5 bg-gray-200 rounded mb-1" />
+                    <div className="h-2 bg-gray-100 rounded mb-1.5 w-3/4" />
+                    <div className="h-2 bg-gray-100 rounded w-1/2 mt-auto mb-1" />
+                    <div className="h-5 bg-gray-200 rounded-[8px]" />
+                  </div>
+                ))
+              : featured.map((product) => (
+                  <ProductCard key={product.id} product={product} />
+                ))}
           </div>
 
           {/* Bouton voir plus */}

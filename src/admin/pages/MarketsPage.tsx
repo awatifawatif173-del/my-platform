@@ -208,7 +208,10 @@ export function MarketsPage() {
       const wasEnabled = initialEnabled.has(code);
       const isEnabled = enabled.has(code);
       if (wasEnabled !== isEnabled) {
-        ops.push(setMarketEnabled(code, isEnabled));
+        const c = ALL_COUNTRIES.find((country) => country.code === code);
+        ops.push(
+          setMarketEnabled(code, isEnabled, c ? { country_name: c.name, flag_emoji: c.flag } : undefined),
+        );
       }
     }
     await Promise.all(ops);
