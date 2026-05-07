@@ -100,6 +100,17 @@ export async function insertOrder(order: AdminOrder): Promise<void> {
   else window.dispatchEvent(new CustomEvent('cauri:new-order', { detail: order }));
 }
 
+export async function deleteOrderDB(id: string): Promise<void> {
+  const { error } = await supabase.from('orders').delete().eq('id', id);
+  if (error) console.error('[db] deleteOrder', error);
+}
+
+export async function deleteOrdersDB(ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  const { error } = await supabase.from('orders').delete().in('id', ids);
+  if (error) console.error('[db] deleteOrders', error);
+}
+
 export async function updateOrderStatusDB(id: string, status: OrderStatus): Promise<void> {
   const { error } = await supabase
     .from('orders')

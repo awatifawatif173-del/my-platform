@@ -187,9 +187,11 @@ const FR = {
   'common.noData': 'Aucune donnée.',
   'common.fcfa': 'FCFA',
   'common.viewAll': 'Voir tout',
-} as const;
+};
 
-const EN: typeof FR = {
+type Dict = typeof FR;
+
+const EN: Dict = {
   'nav.dashboard': 'Dashboard',
   'nav.statistics': 'Statistics',
   'nav.products': 'Products',
@@ -366,7 +368,7 @@ const EN: typeof FR = {
   'common.viewAll': 'View all',
 };
 
-const AR: typeof FR = {
+const AR: Dict = {
   'nav.dashboard': 'لوحة التحكم',
   'nav.statistics': 'الإحصائيات',
   'nav.products': 'المنتجات',
@@ -545,7 +547,7 @@ const AR: typeof FR = {
 
 export type TKey = keyof typeof FR;
 
-const DICT: Record<Locale, typeof FR> = { fr: FR, en: EN, ar: AR };
+const DICT: Record<Locale, Dict> = { fr: FR, en: EN, ar: AR };
 
 export function getT(locale: Locale) {
   return (key: TKey): string => DICT[locale]?.[key] ?? DICT.fr[key] ?? key;

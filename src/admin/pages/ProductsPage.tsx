@@ -81,12 +81,15 @@ export function ProductsPage() {
     setSelected(next);
   }
   function deleteSelected() {
-    const ids = Array.from(selected);
+    const ids: string[] = Array.from(selected);
+    if (ids.length === 0) return;
+    if (!confirm(`Supprimer ${ids.length} produit(s) définitivement ? Ils seront aussi retirés du store.`)) return;
     setProducts((arr) => arr.filter((p) => !selected.has(p.id)));
     setSelected(new Set());
     ids.forEach((id) => void deleteProductDB(id));
   }
   function deleteOne(id: string) {
+    if (!confirm('Supprimer ce produit définitivement ? Il sera aussi retiré du store.')) return;
     setProducts((arr) => arr.filter((p) => p.id !== id));
     void deleteProductDB(id);
   }
