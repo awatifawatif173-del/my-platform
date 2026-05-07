@@ -12,6 +12,8 @@ import { OrdersPage } from './pages/OrdersPage';
 import { CustomersPage } from './pages/CustomersPage';
 import { AppsPage } from './pages/AppsPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { MarketsPage } from './pages/MarketsPage';
+import { IntegrationConfigPage } from './pages/IntegrationConfigPage';
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const { isAuthenticated } = useAuth();
@@ -42,6 +44,8 @@ export default function AdminApp() {
               <Route path="orders" element={<OrdersPage />} />
               <Route path="customers" element={<CustomersPage />} />
               <Route path="apps" element={<AppsPage />} />
+              <Route path="apps/markets" element={<MarketsPage />} />
+              <Route path="apps/integration/:provider" element={<IntegrationConfigPage />} />
               <Route path="settings" element={<SettingsPage />} />
             </Route>
             <Route path="*" element={<Navigate to="/admin" replace />} />

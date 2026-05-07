@@ -3,8 +3,9 @@ import { AnimatePresence, motion } from 'motion/react';
 import { RefreshCw, Trash2, ChevronDown, Search, ShoppingCart, X, Phone, MapPin, Package, Clock, Check, Loader2 } from 'lucide-react';
 import { Card } from '../components/ui/Card';
 import { ORDER_STATUSES, OrderStatus, AdminOrder } from '../data/mock';
-import { fetchOrders, updateOrderStatusDB, subscribeToOrders } from '../data/db';
+import { fetchOrders, updateOrderStatusDB, subscribeToOrders, deleteOrderDB, deleteOrdersDB } from '../data/db';
 import { useLocale } from '../contexts/LocaleContext';
+import { flagEmoji, countryFromMarket } from '../../lib/flags';
 
 export function OrdersPage() {
   const { t } = useLocale();
@@ -74,12 +75,21 @@ export function OrdersPage() {
     setSelected(next);
   }
   function bulkDelete() {
-    // Optimistic UI — no DB delete for now (soft-delete would need a deleted_at column)
+    const ids: string[] = Array.from(selected);
+    if (ids.length === 0) return;
+    if (!confirm(`Supprimer ${ids.length} commande(s) définitivement ? Cette action est irréversible.`)) return;
     setOrders((arr) => arr.filter((o) => !selected.has(o.id)));
     setSelected(new Set());
+    void deleteOrdersDB(ids);
+  }
+  function deleteSingleOrder(id: string) {
+    if (!confirm('Supprimer cette commande définitivement ?')) return;
+    setOrders((arr) => arr.filter((o) => o.id !== id));
+    if (detailOrder?.id === id) setDetailOrder(null);
+    void deleteOrderDB(id);
   }
   function bulkUpdate(status: OrderStatus) {
-    const ids = Array.from(selected);
+    const ids: string[] = Array.from(selected);
     setOrders((arr) => arr.map((o) => (selected.has(o.id) ? { ...o, status } : o)));
     setSelected(new Set());
     ids.forEach((id) => void updateOrderStatusDB(id, status));
@@ -255,7 +265,12 @@ export function OrdersPage() {
                       </td>
                       <td className="px-2 py-3 font-bold text-[var(--admin-text)] truncate max-w-[160px]">{o.customerName}</td>
                       <td className="px-2 py-3 text-[var(--admin-muted)] tabular-nums whitespace-nowrap">{o.customerPhone}</td>
-                      <td className="px-2 py-3 text-[var(--admin-muted)]">{o.market}</td>
+                      <td className="px-2 py-3 text-[var(--admin-muted)]">
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="text-base leading-none">{flagEmoji(countryFromMarket(o.market))}</span>
+                          {o.market}
+                        </span>
+                      </td>
                       <td className="px-3 py-3 text-right font-extrabold text-[var(--admin-text)] tabular-nums whitespace-nowrap">
                         {o.total.toLocaleString('fr-FR')} <span className="text-[10px] text-[var(--admin-muted)]">FCFA</span>
                       </td>

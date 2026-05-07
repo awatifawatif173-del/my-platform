@@ -7,6 +7,9 @@ import { CollectionsPage } from './pages/CollectionsPage';
 import { AboutPage } from './pages/AboutPage';
 import { ContactPage } from './pages/ContactPage';
 import { ProductPage } from './pages/ProductPage';
+import { GeoBlock } from './components/GeoBlock';
+import { startTracking } from './lib/tracking';
+import { initStorefrontPixels } from './lib/pixels';
 
 const AdminApp = lazy(() => import('./admin/AdminApp'));
 
@@ -19,14 +22,22 @@ function ScrollToTop() {
 }
 
 function PublicLayout() {
+  // Start visitor tracking + pixel init for the storefront on mount
+  useEffect(() => {
+    startTracking();
+    void initStorefrontPixels();
+  }, []);
+
   return (
-    <div className="font-body bg-background text-foreground min-h-0 flex flex-col">
-      <Header />
-      <main className="flex-1">
-        <Outlet />
-      </main>
-      <Footer />
-    </div>
+    <GeoBlock>
+      <div className="font-body bg-background text-foreground min-h-0 flex flex-col">
+        <Header />
+        <main className="flex-1">
+          <Outlet />
+        </main>
+        <Footer />
+      </div>
+    </GeoBlock>
   );
 }
 

@@ -4,13 +4,15 @@ import { motion, AnimatePresence } from 'motion/react';
 import { X } from 'lucide-react';
 import { Sidebar } from './Sidebar';
 import { TopBar } from './TopBar';
+import { useLocale } from '../contexts/LocaleContext';
 
 export function AdminLayout() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const { pathname } = useLocation();
+  const { isRtl } = useLocale();
 
   return (
-    <div className="admin-shell min-h-screen flex bg-[var(--admin-bg)] text-[var(--admin-text)]">
+    <div className={['admin-shell min-h-screen flex bg-[var(--admin-bg)] text-[var(--admin-text)]', isRtl ? 'flex-row-reverse' : ''].join(' ')}>
       {/* Desktop sidebar */}
       <div className="hidden lg:block sticky top-0 h-screen">
         <Sidebar />
@@ -30,11 +32,11 @@ export function AdminLayout() {
             />
             <motion.div
               key="drawer"
-              initial={{ x: '-100%' }}
+              initial={{ x: isRtl ? '100%' : '-100%' }}
               animate={{ x: 0 }}
-              exit={{ x: '-100%' }}
+              exit={{ x: isRtl ? '100%' : '-100%' }}
               transition={{ type: 'spring', damping: 28, stiffness: 320 }}
-              className="fixed top-0 left-0 z-50 h-full lg:hidden"
+              className={['fixed top-0 z-50 h-full lg:hidden', isRtl ? 'right-0' : 'left-0'].join(' ')}
             >
               <div className="relative h-full">
                 <button

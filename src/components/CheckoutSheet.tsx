@@ -4,6 +4,7 @@ import { X, Truck, ShieldCheck, Loader2, Lock } from 'lucide-react';
 import { formatFcfa } from '../lib/format';
 import { ThankYouOverlay } from './ThankYouOverlay';
 import { insertOrder, insertLead } from '../admin/data/db';
+import { fireEvent } from '../lib/pixels';
 
 export interface CheckoutLineItem {
   id: string;
@@ -107,6 +108,9 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA' }: Check
       items: items.map((it) => ({ name: it.name, image: it.image ?? '', qty: it.quantity })),
     });
     void insertLead({ name: form.fullName, phone: form.phone, city, source: 'checkout' });
+    // Fire pixel events (Lead on submit, Purchase on confirm)
+    fireEvent('Lead', { value: total, currency: currency });
+    fireEvent('Purchase', { value: total, currency: currency, content_ids: items.map((i) => i.id), num_items: items.length });
     await new Promise((r) => setTimeout(r, 700));
     setSubmitting(false);
     setSuccess({ orderRef, total });

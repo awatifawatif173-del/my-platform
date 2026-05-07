@@ -1,20 +1,20 @@
-import { useState } from 'react';
-import { Filter, Globe, Package, Calendar, Smartphone, Monitor, Tablet, Clock, ZoomIn, ZoomOut } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Filter, Globe, Package, Calendar, Smartphone, Monitor, Tablet, Clock, ZoomIn } from 'lucide-react';
 import { Card } from '../components/ui/Card';
 import { Sparkline } from '../components/ui/Sparkline';
-import { MOCK_PRODUCTS } from '../data/mock';
 import { useLocale } from '../contexts/LocaleContext';
+import { fetchEnabledMarkets } from '../data/markets';
+import { fetchProducts } from '../data/db';
 
 const DATE_OPTIONS = ["Aujourd'hui", 'Hier', 'Ce mois', 'Le mois dernier', 'Cette année'];
-const MARKETS = ['Tous les marchés', 'Maroc', 'Sénégal', "Côte d'Ivoire", 'France'];
 
-// Scale data by period for realistic variation
+// Period defaults (zero state — will show 0 until orders flow in)
 const PERIOD_SCALE: Record<string, { views: number; orders: number; sales: string; conv: string }> = {
-  "Aujourd'hui":    { views: 1642, orders: 42, sales: '285 400', conv: '7.1%' },
-  'Hier':           { views: 1980, orders: 51, sales: '341 200', conv: '6.9%' },
-  'Ce mois':        { views: 48921, orders: 1247, sales: '8.2M', conv: '7.21%' },
-  'Le mois dernier':{ views: 52340, orders: 1380, sales: '9.1M', conv: '7.45%' },
-  'Cette année':    { views: 612000, orders: 15840, sales: '104M', conv: '7.12%' },
+  "Aujourd'hui":    { views: 0, orders: 0, sales: '0', conv: '0%' },
+  'Hier':           { views: 0, orders: 0, sales: '0', conv: '0%' },
+  'Ce mois':        { views: 0, orders: 0, sales: '0', conv: '0%' },
+  'Le mois dernier':{ views: 0, orders: 0, sales: '0', conv: '0%' },
+  'Cette année':    { views: 0, orders: 0, sales: '0', conv: '0%' },
 };
 
 type ZoomLevel = 'day' | 'hour' | 'minute';
@@ -22,9 +22,18 @@ type ZoomLevel = 'day' | 'hour' | 'minute';
 export function StatisticsPage() {
   const { t } = useLocale();
   const [date, setDate] = useState('Ce mois');
-  const [market, setMarket] = useState(MARKETS[0]);
+  const [marketsList, setMarketsList] = useState<string[]>(['Tous les marchés']);
+  const [productsList, setProductsList] = useState<string[]>(['Tous les produits']);
+  const [market, setMarket] = useState('Tous les marchés');
   const [product, setProduct] = useState('Tous les produits');
   const [zoomLevel, setZoomLevel] = useState<ZoomLevel>('day');
+
+  useEffect(() => {
+    Promise.all([fetchEnabledMarkets(), fetchProducts()]).then(([mkts, prods]) => {
+      setMarketsList(['Tous les marchés', ...mkts.map((m) => `${m.flag_emoji} ${m.country_name}`)]);
+      setProductsList(['Tous les produits', ...prods.map((p) => p.name)]);
+    });
+  }, []);
 
   const metrics = PERIOD_SCALE[date] ?? PERIOD_SCALE['Ce mois'];
 
@@ -46,12 +55,12 @@ export function StatisticsPage() {
           <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[var(--admin-muted)] mr-2">
             <Filter className="w-3.5 h-3.5" /> Filtres
           </div>
-          <FilterSelect icon={<Globe className="w-3.5 h-3.5" />} value={market} onChange={setMarket} options={MARKETS} />
+          <FilterSelect icon={<Globe className="w-3.5 h-3.5" />} value={market} onChange={setMarket} options={marketsList} />
           <FilterSelect
             icon={<Package className="w-3.5 h-3.5" />}
             value={product}
             onChange={setProduct}
-            options={['Tous les produits', ...MOCK_PRODUCTS.map((p) => p.name)]}
+            options={productsList}
           />
           <FilterSelect icon={<Calendar className="w-3.5 h-3.5" />} value={date} onChange={setDate} options={DATE_OPTIONS} />
           <div className="ml-auto flex items-center gap-1 p-0.5 rounded-lg bg-[var(--admin-hover)] border border-[var(--admin-border)]">

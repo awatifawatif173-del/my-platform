@@ -1,5 +1,32 @@
-@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800;900&family=DM+Sans:wght@400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800;900&family=DM+Sans:wght@400;500;600;700;800&family=Tajawal:wght@400;500;700;800;900&family=Cairo:wght@400;600;700;800;900&display=swap');
 @import "tailwindcss";
+
+/* ──────────────────────────────────────────────────
+   RTL + Arabic premium typography
+   ────────────────────────────────────────────────── */
+html[dir="rtl"] body,
+html[dir="rtl"] .admin-shell {
+  font-family: 'Tajawal', 'Cairo', system-ui, -apple-system, sans-serif;
+  letter-spacing: 0;
+}
+html[dir="rtl"] .admin-shell h1,
+html[dir="rtl"] .admin-shell h2,
+html[dir="rtl"] .admin-shell h3,
+html[dir="rtl"] .admin-shell .font-extrabold {
+  font-family: 'Cairo', 'Tajawal', system-ui, -apple-system, sans-serif;
+  font-weight: 800;
+}
+/* Sidebar border flips in RTL — sidebar moves to right */
+html[dir="rtl"] .admin-shell aside {
+  border-right: 0 !important;
+  border-left: 1px solid var(--admin-border);
+}
+/* Active nav indicator bar flips to right side */
+html[dir="rtl"] .admin-shell aside [class*="left-0"] {
+  left: auto !important;
+  right: 0 !important;
+  border-radius: 0 9999px 9999px 0 / 0 9999px 9999px 0;
+}
 
 @theme {
   --font-heading: "Playfair Display", serif;

@@ -3,6 +3,7 @@ import { HTMLAttributes, ReactNode } from 'react';
 interface CardProps extends HTMLAttributes<HTMLDivElement> {
   children: ReactNode;
   padded?: boolean;
+  className?: string;
 }
 
 export function Card({ children, className = '', padded = true, ...rest }: CardProps) {
