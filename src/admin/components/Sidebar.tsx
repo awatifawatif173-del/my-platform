@@ -1,7 +1,7 @@
 import { NavLink, Link } from 'react-router-dom';
 import { motion } from 'motion/react';
 import {
-  LayoutDashboard, BarChart3, Package, ShoppingCart, Users, Boxes, Settings, LifeBuoy,
+  LayoutDashboard, BarChart3, Package, ShoppingCart, Users, Boxes, Settings, LifeBuoy, Store,
 } from 'lucide-react';
 import { useLocale } from '../contexts/LocaleContext';
 import type { TKey } from '../i18n/translations';
@@ -13,6 +13,7 @@ const NAV_ITEMS: { to: string; end?: boolean; icon: typeof LayoutDashboard; labe
   { to: '/admin/orders', icon: ShoppingCart, labelKey: 'nav.orders' },
   { to: '/admin/customers', icon: Users, labelKey: 'nav.customers' },
   { to: '/admin/apps', icon: Boxes, labelKey: 'nav.apps' },
+  { to: '/admin/apps/store', icon: Store, labelKey: 'store.title' },
 ];
 
 export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {

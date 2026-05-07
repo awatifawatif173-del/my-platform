@@ -88,6 +88,18 @@ export function startTracking(getPage: () => string = () => location.pathname): 
   heartbeatTimer = window.setInterval(() => {
     void upsertSession(getPage());
   }, HEARTBEAT_MS);
+  const sessionCleanup = () => {
+    const u = (import.meta.env.VITE_SUPABASE_URL as string) || '';
+    const k = (import.meta.env.VITE_SUPABASE_ANON_KEY as string) || '';
+    if (!u || !k) return;
+    void fetch(`${u}/rest/v1/sessions?id=eq.${getOrCreateSessionId()}`, {
+      method: 'DELETE',
+      headers: { apikey: k, Authorization: `Bearer ${k}` },
+      keepalive: true,
+    });
+  };
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') sessionCleanup(); });
+  window.addEventListener('pagehide', sessionCleanup, { once: false });
 }
 
 export function stopTracking(): void {

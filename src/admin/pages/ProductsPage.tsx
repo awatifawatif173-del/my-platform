@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 import { Card } from '../components/ui/Card';
 import { AdminProduct } from '../data/mock';
-import { fetchProducts, updateProductDB, deleteProductDB } from '../data/db';
+import { fetchProducts, updateProductDB, deleteProductDB, insertProductDB } from '../data/db';
 import { useLocale } from '../contexts/LocaleContext';
 
 type ProductStatus = AdminProduct['status'];
@@ -53,6 +53,7 @@ export function ProductsPage() {
   const [editState, setEditState] = useState<EditState | null>(null);
   const [editTab, setEditTab] = useState<'info' | 'media' | 'seo'>('info');
   const [saving, setSaving] = useState(false);
+  const [createMode, setCreateMode] = useState<'physical' | 'digital' | 'import' | 'ai' | null>(null);
   const addRef = useRef<HTMLDivElement>(null);
 
   // Load products from Supabase on mount
@@ -178,10 +179,10 @@ export function ProductsPage() {
             {addMenuOpen && (
               <div className="absolute right-0 mt-2 w-72 rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] shadow-2xl overflow-hidden z-30">
                 <ul className="py-1">
-                  <AddOption icon={<Smartphone className="w-4 h-4" />} title={t('products.addPhysical')} desc={t('products.addPhysicalDesc')} />
-                  <AddOption icon={<Download className="w-4 h-4" />} title={t('products.addDigital')} desc={t('products.addDigitalDesc')} />
-                  <AddOption icon={<Copy className="w-4 h-4" />} title={t('products.importShopify')} desc={t('products.importShopifyDesc')} />
-                  <AddOption icon={<Sparkles className="w-4 h-4 text-[#FF9800]" />} title={t('products.aiLanding')} desc={t('products.aiLandingDesc')} highlight />
+                  <AddOption icon={<Smartphone className="w-4 h-4" />} title={t('products.addPhysical')} desc={t('products.addPhysicalDesc')} onClick={() => { setCreateMode('physical'); setAddMenuOpen(false); }} />
+                  <AddOption icon={<Download className="w-4 h-4" />} title={t('products.addDigital')} desc={t('products.addDigitalDesc')} onClick={() => { setCreateMode('digital'); setAddMenuOpen(false); }} />
+                  <AddOption icon={<Copy className="w-4 h-4" />} title={t('products.importShopify')} desc={t('products.importShopifyDesc')} onClick={() => { setCreateMode('import'); setAddMenuOpen(false); }} />
+                  <AddOption icon={<Sparkles className="w-4 h-4 text-[#FF9800]" />} title={t('products.aiLanding')} desc={t('products.aiLandingDesc')} highlight onClick={() => { setCreateMode('ai'); setAddMenuOpen(false); }} />
                 </ul>
               </div>
             )}
@@ -550,6 +551,18 @@ export function ProductsPage() {
         )}
       </AnimatePresence>
 
+      {/* Create Product Modal */}
+      <AnimatePresence>
+        {createMode && (
+          <CreateProductModal
+            mode={createMode}
+            onClose={() => setCreateMode(null)}
+            onCreated={(p) => { setProducts((prev) => [p, ...prev]); setCreateMode(null); }}
+            t={t}
+          />
+        )}
+      </AnimatePresence>
+
       {/* CSS helper class injected via style */}
       <style>{`.admin-input { width: 100%; padding: 0.5rem 0.75rem; border-radius: 0.75rem; background: var(--admin-input); border: 1px solid var(--admin-border); color: var(--admin-text); font-size: 0.875rem; outline: none; transition: border-color 0.15s; } .admin-input:focus { border-color: rgba(255,152,0,0.5); box-shadow: 0 0 0 4px rgba(255,152,0,0.12); }`}</style>
     </>
@@ -583,10 +596,11 @@ function IconBtn({ children, label, danger, onClick }: { children: React.ReactNo
   );
 }
 
-function AddOption({ icon, title, desc, highlight }: { icon: React.ReactNode; title: string; desc: string; highlight?: boolean }) {
+function AddOption({ icon, title, desc, highlight, onClick }: { icon: React.ReactNode; title: string; desc: string; highlight?: boolean; onClick?: () => void }) {
   return (
     <li>
       <button
+        onClick={onClick}
         className={[
           'w-full px-3 py-2.5 flex items-start gap-3 text-left hover:bg-[var(--admin-hover)] transition-colors',
           highlight ? 'bg-[#FF9800]/5' : '',
@@ -599,5 +613,193 @@ function AddOption({ icon, title, desc, highlight }: { icon: React.ReactNode; ti
         </span>
       </button>
     </li>
+  );
+}
+
+/* ── Create Product Modal ─────────────────────────────────────── */
+interface CreateForm {
+  name: string; description: string; price: string; originalPrice: string;
+  sku: string; image: string; status: 'active' | 'draft';
+  digitalLink: string; importUrl: string; aiImageUrl: string;
+}
+
+function CreateProductModal({
+  mode, onClose, onCreated, t,
+}: {
+  mode: 'physical' | 'digital' | 'import' | 'ai';
+  onClose: () => void;
+  onCreated: (p: AdminProduct) => void;
+  t: (k: import('../i18n/translations').TKey) => string;
+}) {
+  const [form, setForm] = useState<CreateForm>({
+    name: '', description: '', price: '', originalPrice: '', sku: '', image: '',
+    status: 'draft', digitalLink: '', importUrl: '', aiImageUrl: '',
+  });
+  const [saving, setSaving] = useState(false);
+  const [aiLoading, setAiLoading] = useState(false);
+
+  function upd<K extends keyof CreateForm>(key: K, val: CreateForm[K]) {
+    setForm((f) => ({ ...f, [key]: val }));
+  }
+
+  async function handleCreate() {
+    if (!form.name.trim()) return;
+    setSaving(true);
+    const id = crypto.randomUUID?.() ?? `p-${Date.now()}`;
+    const slug = form.name.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
+    const newProduct: AdminProduct = {
+      id,
+      name: form.name,
+      image: form.image || 'https://via.placeholder.com/400x400?text=Product',
+      price: parseInt(form.price) || 0,
+      status: form.status,
+      type: mode === 'digital' ? 'digital' : 'physical',
+      sales: 0,
+      views: 0,
+    };
+    await insertProductDB({
+      id,
+      name: form.name,
+      image: newProduct.image,
+      price: newProduct.price,
+      original_price: parseInt(form.originalPrice) || 0,
+      status: form.status,
+      type: newProduct.type,
+      sku: form.sku || `SKU-${id.toUpperCase().slice(0, 8)}`,
+      description: form.description,
+      seo_title: form.name,
+      seo_desc: form.description.slice(0, 160),
+      seo_slug: slug,
+    });
+    onCreated(newProduct);
+    setSaving(false);
+  }
+
+  async function handleAiGenerate() {
+    setAiLoading(true);
+    await new Promise((r) => setTimeout(r, 1200));
+    const url = form.importUrl || form.aiImageUrl;
+    const guessedName = url.includes('aliexpress') ? 'Produit AliExpress' : url.includes('shopify') ? 'Produit Shopify' : 'Nouveau produit';
+    setForm((f) => ({
+      ...f,
+      name: f.name || guessedName,
+      description: f.description || `${guessedName} — qualité premium. Livraison rapide.`,
+      price: f.price || '29900',
+      image: f.aiImageUrl || f.image,
+    }));
+    setAiLoading(false);
+  }
+
+  const TITLES: Record<typeof mode, string> = {
+    physical: t('products.addPhysical'),
+    digital: t('products.addDigital'),
+    import: t('products.importShopify'),
+    ai: t('products.aiLanding'),
+  };
+
+  return (
+    <>
+      <motion.div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} />
+      <motion.div
+        className="fixed inset-y-0 right-0 z-50 w-full max-w-xl bg-[var(--admin-surface)] shadow-2xl flex flex-col"
+        initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }}
+        transition={{ type: 'spring', damping: 32, stiffness: 320, mass: 0.9 }}
+      >
+        <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-[var(--admin-border)]">
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-wider text-[#FF9800]">Nouveau produit</p>
+            <p className="font-extrabold text-[var(--admin-text)]">{TITLES[mode]}</p>
+          </div>
+          <button onClick={onClose} className="p-2 rounded-xl text-[var(--admin-muted)] hover:bg-[var(--admin-hover)] transition">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-5 space-y-4">
+          {/* AI / Import URL inputs */}
+          {(mode === 'import' || mode === 'ai') && (
+            <div className="p-4 rounded-xl bg-[#FF9800]/8 border border-[#FF9800]/30 space-y-3">
+              <p className="text-xs font-extrabold text-[#FF9800]">
+                {mode === 'import' ? '🔗 URL AliExpress / Shopify' : '🤖 Image ou URL du produit'}
+              </p>
+              <div className="flex gap-2">
+                <input
+                  className="admin-input flex-1 text-xs"
+                  placeholder={mode === 'import' ? 'https://aliexpress.com/item/…' : 'https://image.com/produit.jpg'}
+                  value={mode === 'import' ? form.importUrl : form.aiImageUrl}
+                  onChange={(e) => upd(mode === 'import' ? 'importUrl' : 'aiImageUrl', e.target.value)}
+                />
+                <button
+                  onClick={handleAiGenerate}
+                  disabled={aiLoading}
+                  className="px-4 py-2 rounded-xl bg-[#FF9800] text-white text-xs font-bold hover:bg-[#E68A00] disabled:opacity-60 transition flex items-center gap-1.5"
+                >
+                  {aiLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                  {aiLoading ? 'Génération…' : 'Générer'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          <EField label={t('products.title')}>
+            <input className="admin-input" value={form.name} onChange={(e) => upd('name', e.target.value)} placeholder="Nom du produit…" />
+          </EField>
+
+          <EField label={t('products.description')}>
+            <textarea rows={3} className="admin-input resize-none" value={form.description} onChange={(e) => upd('description', e.target.value)} placeholder="Description…" />
+          </EField>
+
+          <div className="grid grid-cols-2 gap-3">
+            <EField label={t('products.price')}>
+              <input type="number" className="admin-input" value={form.price} onChange={(e) => upd('price', e.target.value)} placeholder="29900" />
+            </EField>
+            <EField label={t('products.originalPrice')}>
+              <input type="number" className="admin-input" value={form.originalPrice} onChange={(e) => upd('originalPrice', e.target.value)} placeholder="39900" />
+            </EField>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <EField label={t('products.sku')}>
+              <input className="admin-input" value={form.sku} onChange={(e) => upd('sku', e.target.value)} placeholder="SKU-001" />
+            </EField>
+            <EField label={t('products.col.status')}>
+              <div className="flex gap-2 mt-1">
+                {(['draft', 'active'] as const).map((s) => (
+                  <button key={s} onClick={() => upd('status', s)}
+                    className={['px-3 py-1.5 rounded-lg text-xs font-bold transition border', form.status === s ? 'border-[#FF9800] bg-[#FF9800]/10 text-[#FF9800]' : 'border-[var(--admin-border)] text-[var(--admin-text-soft)] hover:bg-[var(--admin-hover)]'].join(' ')}>
+                    {s === 'draft' ? t('products.status.draft') : t('products.status.active')}
+                  </button>
+                ))}
+              </div>
+            </EField>
+          </div>
+
+          <EField label="URL image principale">
+            <input type="url" className="admin-input" value={form.image} onChange={(e) => upd('image', e.target.value)} placeholder="https://…" />
+            {form.image && <img src={form.image} alt="" className="mt-2 h-24 rounded-xl object-cover bg-[var(--admin-hover)]" />}
+          </EField>
+
+          {mode === 'digital' && (
+            <EField label="Lien de téléchargement">
+              <input type="url" className="admin-input" value={form.digitalLink} onChange={(e) => upd('digitalLink', e.target.value)} placeholder="https://drive.google.com/…" />
+            </EField>
+          )}
+        </div>
+
+        <div className="p-5 border-t border-[var(--admin-border)] flex items-center justify-end gap-3">
+          <button onClick={onClose} className="px-4 py-2.5 rounded-xl text-sm font-bold text-[var(--admin-text)] bg-[var(--admin-hover)] hover:bg-[var(--admin-border)] transition">
+            {t('common.cancel')}
+          </button>
+          <button
+            onClick={handleCreate}
+            disabled={saving || !form.name.trim()}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-extrabold bg-gradient-to-br from-[#FF9800] to-[#E07B25] text-white shadow-md shadow-[#FF9800]/30 hover:from-[#E68A00] disabled:opacity-60 active:scale-95 transition"
+          >
+            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+            {saving ? t('common.loading') : 'Créer le produit'}
+          </button>
+        </div>
+      </motion.div>
+    </>
   );
 }

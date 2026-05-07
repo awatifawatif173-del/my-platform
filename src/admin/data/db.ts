@@ -182,6 +182,24 @@ export async function deleteProductDB(id: string): Promise<void> {
   if (error) console.error('[db] deleteProduct', error);
 }
 
+export async function insertProductDB(p: {
+  id: string;
+  name: string;
+  image: string;
+  price: number;
+  original_price: number;
+  status: string;
+  type: string;
+  sku: string;
+  description: string;
+  seo_title: string;
+  seo_desc: string;
+  seo_slug: string;
+}): Promise<void> {
+  const { error } = await supabase.from('products').insert({ ...p, sales: 0, views: 0 });
+  if (error) console.error('[db] insertProduct', error);
+}
+
 // ──────────────────────────────────────────────────────────────
 // LEADS
 // ──────────────────────────────────────────────────────────────
