@@ -15,16 +15,6 @@ interface Notification {
   type: 'order' | 'info';
 }
 
-const PAGE_TITLES_FR: Record<string, { title: string; subtitle: string }> = {
-  '/admin': { title: 'Tableau de bord', subtitle: "Vue d'ensemble en temps réel." },
-  '/admin/statistics': { title: 'Statistiques', subtitle: 'Analyse profonde des performances.' },
-  '/admin/products': { title: 'Produits', subtitle: 'Gérez votre catalogue.' },
-  '/admin/orders': { title: 'Commandes', subtitle: 'Pipeline paiement à la livraison.' },
-  '/admin/customers': { title: 'Clients', subtitle: 'Base clients & fidélisation.' },
-  '/admin/apps': { title: 'Applications', subtitle: 'Intégrations & pixels.' },
-  '/admin/settings': { title: 'Paramètres', subtitle: 'Compte & connexion.' },
-};
-
 export function TopBar({ onMenu }: { onMenu: () => void }) {
   const { theme, toggle } = useTheme();
   const { user, logout } = useAuth();
@@ -32,7 +22,19 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
 
-  const meta = PAGE_TITLES_FR[pathname] ?? { title: 'Admin', subtitle: '' };
+  const PAGE_META: Record<string, [string, string]> = {
+    '/admin': ['page.dashboard.title', 'page.dashboard.subtitle'],
+    '/admin/statistics': ['page.statistics.title', 'page.statistics.subtitle'],
+    '/admin/products': ['page.products.title', 'page.products.subtitle'],
+    '/admin/orders': ['page.orders.title', 'page.orders.subtitle'],
+    '/admin/customers': ['page.customers.title', 'page.customers.subtitle'],
+    '/admin/apps': ['page.apps.title', 'page.apps.subtitle'],
+    '/admin/apps/markets': ['markets.title', 'markets.subtitle'],
+    '/admin/settings': ['page.settings.title', 'page.settings.subtitle'],
+    '/admin/apps/store': ['store.title', 'store.subtitle'],
+  };
+  const pageMeta = PAGE_META[pathname] ?? ['page.dashboard.title', 'page.dashboard.subtitle'];
+  const meta = { title: t(pageMeta[0] as import('../i18n/translations').TKey), subtitle: t(pageMeta[1] as import('../i18n/translations').TKey) };
 
   const [profileOpen, setProfileOpen] = useState(false);
   const [localeOpen, setLocaleOpen] = useState(false);
