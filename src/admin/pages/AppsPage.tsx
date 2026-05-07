@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import { Boxes, Check, Plus, Search } from 'lucide-react';
 import { Card } from '../components/ui/Card';
 import { MOCK_APPS, AdminApp } from '../data/mock';
+import { useLocale } from '../contexts/LocaleContext';
 
 const CATEGORIES: { code: AdminApp['category'] | 'all'; label: string }[] = [
   { code: 'all', label: 'Tout' },
@@ -15,6 +16,7 @@ const CATEGORIES: { code: AdminApp['category'] | 'all'; label: string }[] = [
 ];
 
 export function AppsPage() {
+  const { t } = useLocale();
   const [apps, setApps] = useState<AdminApp[]>(MOCK_APPS);
   const [category, setCategory] = useState<AdminApp['category'] | 'all'>('all');
   const [query, setQuery] = useState('');
@@ -39,7 +41,7 @@ export function AppsPage() {
             <Boxes className="w-5 h-5 text-indigo-500" />
           </div>
           <div>
-            <h2 className="text-lg sm:text-xl font-extrabold text-[var(--admin-text)] tracking-tight">Hub d'intégrations</h2>
+            <h2 className="text-lg sm:text-xl font-extrabold text-[var(--admin-text)] tracking-tight">{t('apps.title')}</h2>
             <p className="text-xs text-[var(--admin-muted)] font-medium">{connectedCount} sur {apps.length} applications connectées.</p>
           </div>
         </div>
@@ -48,7 +50,7 @@ export function AppsPage() {
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Rechercher une application…"
+            placeholder={t('apps.search')}
             className="w-full h-9 pl-9 pr-3 rounded-xl bg-[var(--admin-surface)] border border-[var(--admin-border)] text-sm text-[var(--admin-text)] outline-none focus:border-[#FF9800]/50 focus:ring-4 focus:ring-[#FF9800]/15 transition"
           />
         </div>
@@ -111,7 +113,7 @@ export function AppsPage() {
                     : 'bg-gradient-to-br from-[#FF9800] to-[#E07B25] text-white shadow-sm shadow-[#FF9800]/30 hover:from-[#E68A00]',
                 ].join(' ')}
               >
-                {app.connected ? 'Déconnecter' : (<><Plus className="w-3.5 h-3.5" /> Connecter</>)}
+                {app.connected ? t('apps.disconnect') : (<><Plus className="w-3.5 h-3.5" /> {t('apps.connect')}</>)}
               </button>
             </Card>
           </motion.div>

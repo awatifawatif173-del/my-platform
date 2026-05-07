@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { X, Truck, ShieldCheck, Loader2, Lock } from 'lucide-react';
 import { formatFcfa } from '../lib/format';
 import { ThankYouOverlay } from './ThankYouOverlay';
+import { saveOrder } from '../admin/data/orders-store';
 
 export interface CheckoutLineItem {
   id: string;
@@ -92,6 +93,19 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA' }: Check
     setSubmitting(true);
     await new Promise((r) => setTimeout(r, 900));
     const orderRef = generateOrderRef();
+    // Persist order so admin dashboard can see it
+    saveOrder({
+      id: orderRef,
+      date: new Date().toISOString(),
+      status: 'pending',
+      paymentStatus: 'unpaid',
+      customerName: form.fullName,
+      customerPhone: form.phone,
+      customerEmail: '',
+      market: form.addressCity.split(',').pop()?.trim() ?? form.addressCity,
+      total,
+      items: items.map((it) => ({ name: it.name, image: it.image ?? '', qty: it.quantity })),
+    });
     setSubmitting(false);
     setSuccess({ orderRef, total });
   }
