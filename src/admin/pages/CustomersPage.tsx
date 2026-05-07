@@ -1,11 +1,32 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Search, Mail, Phone, Users } from 'lucide-react';
 import { Card } from '../components/ui/Card';
-import { MOCK_CUSTOMERS } from '../data/mock';
+import { MOCK_CUSTOMERS, MOCK_ORDERS } from '../data/mock';
+import { getStoredOrders } from '../data/orders-store';
+import { useLocale } from '../contexts/LocaleContext';
 
 export function CustomersPage() {
+  const { t } = useLocale();
   const [query, setQuery] = useState('');
-  const filtered = MOCK_CUSTOMERS.filter((c) =>
+
+  // Build customer list from real stored orders + mock
+  const allCustomers = useMemo(() => {
+    const stored = getStoredOrders();
+    const realCustomers = stored.map((o, i) => ({
+      id: `REAL-${i}`,
+      name: o.customerName,
+      email: o.customerEmail || `${o.customerName.toLowerCase().replace(/\s+/g, '.')}@email.com`,
+      phone: o.customerPhone,
+      city: o.market,
+      totalOrders: 1,
+      totalSpent: o.total,
+      lastOrder: o.date,
+    }));
+    // Only show 5 mock + real customers (keep it clean)
+    return [...realCustomers, ...MOCK_CUSTOMERS.slice(0, 5)];
+  }, []);
+
+  const filtered = allCustomers.filter((c) =>
     [c.name, c.email, c.phone, c.city].some((f) => f.toLowerCase().includes(query.toLowerCase())),
   );
 
@@ -16,8 +37,8 @@ export function CustomersPage() {
           <Users className="w-5 h-5 text-cyan-500" />
         </div>
         <div>
-          <h2 className="text-lg sm:text-xl font-extrabold text-[var(--admin-text)] tracking-tight">{MOCK_CUSTOMERS.length} clients</h2>
-          <p className="text-xs text-[var(--admin-muted)] font-medium">Base clients & historique d'achats.</p>
+          <h2 className="text-lg sm:text-xl font-extrabold text-[var(--admin-text)] tracking-tight">{allCustomers.length} {t('customers.title')}</h2>
+          <p className="text-xs text-[var(--admin-muted)] font-medium">{t('customers.subtitle')}</p>
         </div>
       </div>
 

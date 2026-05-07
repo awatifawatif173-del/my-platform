@@ -1,12 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Sun, Moon, ChevronDown, Menu, Bell, Search, LogOut, User, Globe } from 'lucide-react';
+import { Sun, Moon, ChevronDown, Menu, Bell, Search, LogOut, User, Globe, X, ShoppingCart } from 'lucide-react';
 import { useTheme } from '../contexts/ThemeContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useLocale, LOCALES } from '../contexts/LocaleContext';
+import type { AdminOrder } from '../data/mock';
 
-const PAGE_TITLES: Record<string, { title: string; subtitle: string }> = {
-  '/admin': { title: 'Tableau de bord', subtitle: 'Vue d\'ensemble en temps réel.' },
+interface Notification {
+  id: string;
+  title: string;
+  body: string;
+  time: Date;
+  read: boolean;
+  type: 'order' | 'info';
+}
+
+const PAGE_TITLES_FR: Record<string, { title: string; subtitle: string }> = {
+  '/admin': { title: 'Tableau de bord', subtitle: "Vue d'ensemble en temps réel." },
   '/admin/statistics': { title: 'Statistiques', subtitle: 'Analyse profonde des performances.' },
   '/admin/products': { title: 'Produits', subtitle: 'Gérez votre catalogue.' },
   '/admin/orders': { title: 'Commandes', subtitle: 'Pipeline paiement à la livraison.' },
@@ -18,31 +28,72 @@ const PAGE_TITLES: Record<string, { title: string; subtitle: string }> = {
 export function TopBar({ onMenu }: { onMenu: () => void }) {
   const { theme, toggle } = useTheme();
   const { user, logout } = useAuth();
-  const { locale, setLocale } = useLocale();
+  const { locale, setLocale, t } = useLocale();
   const { pathname } = useLocation();
   const navigate = useNavigate();
 
-  const meta = PAGE_TITLES[pathname] ?? { title: 'Admin', subtitle: '' };
+  const meta = PAGE_TITLES_FR[pathname] ?? { title: 'Admin', subtitle: '' };
 
   const [profileOpen, setProfileOpen] = useState(false);
   const [localeOpen, setLocaleOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [notifications, setNotifications] = useState<Notification[]>([
+    {
+      id: 'n0',
+      title: 'Bienvenue dans le dashboard !',
+      body: 'Toutes vos nouvelles commandes apparaîtront ici.',
+      time: new Date(Date.now() - 300000),
+      read: false,
+      type: 'info',
+    },
+  ]);
+
   const profileRef = useRef<HTMLDivElement>(null);
   const localeRef = useRef<HTMLDivElement>(null);
+  const notifRef = useRef<HTMLDivElement>(null);
 
+  // Listen for new orders
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const order = (e as CustomEvent<AdminOrder>).detail;
+      const notif: Notification = {
+        id: `notif-${order.id}`,
+        title: `${t('topbar.newOrder')} · ${order.id}`,
+        body: `${t('topbar.orderFrom')} ${order.customerName} — ${order.total.toLocaleString('fr-FR')} FCFA`,
+        time: new Date(),
+        read: false,
+        type: 'order',
+      };
+      setNotifications((prev) => [notif, ...prev].slice(0, 20));
+    };
+    window.addEventListener('cauri:new-order', handler);
+    return () => window.removeEventListener('cauri:new-order', handler);
+  }, [t]);
+
+  // Close dropdowns on outside click
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
       if (profileRef.current && !profileRef.current.contains(e.target as Node)) setProfileOpen(false);
       if (localeRef.current && !localeRef.current.contains(e.target as Node)) setLocaleOpen(false);
+      if (notifRef.current && !notifRef.current.contains(e.target as Node)) setNotifOpen(false);
     };
     window.addEventListener('mousedown', onClick);
     return () => window.removeEventListener('mousedown', onClick);
   }, []);
 
   const currentLocale = LOCALES.find((l) => l.code === locale)!;
+  const unread = notifications.filter((n) => !n.read).length;
+
+  function markAllRead() {
+    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+  }
+  function dismissNotif(id: string) {
+    setNotifications((prev) => prev.filter((n) => n.id !== id));
+  }
 
   return (
     <header className="sticky top-0 z-40 h-16 px-4 sm:px-6 flex items-center justify-between gap-3 border-b border-[var(--admin-border)] bg-[var(--admin-glass)] backdrop-blur-xl">
-      {/* Left: Mobile menu + Title */}
+      {/* Left */}
       <div className="flex items-center gap-3 min-w-0">
         <button
           onClick={onMenu}
@@ -57,25 +108,25 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
         </div>
       </div>
 
-      {/* Center: Search (desktop) */}
+      {/* Center: Search */}
       <div className="hidden md:flex flex-1 max-w-md mx-4">
         <div className="w-full relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--admin-muted)]" />
           <input
             type="search"
-            placeholder="Rechercher commandes, produits, clients…"
+            placeholder={t('topbar.search')}
             className="w-full h-9 pl-9 pr-3 rounded-xl bg-[var(--admin-input)] border border-[var(--admin-border)] text-sm text-[var(--admin-text)] placeholder:text-[var(--admin-muted)] outline-none focus:border-[#FF9800]/50 focus:ring-4 focus:ring-[#FF9800]/10 transition"
           />
         </div>
       </div>
 
-      {/* Right: Actions */}
+      {/* Right */}
       <div className="flex items-center gap-1.5 sm:gap-2">
-        {/* Theme toggle */}
+        {/* Theme */}
         <button
           onClick={toggle}
           className="relative w-9 h-9 rounded-xl flex items-center justify-center text-[var(--admin-text)] hover:bg-[var(--admin-hover)] active:scale-95 transition"
-          aria-label={theme === 'dark' ? 'Activer le mode clair' : 'Activer le mode sombre'}
+          aria-label={theme === 'dark' ? t('topbar.lightMode') : t('topbar.darkMode')}
         >
           {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
         </button>
@@ -85,14 +136,12 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
           <button
             onClick={() => setLocaleOpen((o) => !o)}
             className="h-9 px-2.5 rounded-xl flex items-center gap-1.5 text-[var(--admin-text)] hover:bg-[var(--admin-hover)] active:scale-95 transition"
-            aria-haspopup="listbox"
-            aria-expanded={localeOpen}
           >
             <Globe className="w-4 h-4" />
             <span className="text-xs font-bold uppercase">{currentLocale.code}</span>
           </button>
           {localeOpen && (
-            <div className="absolute right-0 mt-2 w-44 rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] shadow-xl overflow-hidden">
+            <div className="absolute right-0 mt-2 w-44 rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] shadow-xl overflow-hidden z-50">
               <ul className="py-1.5">
                 {LOCALES.map((l) => (
                   <li key={l.code}>
@@ -107,6 +156,7 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
                     >
                       <span className="text-base leading-none">{l.flag}</span>
                       <span>{l.label}</span>
+                      {l.code === locale && <span className="ml-auto text-[10px]">✓</span>}
                     </button>
                   </li>
                 ))}
@@ -116,18 +166,60 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
         </div>
 
         {/* Notifications */}
-        <button className="relative w-9 h-9 rounded-xl flex items-center justify-center text-[var(--admin-text)] hover:bg-[var(--admin-hover)] active:scale-95 transition" aria-label="Notifications">
-          <Bell className="w-4 h-4" />
-          <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#FF9800] ring-2 ring-[var(--admin-glass)] animate-pulse" />
-        </button>
+        <div ref={notifRef} className="relative">
+          <button
+            onClick={() => setNotifOpen((o) => !o)}
+            className="relative w-9 h-9 rounded-xl flex items-center justify-center text-[var(--admin-text)] hover:bg-[var(--admin-hover)] active:scale-95 transition"
+            aria-label={t('topbar.notifications')}
+          >
+            <Bell className="w-4 h-4" />
+            {unread > 0 && (
+              <span className="absolute top-1 right-1 min-w-[14px] h-3.5 px-0.5 rounded-full bg-[#FF9800] text-white text-[9px] font-extrabold flex items-center justify-center ring-2 ring-[var(--admin-glass)] animate-pulse">
+                {unread > 9 ? '9+' : unread}
+              </span>
+            )}
+          </button>
+
+          {notifOpen && (
+            <div className="absolute right-0 mt-2 w-80 rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] shadow-2xl overflow-hidden z-50">
+              <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--admin-border)]">
+                <p className="font-extrabold text-[var(--admin-text)] text-sm">{t('topbar.notifications')}</p>
+                {unread > 0 && (
+                  <button onClick={markAllRead} className="text-[10px] font-bold text-[#FF9800] hover:underline">
+                    {t('topbar.markAllRead')}
+                  </button>
+                )}
+              </div>
+              <ul className="max-h-80 overflow-y-auto divide-y divide-[var(--admin-border)]">
+                {notifications.length === 0 ? (
+                  <li className="px-4 py-8 text-center text-sm text-[var(--admin-muted)]">{t('topbar.noNotifications')}</li>
+                ) : (
+                  notifications.map((n) => (
+                    <li key={n.id} className={['flex items-start gap-3 px-4 py-3 transition-colors hover:bg-[var(--admin-hover)]', !n.read ? 'bg-[#FF9800]/5' : ''].join(' ')}>
+                      <div className={['w-8 h-8 rounded-xl flex items-center justify-center shrink-0', n.type === 'order' ? 'bg-emerald-500/15 text-emerald-500' : 'bg-[#FF9800]/15 text-[#FF9800]'].join(' ')}>
+                        {n.type === 'order' ? <ShoppingCart className="w-4 h-4" /> : <Bell className="w-4 h-4" />}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-xs font-bold text-[var(--admin-text)] truncate">{n.title}</p>
+                        <p className="text-[11px] text-[var(--admin-muted)] font-medium leading-snug">{n.body}</p>
+                        <p className="text-[10px] text-[var(--admin-muted)] mt-1">{n.time.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</p>
+                      </div>
+                      <button onClick={() => dismissNotif(n.id)} className="shrink-0 p-1 rounded-lg text-[var(--admin-muted)] hover:text-[var(--admin-text)] hover:bg-[var(--admin-hover)] transition">
+                        <X className="w-3 h-3" />
+                      </button>
+                    </li>
+                  ))
+                )}
+              </ul>
+            </div>
+          )}
+        </div>
 
         {/* Profile */}
         <div ref={profileRef} className="relative">
           <button
             onClick={() => setProfileOpen((o) => !o)}
             className="h-9 pl-1 pr-2 rounded-xl flex items-center gap-2 hover:bg-[var(--admin-hover)] active:scale-95 transition"
-            aria-haspopup="menu"
-            aria-expanded={profileOpen}
           >
             <span
               className="w-7 h-7 rounded-lg flex items-center justify-center text-white text-xs font-extrabold uppercase"
@@ -139,7 +231,7 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
             <ChevronDown className={['w-3.5 h-3.5 text-[var(--admin-muted)] transition-transform', profileOpen ? 'rotate-180' : ''].join(' ')} />
           </button>
           {profileOpen && (
-            <div className="absolute right-0 mt-2 w-60 rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] shadow-xl overflow-hidden">
+            <div className="absolute right-0 mt-2 w-60 rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] shadow-xl overflow-hidden z-50">
               <div className="px-4 py-3 border-b border-[var(--admin-border)]">
                 <p className="text-sm font-extrabold text-[var(--admin-text)] truncate">{user?.displayName}</p>
                 <p className="text-xs text-[var(--admin-muted)] truncate">{user?.email}</p>
@@ -152,16 +244,16 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
                     className="w-full px-4 py-2 flex items-center gap-2.5 text-sm font-semibold text-[var(--admin-text)] hover:bg-[var(--admin-hover)] transition-colors"
                   >
                     <User className="w-4 h-4 text-[var(--admin-muted)]" />
-                    Gérer mon compte
+                    {t('topbar.manageAccount')}
                   </Link>
                 </li>
                 <li>
                   <button
                     onClick={() => { setProfileOpen(false); logout(); navigate('/admin/login'); }}
-                    className="w-full px-4 py-2 flex items-center gap-2.5 text-sm font-semibold text-red-600 dark:text-red-400 hover:bg-red-500/10 transition-colors"
+                    className="w-full px-4 py-2 flex items-center gap-2.5 text-sm font-semibold text-red-600 hover:bg-red-500/10 transition-colors"
                   >
                     <LogOut className="w-4 h-4" />
-                    Se déconnecter
+                    {t('topbar.logout')}
                   </button>
                 </li>
               </ul>

@@ -2,9 +2,11 @@ import { useState } from 'react';
 import { Settings as SettingsIcon, User, Lock, Save } from 'lucide-react';
 import { Card } from '../components/ui/Card';
 import { useAuth } from '../contexts/AuthContext';
+import { useLocale } from '../contexts/LocaleContext';
 
 export function SettingsPage() {
   const { user } = useAuth();
+  const { t } = useLocale();
   const [tab, setTab] = useState<'account' | 'login'>('account');
 
   return (
@@ -14,33 +16,32 @@ export function SettingsPage() {
           <SettingsIcon className="w-5 h-5 text-[var(--admin-text)]" />
         </div>
         <div>
-          <h2 className="text-lg sm:text-xl font-extrabold text-[var(--admin-text)] tracking-tight">Paramètres</h2>
-          <p className="text-xs text-[var(--admin-muted)] font-medium">Compte & connexion.</p>
+          <h2 className="text-lg sm:text-xl font-extrabold text-[var(--admin-text)] tracking-tight">{t('settings.title')}</h2>
+          <p className="text-xs text-[var(--admin-muted)] font-medium">{t('settings.subtitle')}</p>
         </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-[220px_1fr] gap-5">
-        {/* Tabs */}
         <Card padded={false}>
           <ul className="p-2 space-y-1">
-            <SideTab active={tab === 'account'} onClick={() => setTab('account')} icon={<User className="w-4 h-4" />} label="Compte" />
-            <SideTab active={tab === 'login'} onClick={() => setTab('login')} icon={<Lock className="w-4 h-4" />} label="Connexion" />
+            <SideTab active={tab === 'account'} onClick={() => setTab('account')} icon={<User className="w-4 h-4" />} label={t('settings.account')} />
+            <SideTab active={tab === 'login'} onClick={() => setTab('login')} icon={<Lock className="w-4 h-4" />} label={t('settings.login')} />
           </ul>
         </Card>
 
         <div className="space-y-5">
           {tab === 'account' && (
             <Card>
-              <h3 className="font-extrabold text-[var(--admin-text)] text-base mb-1">Informations du compte</h3>
-              <p className="text-xs text-[var(--admin-muted)] font-medium mb-4">Mettez à jour votre profil et vos coordonnées.</p>
+              <h3 className="font-extrabold text-[var(--admin-text)] text-base mb-1">{t('settings.accountInfo')}</h3>
+              <p className="text-xs text-[var(--admin-muted)] font-medium mb-4">{t('settings.accountDesc')}</p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <FormField label="Nom affiché" defaultValue={user?.displayName ?? ''} />
-                <FormField label="Identifiant" defaultValue={user?.username ?? ''} disabled />
-                <FormField label="Email" type="email" defaultValue={user?.email ?? ''} className="sm:col-span-2" />
+                <FormField label={t('settings.displayName')} defaultValue={user?.displayName ?? ''} />
+                <FormField label={t('settings.username')} defaultValue={user?.username ?? ''} disabled />
+                <FormField label={t('settings.email')} type="email" defaultValue={user?.email ?? ''} className="sm:col-span-2" />
               </div>
               <div className="mt-5 flex justify-end">
                 <button className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold bg-[#FF9800] text-white hover:bg-[#E68A00] active:scale-95 transition shadow-sm shadow-[#FF9800]/30">
-                  <Save className="w-4 h-4" /> Enregistrer
+                  <Save className="w-4 h-4" /> {t('settings.save')}
                 </button>
               </div>
             </Card>
@@ -48,16 +49,16 @@ export function SettingsPage() {
 
           {tab === 'login' && (
             <Card>
-              <h3 className="font-extrabold text-[var(--admin-text)] text-base mb-1">Connexion & sécurité</h3>
-              <p className="text-xs text-[var(--admin-muted)] font-medium mb-4">Modifiez votre mot de passe et options de sécurité.</p>
+              <h3 className="font-extrabold text-[var(--admin-text)] text-base mb-1">{t('settings.securityTitle')}</h3>
+              <p className="text-xs text-[var(--admin-muted)] font-medium mb-4">{t('settings.securityDesc')}</p>
               <div className="space-y-3">
-                <FormField label="Mot de passe actuel" type="password" placeholder="••••••" />
-                <FormField label="Nouveau mot de passe" type="password" placeholder="••••••" />
-                <FormField label="Confirmer le mot de passe" type="password" placeholder="••••••" />
+                <FormField label={t('settings.currentPassword')} type="password" placeholder="••••••" />
+                <FormField label={t('settings.newPassword')} type="password" placeholder="••••••" />
+                <FormField label={t('settings.confirmPassword')} type="password" placeholder="••••••" />
               </div>
               <div className="mt-5 flex justify-end">
                 <button className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold bg-[#FF9800] text-white hover:bg-[#E68A00] active:scale-95 transition shadow-sm shadow-[#FF9800]/30">
-                  <Save className="w-4 h-4" /> Mettre à jour
+                  <Save className="w-4 h-4" /> {t('settings.update')}
                 </button>
               </div>
             </Card>
@@ -86,12 +87,7 @@ function SideTab({ active, onClick, icon, label }: { active: boolean; onClick: (
 }
 
 function FormField({
-  label,
-  type = 'text',
-  defaultValue,
-  placeholder,
-  disabled,
-  className = '',
+  label, type = 'text', defaultValue, placeholder, disabled, className = '',
 }: { label: string; type?: string; defaultValue?: string; placeholder?: string; disabled?: boolean; className?: string }) {
   return (
     <label className={['block', className].join(' ')}>
