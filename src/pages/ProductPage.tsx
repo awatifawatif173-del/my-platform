@@ -1,14 +1,39 @@
+import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
+import { Loader2 } from 'lucide-react';
 import { products } from '../lib/products';
-import { productsList } from '../data';
 import { ProductTemplate } from '../components/ProductTemplate';
+import { fetchStorefrontProductBySlug } from '../lib/storefront-products';
+import type { Product } from '../components/ProductCard';
 
 export function ProductPage() {
   const { slug } = useParams();
-  
-  // Cherche dans les produits avancés (lib/products.ts)
-  const advancedProduct = products.find(p => p.slug === slug || p.id === slug);
-  
+
+  // Cherche dans les produits avancés (lib/products.ts) — local catalog of richly-templated products
+  const advancedProduct = products.find((p) => p.slug === slug || p.id === slug);
+
+  const [basicProduct, setBasicProduct] = useState<Product | null>(null);
+  const [loading, setLoading] = useState(!advancedProduct);
+
+  useEffect(() => {
+    if (advancedProduct || !slug) {
+      setLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setLoading(true);
+    fetchStorefrontProductBySlug(slug)
+      .then((p) => {
+        if (!cancelled) setBasicProduct(p);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [slug, advancedProduct]);
+
   if (advancedProduct) {
     return (
       <div className="pt-2 pb-8 px-2 sm:px-4">
@@ -17,9 +42,15 @@ export function ProductPage() {
     );
   }
 
-  // Cherche dans les produits basiques (data.ts)
-  const basicProduct = productsList.find(p => p.id === slug);
-  
+  if (loading) {
+    return (
+      <div className="min-h-[50vh] flex items-center justify-center text-muted gap-3">
+        <Loader2 className="w-5 h-5 animate-spin" />
+        <span className="text-sm font-medium">Chargement…</span>
+      </div>
+    );
+  }
+
   if (basicProduct) {
     return (
       <div className="pt-2 pb-8 px-2 sm:px-4">

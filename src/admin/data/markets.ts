@@ -26,11 +26,22 @@ export async function fetchEnabledMarkets(): Promise<Market[]> {
   return (data ?? []) as Market[];
 }
 
-export async function setMarketEnabled(countryCode: string, enabled: boolean): Promise<void> {
+export async function setMarketEnabled(
+  countryCode: string,
+  enabled: boolean,
+  info?: { country_name?: string; flag_emoji?: string },
+): Promise<void> {
   const { error } = await supabase
     .from('markets')
-    .update({ enabled })
-    .eq('country_code', countryCode);
+    .upsert(
+      {
+        country_code: countryCode,
+        country_name: info?.country_name ?? countryCode,
+        flag_emoji: info?.flag_emoji ?? '',
+        enabled,
+      },
+      { onConflict: 'country_code' },
+    );
   if (error) console.error('[markets] setEnabled', error);
 }
 

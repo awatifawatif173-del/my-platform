@@ -9,13 +9,13 @@ import {
 import { fetchEnabledMarkets, type Market } from '../data/markets';
 import { useLocale } from '../contexts/LocaleContext';
 
-const PROVIDER_META: Record<IntegrationProvider, { name: string; icon: string; color: string; desc: string }> = {
-  meta_pixel:     { name: 'Meta Pixel',          icon: '📘', color: '#1877F2', desc: 'Suivi des conversions Facebook & Instagram + Conversions API.' },
-  tiktok_pixel:   { name: 'TikTok Pixel',        icon: '🎵', color: '#000000', desc: 'Pixel TikTok Ads + Events API serveur.' },
-  snapchat_pixel: { name: 'Snapchat Pixel',      icon: '👻', color: '#FFFC00', desc: 'Suivi Snapchat Ads.' },
-  google_ads:     { name: 'Google Ads',          icon: '🎯', color: '#4285F4', desc: 'Conversions & remarketing Google.' },
-  whatsapp:       { name: 'WhatsApp Business',   icon: '💬', color: '#25D366', desc: 'API WhatsApp pour confirmations & notifications.' },
-  google_sheets:  { name: 'Google Sheets',       icon: '📊', color: '#0F9D58', desc: 'Export automatique des commandes vers Google Sheets.' },
+const PROVIDER_META: Record<IntegrationProvider, { name: string; logoUrl: string; color: string; desc: string }> = {
+  meta_pixel:     { name: 'Meta Pixel',         logoUrl: 'https://cdn.simpleicons.org/meta/1877F2',          color: '#1877F2', desc: 'Suivi des conversions Facebook & Instagram + Conversions API.' },
+  tiktok_pixel:   { name: 'TikTok Pixel',       logoUrl: 'https://cdn.simpleicons.org/tiktok/000000',        color: '#000000', desc: 'Pixel TikTok Ads + Events API serveur.' },
+  snapchat_pixel: { name: 'Snapchat Pixel',     logoUrl: 'https://cdn.simpleicons.org/snapchat/FFFC00',      color: '#FFFC00', desc: 'Suivi Snapchat Ads.' },
+  google_ads:     { name: 'Google Ads',         logoUrl: 'https://cdn.simpleicons.org/googleads/4285F4',     color: '#4285F4', desc: 'Conversions & remarketing Google.' },
+  whatsapp:       { name: 'WhatsApp Business',  logoUrl: 'https://cdn.simpleicons.org/whatsapp/25D366',      color: '#25D366', desc: 'API WhatsApp pour confirmations & notifications.' },
+  google_sheets:  { name: 'Google Sheets',      logoUrl: 'https://cdn.simpleicons.org/googlesheets/0F9D58',  color: '#0F9D58', desc: 'Export automatique des commandes vers Google Sheets.' },
 };
 
 export function IntegrationConfigPage() {
@@ -90,10 +90,10 @@ export function IntegrationConfigPage() {
 
       <div className="flex items-center gap-3">
         <span
-          className="w-12 h-12 rounded-2xl flex items-center justify-center text-3xl shadow-md"
-          style={{ backgroundColor: meta.color + '20', color: meta.color }}
+          className="w-12 h-12 rounded-2xl flex items-center justify-center shadow-md"
+          style={{ backgroundColor: meta.color + '20' }}
         >
-          {meta.icon}
+          <img src={meta.logoUrl} alt={meta.name} className="w-7 h-7 object-contain" />
         </span>
         <div className="flex-1">
           <h2 className="text-lg sm:text-xl font-extrabold text-[var(--admin-text)] tracking-tight">{meta.name}</h2>

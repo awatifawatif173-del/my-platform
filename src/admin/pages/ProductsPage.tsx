@@ -3,11 +3,12 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   Plus, Eye, Copy, BarChart2, Trash2, ChevronDown, Search, Package,
   Sparkles, Smartphone, Download, X, Save, ToggleLeft, ToggleRight,
-  ImagePlus, Edit2, Loader2,
+  ImagePlus, Edit2, Loader2, Star,
 } from 'lucide-react';
 import { Card } from '../components/ui/Card';
 import { AdminProduct } from '../data/mock';
 import { fetchProducts, updateProductDB, deleteProductDB, insertProductDB } from '../data/db';
+import { supabase } from '../../lib/supabase';
 import { useLocale } from '../contexts/LocaleContext';
 
 type ProductStatus = AdminProduct['status'];
@@ -54,12 +55,27 @@ export function ProductsPage() {
   const [editTab, setEditTab] = useState<'info' | 'media' | 'seo'>('info');
   const [saving, setSaving] = useState(false);
   const [createMode, setCreateMode] = useState<'physical' | 'digital' | 'import' | 'ai' | null>(null);
+  const [featuredIds, setFeaturedIds] = useState<Set<string>>(new Set());
   const addRef = useRef<HTMLDivElement>(null);
 
-  // Load products from Supabase on mount
+  // Load products + featured ids from Supabase on mount
   useEffect(() => {
     fetchProducts().then((data) => { setProducts(data); setLoading(false); });
+    supabase.from('store_config').select('featured_product_ids').maybeSingle().then(({ data }) => {
+      const ids = (data?.featured_product_ids as string[] | null) ?? [];
+      setFeaturedIds(new Set(ids));
+    });
   }, []);
+
+  async function toggleFeatured(id: string) {
+    const next = new Set(featuredIds);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    setFeaturedIds(next);
+    await supabase.from('store_config').upsert(
+      { store_name: 'Cauri Shop', featured_product_ids: Array.from(next) },
+      { onConflict: 'store_name' },
+    );
+  }
 
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
@@ -268,6 +284,18 @@ export function ProductsPage() {
                       </td>
                       <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-end gap-1">
+                          <button
+                            onClick={() => toggleFeatured(p.id)}
+                            title={featuredIds.has(p.id) ? 'Retirer du home' : 'Mettre en avant (home)'}
+                            className={[
+                              'w-7 h-7 rounded-lg flex items-center justify-center transition-colors active:scale-90',
+                              featuredIds.has(p.id)
+                                ? 'text-[#FF9800] bg-[#FF9800]/15 hover:bg-[#FF9800]/25'
+                                : 'text-[var(--admin-muted)] hover:text-[#FF9800] hover:bg-[var(--admin-hover)]',
+                            ].join(' ')}
+                          >
+                            <Star className="w-3.5 h-3.5" fill={featuredIds.has(p.id) ? '#FF9800' : 'none'} />
+                          </button>
                           <IconBtn label={t('products.edit')} onClick={() => openEdit(p)}>
                             <Edit2 className="w-3.5 h-3.5" />
                           </IconBtn>
@@ -458,12 +486,34 @@ export function ProductsPage() {
                     <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--admin-muted)]">{t('products.images')}</p>
                     <div className="grid grid-cols-3 gap-3">
                       <div className="relative group aspect-square rounded-xl overflow-hidden border-2 border-[#FF9800] bg-[var(--admin-hover)]">
-                        <img src={editState.image} alt="" className="w-full h-full object-cover" />
+                        {editState.image ? (
+                          <img src={editState.image} alt="" className="w-full h-full object-cover" />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center text-[var(--admin-muted)]">
+                            <ImagePlus className="w-8 h-8" />
+                          </div>
+                        )}
                         <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition">
                           <p className="text-white text-[10px] font-bold">Principale</p>
                         </div>
                       </div>
-                      {[1, 2, 3, 4, 5].map((i) => (
+                      <label className="aspect-square rounded-xl border-2 border-dashed border-[var(--admin-border)] flex flex-col items-center justify-center text-[var(--admin-muted)] hover:border-[#FF9800]/50 hover:text-[#FF9800] transition cursor-pointer gap-1">
+                        <ImagePlus className="w-6 h-6" />
+                        <span className="text-[9px] font-bold uppercase">Upload PC</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            const reader = new FileReader();
+                            reader.onload = () => updateEdit('image', reader.result as string);
+                            reader.readAsDataURL(file);
+                          }}
+                        />
+                      </label>
+                      {[1, 2, 3, 4].map((i) => (
                         <button
                           key={i}
                           className="aspect-square rounded-xl border-2 border-dashed border-[var(--admin-border)] flex items-center justify-center text-[var(--admin-muted)] hover:border-[#FF9800]/50 hover:text-[#FF9800] transition"
@@ -472,10 +522,10 @@ export function ProductsPage() {
                         </button>
                       ))}
                     </div>
-                    <EField label="URL de l'image principale">
+                    <EField label="URL de l'image principale (ou upload ci-dessus)">
                       <input
                         type="url"
-                        value={editState.image}
+                        value={editState.image.startsWith('data:') ? '' : editState.image}
                         onChange={(e) => updateEdit('image', e.target.value)}
                         className="admin-input"
                         placeholder="https://…"

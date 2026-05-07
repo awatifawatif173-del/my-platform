@@ -8,27 +8,24 @@ import { fetchIntegrations, type IntegrationProvider } from '../data/integration
 
 interface AppDef {
   id: string;
-  provider?: IntegrationProvider;        // for configurable apps
-  to?: string;                            // for special pages (Markets)
+  provider?: IntegrationProvider;
+  to?: string;
   name: string;
   category: 'pixels' | 'analytics' | 'productivity' | 'shipping' | 'messaging' | 'tools' | 'core';
   description: string;
-  icon: string;
+  logoUrl?: string;
+  icon?: string;
   color: string;
 }
 
 const APPS: AppDef[] = [
-  // Core / Markets
-  { id: 'markets', to: '/admin/apps/markets', name: 'Marchés & Géo-blocage', category: 'core', description: 'Activer/désactiver les pays autorisés à accéder à votre store.', icon: '🌍', color: '#FF9800' },
-  // Pixels
-  { id: 'meta_pixel',     provider: 'meta_pixel',     name: 'Meta Pixel',          category: 'pixels', description: 'Suivi Facebook & Instagram + Conversions API.', icon: '📘', color: '#1877F2' },
-  { id: 'tiktok_pixel',   provider: 'tiktok_pixel',   name: 'TikTok Pixel',        category: 'pixels', description: 'Pixel TikTok Ads + Events API.',                  icon: '🎵', color: '#000000' },
-  { id: 'snapchat_pixel', provider: 'snapchat_pixel', name: 'Snapchat Pixel',      category: 'pixels', description: 'Suivi Snapchat Ads.',                              icon: '👻', color: '#FFFC00' },
-  { id: 'google_ads',     provider: 'google_ads',     name: 'Google Ads',          category: 'pixels', description: 'Conversions & remarketing Google.',                icon: '🎯', color: '#4285F4' },
-  // Messaging
-  { id: 'whatsapp',       provider: 'whatsapp',       name: 'WhatsApp Business',   category: 'messaging', description: 'API WhatsApp pour confirmations & notifications.', icon: '💬', color: '#25D366' },
-  // Productivity
-  { id: 'google_sheets',  provider: 'google_sheets',  name: 'Google Sheets',       category: 'productivity', description: 'Export automatique des commandes vers Sheets.',  icon: '📊', color: '#0F9D58' },
+  { id: 'markets', to: '/admin/apps/markets', name: 'Markets & Geo-blocking', category: 'core', description: 'Activer/désactiver les pays autorisés à accéder à votre store.', icon: '🌍', color: '#FF9800' },
+  { id: 'meta_pixel',     provider: 'meta_pixel',     name: 'Meta Pixel',         category: 'pixels',       description: 'Suivi Facebook & Instagram + Conversions API.',  logoUrl: 'https://cdn.simpleicons.org/meta/1877F2',          color: '#1877F2' },
+  { id: 'tiktok_pixel',   provider: 'tiktok_pixel',   name: 'TikTok Pixel',       category: 'pixels',       description: 'Pixel TikTok Ads + Events API.',                 logoUrl: 'https://cdn.simpleicons.org/tiktok/000000',        color: '#000000' },
+  { id: 'snapchat_pixel', provider: 'snapchat_pixel', name: 'Snapchat Pixel',     category: 'pixels',       description: 'Suivi Snapchat Ads.',                            logoUrl: 'https://cdn.simpleicons.org/snapchat/FFFC00',      color: '#FFFC00' },
+  { id: 'google_ads',     provider: 'google_ads',     name: 'Google Ads',         category: 'pixels',       description: 'Conversions & remarketing Google.',              logoUrl: 'https://cdn.simpleicons.org/googleads/4285F4',     color: '#4285F4' },
+  { id: 'whatsapp',       provider: 'whatsapp',       name: 'WhatsApp Business',  category: 'messaging',    description: 'API WhatsApp pour confirmations & notifications.', logoUrl: 'https://cdn.simpleicons.org/whatsapp/25D366',     color: '#25D366' },
+  { id: 'google_sheets',  provider: 'google_sheets',  name: 'Google Sheets',      category: 'productivity', description: 'Export automatique des commandes vers Sheets.', logoUrl: 'https://cdn.simpleicons.org/googlesheets/0F9D58', color: '#0F9D58' },
 ];
 
 export function AppsPage() {
@@ -119,7 +116,11 @@ export function AppsPage() {
                       className="w-11 h-11 rounded-xl flex items-center justify-center text-2xl shrink-0 shadow-sm"
                       style={{ backgroundColor: app.color + '20', color: app.color }}
                     >
-                      {app.icon}
+                      {app.logoUrl ? (
+                        <img src={app.logoUrl} alt={app.name} className="w-6 h-6 object-contain" />
+                      ) : (
+                        app.icon
+                      )}
                     </span>
                     <div className="min-w-0">
                       <h3 className="font-extrabold text-[var(--admin-text)] text-sm leading-tight truncate">{app.name}</h3>

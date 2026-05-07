@@ -12,7 +12,7 @@ const NAV_ITEMS: { to: string; end?: boolean; icon: typeof LayoutDashboard; labe
   { to: '/admin/products', icon: Package, labelKey: 'nav.products' },
   { to: '/admin/orders', icon: ShoppingCart, labelKey: 'nav.orders' },
   { to: '/admin/customers', icon: Users, labelKey: 'nav.customers' },
-  { to: '/admin/apps', icon: Boxes, labelKey: 'nav.apps' },
+  { to: '/admin/apps', end: true, icon: Boxes, labelKey: 'nav.apps' },
   { to: '/admin/apps/store', icon: Store, labelKey: 'store.title' },
 ];
 
