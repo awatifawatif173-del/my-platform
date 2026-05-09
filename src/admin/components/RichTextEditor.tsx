@@ -1,6 +1,6 @@
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
-import Image from '@tiptap/extension-image';
+import ImageResize from 'tiptap-extension-resize-image';
 import Link from '@tiptap/extension-link';
 import Youtube from '@tiptap/extension-youtube';
 import TextAlign from '@tiptap/extension-text-align';
@@ -32,7 +32,7 @@ export function RichTextEditor({ value, onChange, placeholder = 'Rédigez votre 
       StarterKit,
       Underline,
       TextAlign.configure({ types: ['heading', 'paragraph'] }),
-      Image.configure({ inline: false, allowBase64: true }),
+      ImageResize.configure({ inline: false, allowBase64: true, minWidth: 80, maxWidth: 1600 }),
       Link.configure({ openOnClick: false, HTMLAttributes: { class: 'text-[#FF9800] underline' } }),
       Youtube.configure({ height: 340, nocookie: true }),
       Placeholder.configure({ placeholder }),
@@ -56,13 +56,16 @@ export function RichTextEditor({ value, onChange, placeholder = 'Rédigez votre 
 
   if (!editor) return null;
 
-  function insertImage(file: File) {
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const src = e.target?.result as string;
-      editor?.chain().focus().setImage({ src }).run();
-    };
-    reader.readAsDataURL(file);
+  function insertImages(files: FileList | File[]) {
+    const fileArr = Array.from(files);
+    fileArr.forEach((file) => {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const src = e.target?.result as string;
+        editor?.chain().focus().setImage({ src }).run();
+      };
+      reader.readAsDataURL(file);
+    });
   }
 
   function promptLink() {
@@ -129,7 +132,7 @@ export function RichTextEditor({ value, onChange, placeholder = 'Rédigez votre 
 
         {/* Media */}
         {btn(editor.isActive('link'), 'Lien', promptLink, <Link2 className="w-3.5 h-3.5" />)}
-        {btn(false, 'Image depuis PC', () => fileRef.current?.click(), <ImageIcon className="w-3.5 h-3.5" />)}
+        {btn(false, 'Images depuis PC (multi-sélection)', () => fileRef.current?.click(), <ImageIcon className="w-3.5 h-3.5" />)}
         {btn(false, 'Vidéo YouTube', promptYoutube, <YoutubeIcon className="w-3.5 h-3.5" />)}
         <div className="w-px h-5 bg-[var(--admin-border)] mx-1" />
         {btn(false, 'Effacer le formatage', () => editor.chain().focus().clearNodes().unsetAllMarks().run(), <RemoveFormatting className="w-3.5 h-3.5" />)}
@@ -147,8 +150,9 @@ export function RichTextEditor({ value, onChange, placeholder = 'Rédigez votre 
         ref={fileRef}
         type="file"
         accept="image/*"
+        multiple
         className="hidden"
-        onChange={(e) => { const f = e.target.files?.[0]; if (f) insertImage(f); e.target.value = ''; }}
+        onChange={(e) => { if (e.target.files?.length) insertImages(e.target.files); e.target.value = ''; }}
       />
 
       {/* Prose styles injected inline so they respect the admin theme */}
@@ -171,7 +175,10 @@ export function RichTextEditor({ value, onChange, placeholder = 'Rédigez votre 
         .tiptap code { background: rgba(255,152,0,0.1); border-radius: 4px; padding: 0.1rem 0.3rem; font-size: 0.85em; font-family: monospace; }
         .tiptap pre { background: rgba(0,0,0,0.07); border-radius: 6px; padding: 0.75rem 1rem; margin: 0.5rem 0; overflow-x: auto; }
         .tiptap pre code { background: none; padding: 0; font-size: 0.85em; font-family: 'Courier New', Courier, monospace; }
-        .tiptap img { max-width: 100%; border-radius: 8px; margin: 0.5rem 0; }
+        /* Aspect-ratio lock: height auto so the resize extension only changes width
+           and the image scales proportionally — never distorts. */
+        .tiptap img { max-width: 100%; height: auto; border-radius: 8px; margin: 0.5rem 0; cursor: pointer; }
+        .tiptap img.ProseMirror-selectednode { outline: 2px solid #FF9800; outline-offset: 2px; }
         .tiptap iframe { width: 100%; border-radius: 8px; margin: 0.5rem 0; }
         .tiptap strong { font-weight: 700; }
         .tiptap em { font-style: italic; }

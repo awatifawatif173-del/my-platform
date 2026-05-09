@@ -11,6 +11,13 @@ export interface CheckoutLineItem {
   name: string;
   unitPrice: number;
   quantity: number;
+  /**
+   * Number of physical units bundled in a single offer/pack. When the user picks
+   * an upsell like "2 Unités — 50,000 FCFA", `quantity` stays at 1 (one pack)
+   * for total math, while `packQuantity = 2` is multiplied with quantity to
+   * produce the actual shipping qty written to the order.
+   */
+  packQuantity?: number;
   image?: string;
   color?: string;
   size?: string;
@@ -111,7 +118,7 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA' }: Check
       items: items.map((it) => ({
         name: it.name,
         image: it.image ?? '',
-        qty: it.quantity,
+        qty: it.quantity * (it.packQuantity ?? 1),
         ...(it.color ? { color: it.color } : {}),
         ...(it.size ? { size: it.size } : {}),
         ...(it.offer ? { offer: it.offer } : {}),
@@ -219,7 +226,7 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA' }: Check
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-bold text-[#2C1A0E] line-clamp-1">{it.name}</p>
-                        <p className="text-[11px] text-[#7A5C40] font-medium">Qté · {it.quantity}</p>
+                        <p className="text-[11px] text-[#7A5C40] font-medium">Qté · {it.quantity * (it.packQuantity ?? 1)}</p>
                       </div>
                       <p className="text-sm font-extrabold text-[#2C1A0E] whitespace-nowrap">
                         {formatFcfa(it.unitPrice * it.quantity)} <span className="text-[10px] text-[#7A5C40] font-bold">{currency}</span>
