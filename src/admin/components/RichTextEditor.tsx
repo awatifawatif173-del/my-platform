@@ -56,16 +56,21 @@ export function RichTextEditor({ value, onChange, placeholder = 'Rédigez votre 
 
   if (!editor) return null;
 
-  function insertImages(files: FileList | File[]) {
-    const fileArr = Array.from(files);
-    fileArr.forEach((file) => {
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        const src = e.target?.result as string;
-        editor?.chain().focus().setImage({ src }).run();
-      };
-      reader.readAsDataURL(file);
-    });
+  async function insertImages(files: FileList | File[]) {
+    const srcs = await Promise.all(
+      Array.from(files).map(
+        (file) =>
+          new Promise<string>((resolve) => {
+            const reader = new FileReader();
+            reader.onload = (e) => resolve(e.target?.result as string);
+            reader.readAsDataURL(file);
+          }),
+      ),
+    );
+    // Single chain: one focus → insert all images → one run (no per-image focus/run races)
+    let chain = editor?.chain().focus();
+    srcs.forEach((src) => { chain = chain?.setImage({ src }); });
+    chain?.run();
   }
 
   function promptLink() {

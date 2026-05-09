@@ -211,7 +211,11 @@ export function ProductsPage() {
                       </td>
                       <td className="p-3">
                         <span className="text-sm font-bold text-[var(--admin-text)]">
-                          {Number(p.price).toLocaleString('fr-FR')} {t('common.fcfa')}
+                          {Number(
+                            (p as any).upsells?.length > 0
+                              ? (p as any).upsells[0].price
+                              : p.price,
+                          ).toLocaleString('fr-FR')} {t('common.fcfa')}
                         </span>
                       </td>
                       <td className="p-3 hidden md:table-cell">
