@@ -23,6 +23,9 @@ interface Props {
 
 export function RichTextEditor({ value, onChange, placeholder = 'Rédigez votre description...', minHeight = 220 }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
+  // Track the last HTML the editor itself produced so we can skip redundant
+  // setContent calls that would reset cursor position and break text selection.
+  const lastEditorHtml = useRef(value);
 
   const editor = useEditor({
     extensions: [
@@ -35,15 +38,20 @@ export function RichTextEditor({ value, onChange, placeholder = 'Rédigez votre 
       Placeholder.configure({ placeholder }),
     ],
     content: value,
-    onUpdate: ({ editor }) => onChange(editor.getHTML()),
+    onUpdate: ({ editor: e }) => {
+      const html = e.getHTML();
+      lastEditorHtml.current = html;
+      onChange(html);
+    },
   });
 
-  // Sync external value changes (e.g. AI fill-in)
+  // Only sync external value changes (e.g. AI fill-in). Skip if the change
+  // originated from the editor itself to prevent cursor-reset feedback loops.
   useEffect(() => {
     if (!editor) return;
-    if (editor.getHTML() !== value) {
-      editor.commands.setContent(value || '');
-    }
+    if (value === lastEditorHtml.current) return;
+    lastEditorHtml.current = value;
+    editor.commands.setContent(value || '');
   }, [value, editor]);
 
   if (!editor) return null;

@@ -21,7 +21,7 @@ export interface AdminOrder {
   customerEmail: string;
   market: string;
   total: number;
-  items: { name: string; image: string; qty: number }[];
+  items: { name: string; image: string; qty: number; color?: string; size?: string; offer?: string }[];
 }
 
 export type OrderStatus =

@@ -17,7 +17,7 @@ interface OrderRow {
   customer_email: string;
   market: string;
   total: number;
-  items: { name: string; image: string; qty: number }[];
+  items: { name: string; image: string; qty: number; color?: string; size?: string; offer?: string }[];
   created_at: string;
 }
 

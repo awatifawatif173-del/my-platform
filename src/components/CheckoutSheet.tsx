@@ -12,6 +12,9 @@ export interface CheckoutLineItem {
   unitPrice: number;
   quantity: number;
   image?: string;
+  color?: string;
+  size?: string;
+  offer?: string;
 }
 
 interface CheckoutSheetProps {
@@ -105,7 +108,14 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA' }: Check
       customerEmail: '',
       market: city,
       total,
-      items: items.map((it) => ({ name: it.name, image: it.image ?? '', qty: it.quantity })),
+      items: items.map((it) => ({
+        name: it.name,
+        image: it.image ?? '',
+        qty: it.quantity,
+        ...(it.color ? { color: it.color } : {}),
+        ...(it.size ? { size: it.size } : {}),
+        ...(it.offer ? { offer: it.offer } : {}),
+      })),
     });
     void insertLead({ name: form.fullName, phone: form.phone, city, source: 'checkout' });
     // Fire pixel events (Lead on submit, Purchase on confirm)
