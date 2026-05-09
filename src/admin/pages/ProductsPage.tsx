@@ -313,7 +313,10 @@ function ProductModal({
         status: i.status ?? 'active',
         type: i.type ?? 'physical',
         image: i.image ?? '',
-        images: Array.isArray(i.images) ? i.images : [],
+        images: (() => {
+          const imgs = Array.isArray(i.images) ? i.images.filter(Boolean) : [];
+          return imgs.length > 0 ? imgs : (i.image ? [i.image] : []);
+        })(),
         seo_title: i.seo_title ?? '',
         seo_desc: i.seo_desc ?? '',
         seo_slug: i.seo_slug ?? '',
@@ -371,8 +374,15 @@ function ProductModal({
     }
   }
 
-  async function handleImageUpload(file: File) {
-    set('image', await readFileAsBase64(file));
+  async function handleImagesUpload(files: FileList | File[]) {
+    const MAX_IMAGES = 5;
+    const fileArr = Array.from(files).slice(0, MAX_IMAGES - form.images.length);
+    if (fileArr.length === 0) return;
+    const b64s = await Promise.all(fileArr.map(readFileAsBase64));
+    setForm((f) => {
+      const newImages = [...f.images, ...b64s].slice(0, MAX_IMAGES);
+      return { ...f, images: newImages, image: newImages[0] ?? f.image };
+    });
   }
 
   async function handleAiImageUpload(file: File) {
@@ -560,45 +570,18 @@ function ProductModal({
             <div className="flex-1 overflow-y-auto px-5 py-4 bg-[var(--admin-surface)]">
               {tab === 'info' && (
                 <div className="space-y-4">
-                  <Field label={t('products.modal.imageMain')}>
-                    <div
-                      onClick={() => imageFileRef.current?.click()}
-                      className="border-2 border-dashed border-[var(--admin-border)] hover:border-[#FF9800]/50 rounded-xl p-4 cursor-pointer transition-colors bg-[var(--admin-input)]"
-                    >
-                      {form.image ? (
-                        <div className="flex items-center gap-3">
-                          <img src={form.image} alt="preview" className="w-16 h-16 rounded-xl object-cover" />
-                          <div>
-                            <p className="text-xs font-bold text-[var(--admin-text)]">{t('products.modal.imageLoaded')}</p>
-                            <button type="button" onClick={(e) => { e.stopPropagation(); set('image', ''); }}
-                              className="text-[10px] text-red-500 hover:underline mt-0.5">{t('products.modal.remove')}</button>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="flex items-center gap-3">
-                          <div className="w-12 h-12 rounded-xl bg-[var(--admin-surface)] flex items-center justify-center">
-                            <Upload className="w-5 h-5 text-[var(--admin-muted)]" />
-                          </div>
-                          <div>
-                            <p className="text-xs font-bold text-[var(--admin-text)]">{t('products.modal.imageUpload')}</p>
-                            <p className="text-[10px] text-[var(--admin-muted)]">{t('products.modal.imageFormats')}</p>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                    <input ref={imageFileRef} type="file" accept="image/*" className="hidden"
-                      onChange={async (e) => { const f = e.target.files?.[0]; if (f) await handleImageUpload(f); e.target.value = ''; }} />
-                  </Field>
-
-                  {form.images.length > 0 && (
-                    <Field label={`Galerie (${form.images.length} image${form.images.length > 1 ? 's' : ''})`}>
-                      <div className="grid grid-cols-4 gap-2">
+                  <Field label={`Photos du produit${form.images.length > 0 ? ` (${form.images.length}/5)` : ''}`}>
+                    {form.images.length > 0 ? (
+                      <div className="grid grid-cols-3 gap-2 mb-1">
                         {form.images.map((src, i) => (
-                          <div key={`${src.slice(0, 32)}-${i}`} className="relative group aspect-square rounded-xl overflow-hidden border border-[var(--admin-border)] bg-[var(--admin-input)]">
-                            <img src={src} alt={`gallery ${i + 1}`} className="w-full h-full object-cover" />
+                          <div key={`img-${i}-${src.slice(0, 16)}`} className="relative group aspect-square rounded-xl overflow-hidden border border-[var(--admin-border)] bg-[var(--admin-input)]">
+                            <img src={src} alt={`photo ${i + 1}`} className="w-full h-full object-cover" />
                             <button
                               type="button"
-                              onClick={() => set('images', form.images.filter((_, j) => j !== i))}
+                              onClick={() => setForm((f) => {
+                                const imgs = f.images.filter((_, j) => j !== i);
+                                return { ...f, images: imgs, image: imgs[0] ?? '' };
+                              })}
                               aria-label="Retirer"
                               className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/70 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition"
                             >
@@ -611,16 +594,49 @@ function ProductModal({
                             )}
                           </div>
                         ))}
+                        {form.images.length < 5 && (
+                          <div
+                            onClick={() => imageFileRef.current?.click()}
+                            className="aspect-square rounded-xl border-2 border-dashed border-[var(--admin-border)] hover:border-[#FF9800]/50 cursor-pointer transition-colors bg-[var(--admin-input)] flex flex-col items-center justify-center gap-1"
+                          >
+                            <Upload className="w-5 h-5 text-[var(--admin-muted)]" />
+                            <span className="text-[10px] text-[var(--admin-muted)] font-medium">Ajouter</span>
+                          </div>
+                        )}
                       </div>
-                      <p className="text-[10px] text-[var(--admin-muted)] mt-1.5 font-medium">
-                        Les images de galerie générées par l'IA s'affichent dans le carousel principal du produit.
-                      </p>
-                    </Field>
-                  )}
+                    ) : (
+                      <div
+                        onClick={() => imageFileRef.current?.click()}
+                        className="border-2 border-dashed border-[var(--admin-border)] hover:border-[#FF9800]/50 rounded-xl p-6 cursor-pointer transition-colors bg-[var(--admin-input)] text-center"
+                      >
+                        <Upload className="w-8 h-8 mx-auto text-[var(--admin-muted)] mb-2" />
+                        <p className="text-xs font-bold text-[var(--admin-text)]">{t('products.modal.imageUpload')}</p>
+                        <p className="text-[10px] text-[var(--admin-muted)] mt-0.5">{t('products.modal.imageFormats')} · jusqu'à 5 photos</p>
+                      </div>
+                    )}
+                    <input ref={imageFileRef} type="file" accept="image/*" multiple className="hidden"
+                      onChange={async (e) => { if (e.target.files?.length) await handleImagesUpload(e.target.files); e.target.value = ''; }} />
+                  </Field>
 
                   <Field label={t('products.modal.name')}>
-                    <input type="text" value={form.name} onChange={(e) => set('name', e.target.value)}
-                      placeholder={t('products.modal.namePh')} className="admin-input" />
+                    <input
+                      type="text"
+                      value={form.name}
+                      onChange={(e) => {
+                        const name = e.target.value;
+                        if (!initial) {
+                          setForm((f) => ({
+                            ...f,
+                            name,
+                            seo_slug: name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''),
+                          }));
+                        } else {
+                          set('name', name);
+                        }
+                      }}
+                      placeholder={t('products.modal.namePh')}
+                      className="admin-input"
+                    />
                   </Field>
 
                   <Field label={t('products.modal.descRich')}>
@@ -631,16 +647,18 @@ function ProductModal({
                     />
                   </Field>
 
-                  <div className="grid grid-cols-2 gap-3">
-                    <Field label={t('products.price')}>
-                      <input type="number" value={form.price} onChange={(e) => set('price', e.target.value)}
-                        placeholder="24900" className="admin-input" />
-                    </Field>
-                    <Field label={t('products.originalPrice')}>
-                      <input type="number" value={form.original_price} onChange={(e) => set('original_price', e.target.value)}
-                        placeholder="35000" className="admin-input" />
-                    </Field>
-                  </div>
+                  {!form.has_upsells && (
+                    <div className="grid grid-cols-2 gap-3">
+                      <Field label={t('products.price')}>
+                        <input type="number" value={form.price} onChange={(e) => set('price', e.target.value)}
+                          placeholder="24900" className="admin-input" />
+                      </Field>
+                      <Field label={t('products.originalPrice')}>
+                        <input type="number" value={form.original_price} onChange={(e) => set('original_price', e.target.value)}
+                          placeholder="35000" className="admin-input" />
+                      </Field>
+                    </div>
+                  )}
 
                   <div className="grid grid-cols-2 gap-3">
                     <Field label={t('products.sku')}>
