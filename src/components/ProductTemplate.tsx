@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useMemo, useState, useRef, useCallback, useEffect } from 'react';
-import { ShieldCheck, Truck, BadgeCheck, ShoppingCart, Minus, Plus, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ShieldCheck, Truck, BadgeCheck, ShoppingCart, Minus, Plus, ChevronLeft, ChevronRight, Sparkles, Flame, Check } from 'lucide-react';
 import { CheckoutSheet, type CheckoutLineItem } from './CheckoutSheet';
 import { formatFcfa } from '../lib/format';
 
@@ -43,6 +43,7 @@ interface NormalizedOffer {
   originalPrice?: number;
   savings: number;
   badge?: string;
+  quantity: number;
 }
 
 interface NormalizedProduct {
@@ -101,31 +102,25 @@ function normalize(product: AnyProduct | undefined): NormalizedProduct {
       originalPrice: o.originalPrice,
       savings: o.savings,
       badge: o.badge,
+      quantity: 1,
     }));
   } else if (product?.upsells && product.upsells.length > 0) {
-    const baseUnitOriginal = baseOriginalPrice ?? Math.round(basePrice * 1.4);
-    offers = [
-      {
-        id: 'unit-1',
-        title: '1 Unité',
-        subtitle: 'Découverte',
-        price: basePrice,
-        originalPrice: baseUnitOriginal,
-        savings: Math.max(0, baseUnitOriginal - basePrice),
-      },
-      ...product.upsells.map((u, i) => {
-        const original = u.quantity * baseUnitOriginal;
-        return {
-          id: `upsell-${i}`,
-          title: u.label,
-          subtitle: `${u.quantity} unité${u.quantity > 1 ? 's' : ''}`,
-          price: u.price,
-          originalPrice: original,
-          savings: Math.max(0, original - u.price),
-          badge: i === 0 ? 'Le plus choisi' : undefined,
-        };
-      }),
-    ];
+    // Render ONLY the explicitly defined upsells — no auto "1 Unité" ghost entry.
+    const referenceUnitPrice = basePrice > 0 ? basePrice : (product.upsells[0]?.price ?? 0);
+    const baseUnitOriginal = baseOriginalPrice ?? Math.round(referenceUnitPrice * 1.4);
+    offers = product.upsells.map((u, i) => {
+      const original = u.quantity * baseUnitOriginal;
+      return {
+        id: `upsell-${i}`,
+        title: u.label,
+        subtitle: `${u.quantity} unité${u.quantity > 1 ? 's' : ''}`,
+        price: u.price,
+        originalPrice: original,
+        savings: Math.max(0, original - u.price),
+        badge: i === 1 ? 'Le plus choisi' : undefined,
+        quantity: u.quantity,
+      };
+    });
   }
 
   return {
@@ -235,6 +230,7 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
       name: variantSuffix ? `${data.name} — ${variantSuffix}` : data.name,
       unitPrice,
       quantity,
+      packQuantity: selectedOffer?.quantity ?? 1,
       image: data.images[activeImage] ?? '',
       color: selectedColor || undefined,
       size: selectedSize || undefined,
@@ -355,13 +351,21 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
           {/* ── RIGHT: Info ─────────────────────────────── */}
           <div className="flex flex-col gap-2.5 min-w-0 w-full mx-auto md:max-w-full">
 
+            {/* ── Premium trust chips (above title) ── */}
             <div className="flex gap-1.5 items-center flex-wrap">
-              <span className="text-[11px] font-medium text-[#3E2723] bg-[#3E2723]/10 px-2 py-1 rounded-full inline-flex items-center gap-1">
-                <BadgeCheck className="w-3 h-3 text-[#FF9800]" />
-                Authentique
+              <span className="text-[11px] font-bold text-amber-800 bg-gradient-to-br from-amber-50 to-amber-100 px-2.5 py-1 rounded-full inline-flex items-center gap-1 border border-amber-200/70 shadow-sm">
+                <Sparkles className="w-3 h-3 text-amber-600" />
+                Premium Quality
+              </span>
+              <span className="text-[11px] font-bold text-emerald-800 bg-gradient-to-br from-emerald-50 to-emerald-100/60 px-2.5 py-1 rounded-full inline-flex items-center gap-1 border border-emerald-200/70 shadow-sm">
+                <BadgeCheck className="w-3 h-3 text-emerald-600" />
+                100% Authentique
               </span>
               {discountPct > 0 && (
-                <span className="text-[11px] font-medium text-white bg-[#FF9800] px-2 py-1 rounded-full">Offre 48h</span>
+                <span className="text-[11px] font-bold text-white bg-gradient-to-br from-[#FF9800] to-[#E07B25] px-2.5 py-1 rounded-full inline-flex items-center gap-1 shadow-sm shadow-[#FF9800]/30">
+                  <Flame className="w-3 h-3" />
+                  Offre 48h
+                </span>
               )}
             </div>
 
@@ -376,13 +380,19 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
               )}
             </div>
 
-            {data.reviewCount > 0 && (
-              <div className="flex items-center gap-1.5 text-[11px] sm:text-xs text-[#3E2723]">
-                <span className="text-[#FF9800] text-[13px] tracking-widest" aria-hidden="true">★★★★★</span>
-                <span className="font-medium">{data.rating}</span>
-                <span className="text-[#3E2723]/60">· {data.reviewCount} avis vérifiés</span>
+            {/* ── Premium rating + verified reviews (below title) ── */}
+            <div className="flex items-center gap-2 flex-wrap">
+              <div className="inline-flex items-center gap-1.5 bg-gradient-to-br from-amber-50 to-amber-100/70 px-2.5 py-1 rounded-full border border-amber-200/70 shadow-sm">
+                <span className="text-[#F5A623] text-[13px] tracking-[1.5px] leading-none drop-shadow-sm" aria-hidden="true">★★★★★</span>
+                <span className="text-[12px] font-extrabold text-[#3E2723] tabular-nums">{data.rating.toFixed(1)}</span>
               </div>
-            )}
+              <div className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700">
+                <span className="w-3.5 h-3.5 rounded-full bg-emerald-500 flex items-center justify-center shadow-sm shadow-emerald-500/40">
+                  <Check className="w-2.5 h-2.5 text-white" strokeWidth={3} />
+                </span>
+                Avis Vérifiés{data.reviewCount > 0 ? ` · ${data.reviewCount}` : ''}
+              </div>
+            </div>
 
             {/* ── Variants: Colors + Sizes (above offers) ── */}
             {data.hasVariants && (
@@ -629,7 +639,6 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
               }
               /* ── Visual Funnel: stacked images render edge-to-edge with zero gaps ── */
               .storefront-product-description img {
-                width: 100%;
                 max-width: 100%;
                 height: auto;
                 margin: 0;
@@ -637,10 +646,22 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
                 border-radius: 0;
                 display: block;
               }
+              /* Default to full-width when the user hasn't manually resized.
+                 Images resized via the RTE carry an explicit width attribute
+                 which we respect (aspect ratio is preserved via height:auto). */
+              .storefront-product-description img:not([width]):not([style*="width"]) {
+                width: 100%;
+              }
+              .storefront-product-description img[width],
+              .storefront-product-description img[style*="width"] {
+                margin-left: auto;
+                margin-right: auto;
+              }
               /* TipTap wraps images in <p>; strip its padding/margin so the funnel stays seamless */
               .storefront-product-description > p:has(> img:only-child) {
                 padding: 0;
                 margin: 0;
+                text-align: center;
               }
               .storefront-product-description iframe,
               .storefront-product-description div[data-youtube-video] iframe {
