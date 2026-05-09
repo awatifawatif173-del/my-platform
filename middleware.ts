@@ -4,7 +4,7 @@
  * Runs at CDN edge before any HTML/JS is served.
  * Uses x-vercel-ip-country header (zero latency, no external API call).
  * Validates against Supabase markets table (enabled=true rows only).
- * Caches the enabled-countries list for 60 seconds per edge instance.
+ * No caching — every request fetches the live DB state for instant updates.
  *
  * EXEMPT: /admin/*, /api/*, /_next/*, static assets (files with extensions)
  */
@@ -29,22 +29,9 @@ export const config = {
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? '';
 const SUPABASE_KEY = process.env.VITE_SUPABASE_ANON_KEY ?? '';
 
-// ---------------------------------------------------------------------------
-// Module-level cache (persists ~60 s per edge instance, per region)
-// ---------------------------------------------------------------------------
-const CACHE_TTL_MS = 60_000;
-let cachedCountries: string[] | null = null;
-let cacheTimestamp = 0;
-
 async function getEnabledCountries(): Promise<string[]> {
-  const now = Date.now();
-  if (cachedCountries !== null && now - cacheTimestamp < CACHE_TTL_MS) {
-    return cachedCountries;
-  }
-
   if (!SUPABASE_URL || !SUPABASE_KEY) {
-    // No credentials → fail-open (don't block anyone)
-    return [];
+    return []; // No credentials → fail-open
   }
 
   try {
@@ -55,23 +42,23 @@ async function getEnabledCountries(): Promise<string[]> {
           apikey: SUPABASE_KEY,
           Authorization: `Bearer ${SUPABASE_KEY}`,
           'Content-Type': 'application/json',
+          'Cache-Control': 'no-cache, no-store, must-revalidate',
+          Pragma: 'no-cache',
         },
-        // Edge runtime supports fetch with no special options needed
+        cache: 'no-store',
       },
     );
 
     if (!res.ok) {
       console.error(`[geo-middleware] Supabase error ${res.status}`);
-      return cachedCountries ?? []; // return stale on error
+      return []; // fail-open on DB error
     }
 
     const rows = (await res.json()) as { country_code: string }[];
-    cachedCountries = rows.map((r) => r.country_code.toUpperCase());
-    cacheTimestamp = now;
-    return cachedCountries;
+    return rows.map((r) => r.country_code.toUpperCase());
   } catch (err) {
     console.error('[geo-middleware] fetch failed:', err);
-    return cachedCountries ?? []; // fail-open: use stale list or allow all
+    return []; // fail-open on network error
   }
 }
 
