@@ -27,6 +27,7 @@ interface AnyProduct {
   price?: number;
   originalPrice?: number;
   image?: string;
+  images?: string[];
   rating?: number;
   description?: string;
   colors?: { name: string; hex: string }[];
@@ -73,7 +74,19 @@ function normalize(product: AnyProduct | undefined): NormalizedProduct {
   const hasVariants = colors.length > 0 || sizes.length > 0;
 
   const main = product?.heroImage ?? product?.image ?? '';
-  const images = main ? [main] : [];
+  const galleryExtras = Array.isArray(product?.images) ? product!.images.filter(Boolean) : [];
+  const images = (() => {
+    if (galleryExtras.length > 0) {
+      // Use the explicit gallery; ensure the primary image is first if not already present.
+      const seen = new Set<string>();
+      const ordered: string[] = [];
+      const push = (s: string) => { if (s && !seen.has(s)) { seen.add(s); ordered.push(s); } };
+      if (main) push(main);
+      galleryExtras.forEach(push);
+      return ordered;
+    }
+    return main ? [main] : [];
+  })();
 
   const basePrice = product?.price ?? 0;
   const baseOriginalPrice = product?.originalPrice;
@@ -531,8 +544,29 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
                 font-size: 0.95rem;
                 line-height: 1.65;
                 word-break: break-word;
-                padding: 1.5rem;
               }
+              /* Text/heading/list elements get horizontal padding so they don't touch the card edge.
+                 Images explicitly opt out below to form a seamless landing-page funnel. */
+              .storefront-product-description > h1,
+              .storefront-product-description > h2,
+              .storefront-product-description > h3,
+              .storefront-product-description > p,
+              .storefront-product-description > ul,
+              .storefront-product-description > ol,
+              .storefront-product-description > blockquote,
+              .storefront-product-description > hr {
+                padding-left: 1.5rem;
+                padding-right: 1.5rem;
+              }
+              /* Top/bottom breathing room only when the first/last block is text */
+              .storefront-product-description > *:first-child { margin-top: 1.25rem; }
+              .storefront-product-description > *:last-child { margin-bottom: 1.25rem; }
+              /* When the first/last block is an image, kill that padding for a true edge-to-edge funnel */
+              .storefront-product-description > img:first-child,
+              .storefront-product-description > p:first-child:has(> img:only-child) { margin-top: 0; }
+              .storefront-product-description > img:last-child,
+              .storefront-product-description > p:last-child:has(> img:only-child) { margin-bottom: 0; }
+
               .storefront-product-description h1 {
                 font-size: 1.6rem;
                 font-weight: 800;
@@ -557,7 +591,8 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
               .storefront-product-description ul,
               .storefront-product-description ol {
                 margin: 0.5rem 0 0.9rem;
-                padding-left: 1.4rem;
+                padding-left: 2.9rem; /* 1.5rem container padding + 1.4rem list indent */
+                padding-right: 1.5rem;
               }
               .storefront-product-description ul { list-style: disc; }
               .storefront-product-description ol { list-style: decimal; }
@@ -567,33 +602,37 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
                 text-decoration: underline;
                 font-weight: 600;
               }
+              /* ── Visual Funnel: stacked images render edge-to-edge with zero gaps ── */
               .storefront-product-description img {
-                width: calc(100% + 3rem);
-                max-width: none;
+                width: 100%;
+                max-width: 100%;
                 height: auto;
+                margin: 0;
+                padding: 0;
                 border-radius: 0;
-                margin: 0.75rem -1.5rem;
                 display: block;
+              }
+              /* TipTap wraps images in <p>; strip its padding/margin so the funnel stays seamless */
+              .storefront-product-description > p:has(> img:only-child) {
+                padding: 0;
+                margin: 0;
               }
               .storefront-product-description iframe,
               .storefront-product-description div[data-youtube-video] iframe {
                 width: 100%;
                 aspect-ratio: 16 / 9;
                 height: auto;
-                border-radius: 12px;
-                margin: 0.75rem 0;
+                display: block;
+                margin: 0;
                 border: 0;
               }
               .storefront-product-description blockquote {
                 border-left: 4px solid #FF9800;
-                padding-left: 0.9rem;
+                padding: 0.5rem 0.9rem 0.5rem calc(1.5rem + 0.9rem);
                 margin: 0.75rem 0;
                 color: #3E2723;
                 font-style: italic;
                 background: rgba(255, 152, 0, 0.05);
-                border-radius: 0 8px 8px 0;
-                padding-top: 0.5rem;
-                padding-bottom: 0.5rem;
               }
               .storefront-product-description hr {
                 border: 0;
