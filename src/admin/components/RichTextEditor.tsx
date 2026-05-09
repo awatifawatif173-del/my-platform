@@ -10,7 +10,7 @@ import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import {
   Bold, Italic, UnderlineIcon, Strikethrough, AlignLeft, AlignCenter, AlignRight,
-  List, ListOrdered, Link2, ImageIcon, Youtube as YoutubeIcon, Code, Heading1, Heading2,
+  List, ListOrdered, Link2, ImageIcon, Youtube as YoutubeIcon, Code, Code2, Heading1, Heading2,
   Undo, Redo, RemoveFormatting,
 } from 'lucide-react';
 
@@ -112,7 +112,8 @@ export function RichTextEditor({ value, onChange, placeholder = 'Rédigez votre 
         {btn(editor.isActive('italic'), 'Italique', () => editor.chain().focus().toggleItalic().run(), <Italic className="w-3.5 h-3.5" />)}
         {btn(editor.isActive('underline'), 'Souligné', () => editor.chain().focus().toggleUnderline().run(), <UnderlineIcon className="w-3.5 h-3.5" />)}
         {btn(editor.isActive('strike'), 'Barré', () => editor.chain().focus().toggleStrike().run(), <Strikethrough className="w-3.5 h-3.5" />)}
-        {btn(editor.isActive('code'), 'Code', () => editor.chain().focus().toggleCode().run(), <Code className="w-3.5 h-3.5" />)}
+        {btn(editor.isActive('code'), 'Code inline', () => editor.chain().focus().toggleCode().run(), <Code className="w-3.5 h-3.5" />)}
+        {btn(editor.isActive('codeBlock'), 'Bloc de code HTML', () => editor.chain().focus().toggleCodeBlock().run(), <Code2 className="w-3.5 h-3.5" />)}
         <div className="w-px h-5 bg-[var(--admin-border)] mx-1" />
 
         {/* Alignment */}
@@ -167,7 +168,9 @@ export function RichTextEditor({ value, onChange, placeholder = 'Rédigez votre 
         .tiptap ol { list-style: decimal; padding-left: 1.25rem; margin: 0.35rem 0; }
         .tiptap li { margin: 0.15rem 0; }
         .tiptap a { color: #FF9800; text-decoration: underline; }
-        .tiptap code { background: rgba(255,152,0,0.1); border-radius: 4px; padding: 0.1rem 0.3rem; font-size: 0.85em; }
+        .tiptap code { background: rgba(255,152,0,0.1); border-radius: 4px; padding: 0.1rem 0.3rem; font-size: 0.85em; font-family: monospace; }
+        .tiptap pre { background: rgba(0,0,0,0.07); border-radius: 6px; padding: 0.75rem 1rem; margin: 0.5rem 0; overflow-x: auto; }
+        .tiptap pre code { background: none; padding: 0; font-size: 0.85em; font-family: 'Courier New', Courier, monospace; }
         .tiptap img { max-width: 100%; border-radius: 8px; margin: 0.5rem 0; }
         .tiptap iframe { width: 100%; border-radius: 8px; margin: 0.5rem 0; }
         .tiptap strong { font-weight: 700; }

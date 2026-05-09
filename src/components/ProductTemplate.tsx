@@ -166,6 +166,7 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
 
   const ctaSectionRef = useRef<HTMLDivElement>(null);
   const [showSticky, setShowSticky] = useState(false);
+  const descRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const el = ctaSectionRef.current;
@@ -177,6 +178,29 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
     obs.observe(el);
     return () => obs.disconnect();
   }, []);
+
+  // Render <pre><code> blocks inserted via the Code Block RTE button as live HTML.
+  // TipTap HTML-encodes the content; textContent gives us the unescaped source.
+  useEffect(() => {
+    const el = descRef.current;
+    if (!el) return;
+    el.querySelectorAll('pre > code').forEach((code) => {
+      const pre = code.parentElement;
+      if (!pre) return;
+      const rawHtml = code.textContent ?? '';
+      const wrapper = document.createElement('div');
+      wrapper.className = 'storefront-html-block';
+      wrapper.innerHTML = rawHtml;
+      // Execute any inline <script> tags so JS snippets work
+      wrapper.querySelectorAll('script').forEach((s) => {
+        const exec = document.createElement('script');
+        exec.textContent = s.textContent;
+        document.body.appendChild(exec);
+        document.body.removeChild(exec);
+      });
+      pre.replaceWith(wrapper);
+    });
+  }, [data.description]);
 
   const [selectedOfferId, setSelectedOfferId] = useState<string>(() => {
     if (data.offers.length === 0) return '';
@@ -535,6 +559,7 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
         {data.description && (
           <div className="mt-6 sm:mt-8 mb-4 bg-white border border-[#3E2723]/10 rounded-[14px] overflow-hidden">
             <div
+              ref={descRef}
               className="storefront-product-description"
               dangerouslySetInnerHTML={{ __html: data.description }}
             />
