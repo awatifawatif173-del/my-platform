@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { type ReactNode, type FC } from 'react';
 import { Link } from 'react-router-dom';
 
 export interface Product {
@@ -13,7 +13,7 @@ export interface Product {
   reviewCount: number;
 }
 
-export const ProductCard: React.FC<{ product: Product }> = ({ product }) => {
+export const ProductCard: FC<{ product: Product }> = ({ product }) => {
   return (
     <Link 
       to={`/products/${product.id}`} 

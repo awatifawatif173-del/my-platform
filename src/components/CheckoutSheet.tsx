@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useId, useRef, useState } from 'react';
+import { forwardRef, type FormEvent, type HTMLAttributes, useEffect, useId, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, Truck, ShieldCheck, Loader2, Lock } from 'lucide-react';
 import { formatFcfa } from '../lib/format';
@@ -84,7 +84,7 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA' }: Check
     setForm((f) => ({ ...f, [key]: value }));
   }
 
-  async function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setTouched({ fullName: true, phone: true, addressCity: true });
     if (!isValid) return;
@@ -316,7 +316,7 @@ interface FieldProps {
   onBlur?: () => void;
   error?: string;
   type?: string;
-  inputMode?: React.HTMLAttributes<HTMLInputElement>['inputMode'];
+  inputMode?: HTMLAttributes<HTMLInputElement>['inputMode'];
   autoComplete?: string;
   placeholder?: string;
 }

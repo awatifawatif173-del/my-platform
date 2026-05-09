@@ -1,16 +1,46 @@
+import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { ShieldCheck, HeartHandshake, Truck, ArrowRight, Star, Crown, Shield } from 'lucide-react';
 import { ProductCard } from '../components/ProductCard';
 import { FaqSection } from '../components/FaqSection';
 import { HeroCarousel } from '../components/HeroCarousel';
-import { productsList, reviewsList } from '../data';
+import { reviewsList } from '../data';
+import { fetchFeaturedProducts, fetchStoreConfig, type StoreConfigRow } from '../lib/storefront-products';
+import type { Product } from '../components/ProductCard';
+
+const FALLBACK_DESKTOP = [
+  "https://i.ibb.co/QjXQhC0n/Prompt-A-masterpiece-202604221434.jpg",
+  "https://i.ibb.co/RGPWMHfh/A-masterpiece-highly-detailed-3-D-202605051516.jpg",
+  "https://i.ibb.co/1YHZ3Wj8/A-masterpiece-highly-detailed-3-D-202605051514.jpg",
+];
+const FALLBACK_MOBILE = FALLBACK_DESKTOP;
 
 export function HomePage() {
-  const heroImages = [
-    "https://i.ibb.co/QjXQhC0n/Prompt-A-masterpiece-202604221434.jpg",
-    "https://i.ibb.co/RGPWMHfh/A-masterpiece-highly-detailed-3-D-202605051516.jpg",
-    "https://i.ibb.co/1YHZ3Wj8/A-masterpiece-highly-detailed-3-D-202605051514.jpg"
-  ];
+  const [featuredProducts, setFeaturedProducts] = useState<Product[]>([]);
+  const [storeConfig, setStoreConfig] = useState<StoreConfigRow | null>(null);
+  const [isMobile, setIsMobile] = useState(() => window.innerWidth < 768);
+
+  useEffect(() => {
+    fetchFeaturedProducts().then(setFeaturedProducts).catch(() => {});
+    fetchStoreConfig().then(setStoreConfig).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    const mql = window.matchMedia('(max-width: 767px)');
+    const handler = (e: MediaQueryListEvent) => setIsMobile(e.matches);
+    mql.addEventListener('change', handler);
+    return () => mql.removeEventListener('change', handler);
+  }, []);
+
+  const desktopImages = storeConfig?.desktop_slider_images?.length
+    ? storeConfig.desktop_slider_images
+    : FALLBACK_DESKTOP;
+
+  const mobileImages = storeConfig?.mobile_slider_images?.length
+    ? storeConfig.mobile_slider_images
+    : FALLBACK_MOBILE;
+
+  const heroImages = isMobile ? mobileImages : desktopImages;
 
   return (
     <>
@@ -97,7 +127,7 @@ export function HomePage() {
 
           {/* Grille 3 colonnes mobile / 4 à 6 colonnes desktop */}
           <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-1.5 sm:gap-3">
-            {productsList.slice(0, 6).map((product) => (
+            {featuredProducts.slice(0, 6).map((product) => (
               <ProductCard key={product.id} product={product} />
             ))}
           </div>

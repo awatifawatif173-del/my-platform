@@ -1,4 +1,6 @@
+import { useState, useEffect, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { fetchStoreConfig } from '../lib/storefront-products';
 
 /* ──────────────────────────────────────────────────
    Premium inline SVG icons. Using these instead of an
@@ -78,6 +80,21 @@ function SocialMail() {
 
 export function Footer() {
   const year = new Date().getFullYear();
+  const [social, setSocial] = useState({ whatsapp: '', instagram: '', email: '' });
+
+  useEffect(() => {
+    fetchStoreConfig().then((cfg) => {
+      if (cfg) setSocial({ whatsapp: cfg.whatsapp, instagram: cfg.instagram, email: cfg.email });
+    }).catch(() => {});
+  }, []);
+
+  const waHref = social.whatsapp
+    ? `https://wa.me/${social.whatsapp.replace(/[^0-9]/g, '')}`
+    : 'https://wa.me/';
+  const igHref = social.instagram
+    ? `https://instagram.com/${social.instagram}`
+    : 'https://instagram.com/';
+  const emailHref = social.email ? `mailto:${social.email}` : 'mailto:contact@caurishop.com';
 
   return (
     <footer className="relative bg-white border-t border-border">
@@ -137,8 +154,8 @@ export function Footer() {
           {/* Colonne 3 : Support */}
           <FooterColumn icon={<IconSupport />} title="Support">
             <FooterLink to="/contact">Nous contacter</FooterLink>
-            <FooterExternal href="mailto:contact@caurishop.com">contact@caurishop.com</FooterExternal>
-            <FooterExternal href="https://wa.me/" highlight>
+            <FooterExternal href={emailHref}>{social.email || 'contact@caurishop.com'}</FooterExternal>
+            <FooterExternal href={waHref} highlight>
               WhatsApp Assistance
             </FooterExternal>
             <li className="flex items-center gap-2 text-sm text-muted font-medium">
@@ -154,9 +171,9 @@ export function Footer() {
             © {year} Cauri SHOP. Tous droits réservés. <span className="text-[#FF9800]">L'Excellence Africaine.</span>
           </p>
           <div className="flex items-center gap-2">
-            <SocialBtn href="https://wa.me/" label="WhatsApp"><SocialWhatsApp /></SocialBtn>
-            <SocialBtn href="https://instagram.com/" label="Instagram"><SocialInstagram /></SocialBtn>
-            <SocialBtn href="mailto:contact@caurishop.com" label="Email"><SocialMail /></SocialBtn>
+            <SocialBtn href={waHref} label="WhatsApp"><SocialWhatsApp /></SocialBtn>
+            <SocialBtn href={igHref} label="Instagram"><SocialInstagram /></SocialBtn>
+            <SocialBtn href={emailHref} label="Email"><SocialMail /></SocialBtn>
           </div>
         </div>
       </div>
@@ -173,9 +190,9 @@ function FooterColumn({
   title,
   children,
 }: {
-  icon: React.ReactNode;
+  icon: ReactNode;
   title: string;
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
   return (
     <div>
@@ -192,7 +209,7 @@ function FooterColumn({
   );
 }
 
-function FooterLink({ to, children }: { to: string; children: React.ReactNode }) {
+function FooterLink({ to, children }: { to: string; children: ReactNode }) {
   return (
     <li>
       <Link
@@ -214,7 +231,7 @@ function FooterExternal({
   highlight = false,
 }: {
   href: string;
-  children: React.ReactNode;
+  children: ReactNode;
   highlight?: boolean;
 }) {
   return (
@@ -244,7 +261,7 @@ function SocialBtn({
 }: {
   href: string;
   label: string;
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
   const isExternal = href.startsWith('http');
   return (
