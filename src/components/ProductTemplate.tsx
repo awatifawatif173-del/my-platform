@@ -1,18 +1,13 @@
-import type { ReactNode, FC } from 'react';
+import type { ReactNode } from 'react';
 import { useMemo, useState, useRef, useCallback } from 'react';
-import { Link } from 'react-router-dom';
 import { ShieldCheck, Truck, BadgeCheck, ShoppingCart, Minus, Plus, ChevronLeft, ChevronRight } from 'lucide-react';
 import { CheckoutSheet, type CheckoutLineItem } from './CheckoutSheet';
-import { fallbackImage, formatFcfa } from '../lib/format';
+import { formatFcfa } from '../lib/format';
 
-/**
- * The Product type can come from either lib/products.ts (advanced product)
- * or data.ts (basic product). We accept both shapes via a normalizer.
- */
 interface AnyProduct {
   id: string;
   slug?: string;
-  // Advanced product fields
+  // Advanced static catalog fields
   nameFr?: string;
   heroImage?: string;
   heroSubheadline?: string;
@@ -26,13 +21,17 @@ interface AnyProduct {
     savings: number;
     badge?: string;
   }>;
-  // Basic product fields (from data.ts)
+  // Storefront / Supabase fields
   name?: string;
   subtitle?: string;
   price?: number;
   originalPrice?: number;
   image?: string;
   rating?: number;
+  description?: string;
+  colors?: { name: string; hex: string }[];
+  sizes?: string[];
+  upsells?: { label: string; quantity: number; price: number }[];
 }
 
 interface NormalizedOffer {
@@ -53,29 +52,33 @@ interface NormalizedProduct {
   rating: number;
   images: string[];
   offers: NormalizedOffer[];
+  description: string;
+  colors: { name: string; hex: string }[];
+  sizes: string[];
+  hasVariants: boolean;
+  hasOffers: boolean;
+  basePrice: number;
+  baseOriginalPrice?: number;
 }
 
 function normalize(product: AnyProduct | undefined): NormalizedProduct {
   const id = product?.id ?? 'unknown';
-  const name = product?.nameFr ?? product?.name ?? 'Produit Premium';
-  const subtitle =
-    product?.heroSubheadline ??
-    product?.subtitle ??
-    'Hydratation profonde · Formule premium · Paiement à la livraison';
-  const reviewCount = product?.reviewCount ?? 247;
+  const name = product?.nameFr ?? product?.name ?? 'Produit';
+  const subtitle = product?.heroSubheadline ?? product?.subtitle ?? '';
+  const reviewCount = product?.reviewCount ?? 0;
   const rating = product?.rating ?? 4.8;
+  const description = product?.description ?? '';
+  const colors = Array.isArray(product?.colors) ? product!.colors : [];
+  const sizes = Array.isArray(product?.sizes) ? product!.sizes : [];
+  const hasVariants = colors.length > 0 || sizes.length > 0;
 
-  // Build a 4-image gallery: hero/image first, then warm fallbacks.
-  const main = product?.heroImage ?? product?.image ?? fallbackImage(id, 0);
-  const images = [
-    main,
-    fallbackImage(id, 1),
-    fallbackImage(id, 2),
-    fallbackImage(id, 3),
-  ];
+  const main = product?.heroImage ?? product?.image ?? '';
+  const images = main ? [main] : [];
 
-  // Real offers if present, otherwise sensible defaults derived from price.
-  let offers: NormalizedOffer[];
+  const basePrice = product?.price ?? 0;
+  const baseOriginalPrice = product?.originalPrice;
+
+  let offers: NormalizedOffer[] = [];
   if (product?.offers && product.offers.length > 0) {
     offers = product.offers.map((o) => ({
       id: o.id,
@@ -86,45 +89,49 @@ function normalize(product: AnyProduct | undefined): NormalizedProduct {
       savings: o.savings,
       badge: o.badge,
     }));
-  } else {
-    const base = product?.price ?? 15000;
-    const orig = product?.originalPrice ?? Math.round(base * 1.6);
+  } else if (product?.upsells && product.upsells.length > 0) {
+    const baseUnitOriginal = baseOriginalPrice ?? Math.round(basePrice * 1.4);
     offers = [
       {
-        id: 'offer-1',
+        id: 'unit-1',
         title: '1 Unité',
-        subtitle: 'Découverte · 1 mois',
-        price: base,
-        originalPrice: orig,
-        savings: orig - base,
+        subtitle: 'Découverte',
+        price: basePrice,
+        originalPrice: baseUnitOriginal,
+        savings: Math.max(0, baseUnitOriginal - basePrice),
       },
-      {
-        id: 'offer-2',
-        title: '2 Unités',
-        subtitle: 'Le plus populaire · 2 mois',
-        price: Math.round(base * 1.66),
-        originalPrice: orig * 2,
-        savings: orig * 2 - Math.round(base * 1.66),
-        badge: 'Le plus choisi',
-      },
-      {
-        id: 'offer-3',
-        title: '3 Unités',
-        subtitle: 'Meilleure valeur · 3 mois + cadeau',
-        price: Math.round(base * 2.33),
-        originalPrice: orig * 3,
-        savings: orig * 3 - Math.round(base * 2.33),
-        badge: 'Meilleure économie',
-      },
+      ...product.upsells.map((u, i) => {
+        const original = u.quantity * baseUnitOriginal;
+        return {
+          id: `upsell-${i}`,
+          title: u.label,
+          subtitle: `${u.quantity} unité${u.quantity > 1 ? 's' : ''}`,
+          price: u.price,
+          originalPrice: original,
+          savings: Math.max(0, original - u.price),
+          badge: i === 0 ? 'Le plus choisi' : undefined,
+        };
+      }),
     ];
   }
 
-  return { id, name, subtitle, reviewCount, rating, images, offers };
+  return {
+    id,
+    name,
+    subtitle,
+    reviewCount,
+    rating,
+    images,
+    offers,
+    description,
+    colors,
+    sizes,
+    hasVariants,
+    hasOffers: offers.length > 0,
+    basePrice,
+    baseOriginalPrice,
+  };
 }
-
-/* ──────────────────────────────────────────────────
-   Main template
-   ────────────────────────────────────────────────── */
 
 export function ProductTemplate({ product }: { product?: AnyProduct }) {
   const data = useMemo(() => normalize(product), [product]);
@@ -134,9 +141,9 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
   const touchStartX = useRef<number | null>(null);
 
   const goToImage = useCallback((idx: number) => {
+    if (data.images.length === 0) return;
     const next = ((idx % data.images.length) + data.images.length) % data.images.length;
     setActiveImage(next);
-    // scroll thumb into view
     const track = thumbTrackRef.current;
     if (track) {
       const thumb = track.children[next] as HTMLElement | undefined;
@@ -145,38 +152,49 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
   }, [data.images.length]);
 
   const [selectedOfferId, setSelectedOfferId] = useState<string>(() => {
+    if (data.offers.length === 0) return '';
     const preferred = data.offers.find((o) => o.badge === 'Le plus choisi');
     return preferred?.id ?? data.offers[1]?.id ?? data.offers[0].id;
   });
+  const [selectedColor, setSelectedColor] = useState<string>(() => data.colors[0]?.name ?? '');
+  const [selectedSize, setSelectedSize] = useState<string>(() => data.sizes[0] ?? '');
   const [quantity, setQuantity] = useState(1);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
 
-  const selectedOffer =
-    data.offers.find((o) => o.id === selectedOfferId) ?? data.offers[0];
-  const lineTotal = selectedOffer.price * quantity;
-  const discountPct = selectedOffer.originalPrice
-    ? Math.round(((selectedOffer.originalPrice - selectedOffer.price) / selectedOffer.originalPrice) * 100)
-    : 40;
+  const selectedOffer = data.hasOffers
+    ? data.offers.find((o) => o.id === selectedOfferId) ?? data.offers[0]
+    : null;
+
+  const unitPrice = selectedOffer?.price ?? data.basePrice;
+  const lineTotal = unitPrice * quantity;
+  const unitOriginalPrice = selectedOffer?.originalPrice ?? data.baseOriginalPrice;
+  const discountPct = unitOriginalPrice && unitOriginalPrice > unitPrice
+    ? Math.round(((unitOriginalPrice - unitPrice) / unitOriginalPrice) * 100)
+    : 0;
+
+  const variantSuffix = [
+    selectedOffer?.title,
+    selectedColor && `Couleur: ${selectedColor}`,
+    selectedSize && `Taille: ${selectedSize}`,
+  ].filter(Boolean).join(' · ');
 
   const lineItems: CheckoutLineItem[] = [
     {
-      id: `${data.id}-${selectedOffer.id}`,
-      name: `${data.name} — ${selectedOffer.title}`,
-      unitPrice: selectedOffer.price,
+      id: `${data.id}-${selectedOffer?.id ?? 'base'}`,
+      name: variantSuffix ? `${data.name} — ${variantSuffix}` : data.name,
+      unitPrice,
       quantity,
-      image: data.images[activeImage],
+      image: data.images[activeImage] ?? '',
     },
   ];
 
   return (
     <div className="bg-[#F9F6F0] rounded-[16px] p-0 font-sans text-[#3E2723] overflow-hidden w-full max-w-6xl mx-auto">
       <div className="px-3.5 pt-3 pb-4.5 max-w-5xl mx-auto">
-        {/* Main grid */}
         <div className="grid grid-cols-1 md:grid-cols-[0.95fr_1fr] gap-4 md:gap-6 lg:gap-8 mt-2">
 
           {/* ── LEFT: Gallery ────────────────────────────── */}
           <div className="w-full mx-auto md:max-w-full">
-            {/* Main image with arrows + swipe */}
             <div
               className="aspect-square bg-white border border-[#3E2723]/10 rounded-[16px] flex items-center justify-center relative overflow-hidden group select-none"
               onTouchStart={(e) => { touchStartX.current = e.touches[0].clientX; }}
@@ -197,169 +215,250 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
                 En stock
               </div>
 
-              {data.images.map((src, i) => (
-                <img
-                  key={`${src}-${i}`}
-                  src={src}
-                  alt={`${data.name} — vue ${i + 1}`}
-                  loading={i === 0 ? 'eager' : 'lazy'}
-                  decoding="async"
-                  className={[
-                    'absolute inset-0 w-full h-full object-cover transition-opacity duration-400',
-                    i === activeImage ? 'opacity-100' : 'opacity-0',
-                  ].join(' ')}
-                />
-              ))}
-
-              {/* Prev arrow */}
-              <button
-                type="button"
-                aria-label="Image précédente"
-                onClick={() => goToImage(activeImage - 1)}
-                className="absolute left-2 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-white/85 backdrop-blur-sm border border-black/10 flex items-center justify-center shadow-md text-[#3E2723] hover:bg-white hover:scale-110 active:scale-95 transition-all duration-200 opacity-0 group-hover:opacity-100"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              {/* Next arrow */}
-              <button
-                type="button"
-                aria-label="Image suivante"
-                onClick={() => goToImage(activeImage + 1)}
-                className="absolute right-2 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-white/85 backdrop-blur-sm border border-black/10 flex items-center justify-center shadow-md text-[#3E2723] hover:bg-white hover:scale-110 active:scale-95 transition-all duration-200 opacity-0 group-hover:opacity-100"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-
-              {/* Dot indicator */}
-              <div className="absolute bottom-2 left-0 right-0 flex justify-center gap-1.5 z-20">
-                {data.images.map((_, i) => (
-                  <button
-                    key={i}
-                    type="button"
-                    onClick={() => goToImage(i)}
+              {data.images.length > 0 ? (
+                data.images.map((src, i) => (
+                  <img
+                    key={`${src}-${i}`}
+                    src={src}
+                    alt={`${data.name} — vue ${i + 1}`}
+                    loading={i === 0 ? 'eager' : 'lazy'}
+                    decoding="async"
                     className={[
-                      'rounded-full transition-all duration-300',
-                      i === activeImage ? 'w-4 h-1.5 bg-[#FF9800]' : 'w-1.5 h-1.5 bg-white/60 hover:bg-white/90',
+                      'absolute inset-0 w-full h-full object-cover transition-opacity duration-400',
+                      i === activeImage ? 'opacity-100' : 'opacity-0',
                     ].join(' ')}
                   />
-                ))}
-              </div>
+                ))
+              ) : (
+                <div className="text-[#3E2723]/30 text-xs">Pas d'image</div>
+              )}
+
+              {data.images.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    aria-label="Image précédente"
+                    onClick={() => goToImage(activeImage - 1)}
+                    className="absolute left-2 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-white/85 backdrop-blur-sm border border-black/10 flex items-center justify-center shadow-md text-[#3E2723] hover:bg-white hover:scale-110 active:scale-95 transition-all duration-200 opacity-0 group-hover:opacity-100"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Image suivante"
+                    onClick={() => goToImage(activeImage + 1)}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-white/85 backdrop-blur-sm border border-black/10 flex items-center justify-center shadow-md text-[#3E2723] hover:bg-white hover:scale-110 active:scale-95 transition-all duration-200 opacity-0 group-hover:opacity-100"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+
+                  <div className="absolute bottom-2 left-0 right-0 flex justify-center gap-1.5 z-20">
+                    {data.images.map((_, i) => (
+                      <button
+                        key={i}
+                        type="button"
+                        onClick={() => goToImage(i)}
+                        className={[
+                          'rounded-full transition-all duration-300',
+                          i === activeImage ? 'w-4 h-1.5 bg-[#FF9800]' : 'w-1.5 h-1.5 bg-white/60 hover:bg-white/90',
+                        ].join(' ')}
+                      />
+                    ))}
+                  </div>
+                </>
+              )}
             </div>
 
-            {/* Thumbnails — horizontal scroll, overflow hidden */}
-            <div
-              ref={thumbTrackRef}
-              className="flex gap-1.5 mt-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-            >
-              {data.images.map((src, i) => {
-                const isActive = i === activeImage;
-                return (
-                  <button
-                    key={`thumb-${i}`}
-                    type="button"
-                    onClick={() => goToImage(i)}
-                    aria-label={`Voir l'image ${i + 1}`}
-                    aria-pressed={isActive}
-                    className={[
-                      'relative aspect-square w-16 flex-shrink-0 rounded-[10px] overflow-hidden transition-all duration-200',
-                      isActive
-                        ? 'border-2 border-[#FF9800] ring-2 ring-[#FF9800]/20 scale-[1.02]'
-                        : 'border border-[#3E2723]/15 hover:border-[#FF9800]/60',
-                    ].join(' ')}
-                  >
-                    <img
-                      src={src}
-                      alt=""
-                      loading="lazy"
-                      decoding="async"
-                      className="w-full h-full object-cover"
-                    />
-                  </button>
-                );
-              })}
-            </div>
+            {data.images.length > 1 && (
+              <div
+                ref={thumbTrackRef}
+                className="flex gap-1.5 mt-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              >
+                {data.images.map((src, i) => {
+                  const isActive = i === activeImage;
+                  return (
+                    <button
+                      key={`thumb-${i}`}
+                      type="button"
+                      onClick={() => goToImage(i)}
+                      aria-label={`Voir l'image ${i + 1}`}
+                      aria-pressed={isActive}
+                      className={[
+                        'relative aspect-square w-16 flex-shrink-0 rounded-[10px] overflow-hidden transition-all duration-200',
+                        isActive
+                          ? 'border-2 border-[#FF9800] ring-2 ring-[#FF9800]/20 scale-[1.02]'
+                          : 'border border-[#3E2723]/15 hover:border-[#FF9800]/60',
+                      ].join(' ')}
+                    >
+                      <img src={src} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" />
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {/* ── RIGHT: Info ─────────────────────────────── */}
           <div className="flex flex-col gap-2.5 min-w-0 w-full mx-auto md:max-w-full">
 
-            {/* Status badges */}
             <div className="flex gap-1.5 items-center flex-wrap">
               <span className="text-[11px] font-medium text-[#3E2723] bg-[#3E2723]/10 px-2 py-1 rounded-full inline-flex items-center gap-1">
                 <BadgeCheck className="w-3 h-3 text-[#FF9800]" />
                 Authentique
               </span>
-              <span className="text-[11px] font-medium text-white bg-[#FF9800] px-2 py-1 rounded-full">Offre 48h</span>
+              {discountPct > 0 && (
+                <span className="text-[11px] font-medium text-white bg-[#FF9800] px-2 py-1 rounded-full">Offre 48h</span>
+              )}
             </div>
 
-            {/* Title */}
             <div>
               <h1 className="text-[22px] sm:text-2xl lg:text-3xl font-medium text-[#3E2723] m-0 leading-[1.2]">
                 {data.name}
               </h1>
-              <p className="text-xs sm:text-sm text-[#3E2723]/70 mt-1 leading-[1.5]">
-                {data.subtitle}
-              </p>
+              {data.subtitle && (
+                <p className="text-xs sm:text-sm text-[#3E2723]/70 mt-1 leading-[1.5]">
+                  {data.subtitle}
+                </p>
+              )}
             </div>
 
-            {/* Rating */}
-            <div className="flex items-center gap-1.5 text-[11px] sm:text-xs text-[#3E2723]">
-              <span className="text-[#FF9800] text-[13px] tracking-widest" aria-hidden="true">★★★★★</span>
-              <span className="font-medium">{data.rating}</span>
-              <span className="text-[#3E2723]/60">· {data.reviewCount} avis vérifiés</span>
-            </div>
+            {data.reviewCount > 0 && (
+              <div className="flex items-center gap-1.5 text-[11px] sm:text-xs text-[#3E2723]">
+                <span className="text-[#FF9800] text-[13px] tracking-widest" aria-hidden="true">★★★★★</span>
+                <span className="font-medium">{data.rating}</span>
+                <span className="text-[#3E2723]/60">· {data.reviewCount} avis vérifiés</span>
+              </div>
+            )}
 
-            <div className="text-[11px] sm:text-xs font-medium text-[#3E2723]/70 tracking-wide mt-0.5">
-              Choisissez votre offre :
-            </div>
+            {/* ── Variants: Colors + Sizes (above offers) ── */}
+            {data.hasVariants && (
+              <div className="flex flex-wrap gap-x-6 gap-y-2 mt-1">
+                {data.colors.length > 0 && (
+                  <div className="flex flex-col gap-1.5">
+                    <span className="text-[11px] sm:text-xs font-medium text-[#3E2723]/70 tracking-wide">
+                      Couleur : <span className="font-bold text-[#3E2723]">{selectedColor}</span>
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {data.colors.map((c) => {
+                        const active = c.name === selectedColor;
+                        return (
+                          <button
+                            key={c.name}
+                            type="button"
+                            onClick={() => setSelectedColor(c.name)}
+                            title={c.name}
+                            aria-pressed={active}
+                            className={[
+                              'w-8 h-8 rounded-full border-2 transition-all',
+                              active ? 'border-[#FF9800] ring-2 ring-[#FF9800]/30 scale-110' : 'border-[#3E2723]/15 hover:border-[#FF9800]/40',
+                            ].join(' ')}
+                            style={{ backgroundColor: c.hex }}
+                          />
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+                {data.sizes.length > 0 && (
+                  <div className="flex flex-col gap-1.5">
+                    <span className="text-[11px] sm:text-xs font-medium text-[#3E2723]/70 tracking-wide">
+                      Taille : <span className="font-bold text-[#3E2723]">{selectedSize}</span>
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {data.sizes.map((s) => {
+                        const active = s === selectedSize;
+                        return (
+                          <button
+                            key={s}
+                            type="button"
+                            onClick={() => setSelectedSize(s)}
+                            aria-pressed={active}
+                            className={[
+                              'min-w-[36px] h-8 px-2 rounded-lg border-2 text-xs font-bold transition-all',
+                              active
+                                ? 'border-[#FF9800] bg-[#FF9800]/10 text-[#3E2723]'
+                                : 'border-[#3E2723]/15 text-[#3E2723]/70 hover:border-[#FF9800]/40',
+                            ].join(' ')}
+                          >
+                            {s}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
-            {/* Bundle options — real radio behaviour */}
-            <div className="flex flex-col gap-2" role="radiogroup" aria-label="Choisir la quantité">
-              {data.offers.map((offer) => {
-                const isSelected = selectedOfferId === offer.id;
-                return (
-                  <button
-                    key={offer.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={isSelected}
-                    onClick={() => setSelectedOfferId(offer.id)}
-                    className={[
-                      'relative rounded-[14px] p-2.5 flex items-center gap-2.5 cursor-pointer text-left transition-all duration-200',
-                      isSelected
-                        ? 'bg-[#FF9800]/10 border-2 border-[#3E2723] shadow-sm'
-                        : 'bg-white border border-[#3E2723]/15 hover:border-[#FF9800]/40 hover:bg-[#FF9800]/5',
-                    ].join(' ')}
-                  >
-                    {offer.badge && (
-                      <span className="absolute -top-2.5 right-3 bg-[#FF9800] text-white text-[10px] sm:text-[11px] font-medium px-2 py-[2px] rounded-full z-10 leading-none shadow-sm">
-                        {offer.badge}
-                      </span>
-                    )}
-                    <span
-                      className={[
-                        'w-4 h-4 rounded-full flex-shrink-0 flex items-center justify-center transition-colors',
-                        isSelected ? 'border-2 border-[#FF9800]' : 'border-[1.5px] border-[#3E2723]/30',
-                      ].join(' ')}
-                    >
-                      {isSelected && <span className="w-2 h-2 rounded-full bg-[#FF9800]" />}
-                    </span>
-                    <span className="flex-1 min-w-0">
-                      <span className="block text-[13px] sm:text-sm font-medium text-[#3E2723] leading-tight">{offer.title}</span>
-                      <span className="block text-[11px] sm:text-xs text-[#3E2723]/70 truncate leading-tight">{offer.subtitle}</span>
-                    </span>
-                    <span className="text-right">
-                      <span className="block text-[14px] sm:text-[15px] font-medium text-[#3E2723] leading-none mb-1">
-                        {formatFcfa(offer.price)} <span className="text-[10px] sm:text-[11px] text-[#3E2723]/60">FCFA</span>
-                      </span>
-                      <span className="block text-[11px] sm:text-xs font-medium text-[#2E7D32] leading-none">
-                        Économisez {formatFcfa(offer.savings)}
-                      </span>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+            {/* ── Offers / Upsells ── */}
+            {data.hasOffers ? (
+              <>
+                <div className="text-[11px] sm:text-xs font-medium text-[#3E2723]/70 tracking-wide mt-0.5">
+                  Choisissez votre offre :
+                </div>
+                <div className="flex flex-col gap-2" role="radiogroup" aria-label="Choisir l'offre">
+                  {data.offers.map((offer) => {
+                    const isSelected = selectedOfferId === offer.id;
+                    return (
+                      <button
+                        key={offer.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={isSelected}
+                        onClick={() => setSelectedOfferId(offer.id)}
+                        className={[
+                          'relative rounded-[14px] p-2.5 flex items-center gap-2.5 cursor-pointer text-left transition-all duration-200',
+                          isSelected
+                            ? 'bg-[#FF9800]/10 border-2 border-[#3E2723] shadow-sm'
+                            : 'bg-white border border-[#3E2723]/15 hover:border-[#FF9800]/40 hover:bg-[#FF9800]/5',
+                        ].join(' ')}
+                      >
+                        {offer.badge && (
+                          <span className="absolute -top-2.5 right-3 bg-[#FF9800] text-white text-[10px] sm:text-[11px] font-medium px-2 py-[2px] rounded-full z-10 leading-none shadow-sm">
+                            {offer.badge}
+                          </span>
+                        )}
+                        <span
+                          className={[
+                            'w-4 h-4 rounded-full flex-shrink-0 flex items-center justify-center transition-colors',
+                            isSelected ? 'border-2 border-[#FF9800]' : 'border-[1.5px] border-[#3E2723]/30',
+                          ].join(' ')}
+                        >
+                          {isSelected && <span className="w-2 h-2 rounded-full bg-[#FF9800]" />}
+                        </span>
+                        <span className="flex-1 min-w-0">
+                          <span className="block text-[13px] sm:text-sm font-medium text-[#3E2723] leading-tight">{offer.title}</span>
+                          {offer.subtitle && (
+                            <span className="block text-[11px] sm:text-xs text-[#3E2723]/70 truncate leading-tight">{offer.subtitle}</span>
+                          )}
+                        </span>
+                        <span className="text-right">
+                          <span className="block text-[14px] sm:text-[15px] font-medium text-[#3E2723] leading-none mb-1">
+                            {formatFcfa(offer.price)} <span className="text-[10px] sm:text-[11px] text-[#3E2723]/60">FCFA</span>
+                          </span>
+                          {offer.savings > 0 && (
+                            <span className="block text-[11px] sm:text-xs font-medium text-[#2E7D32] leading-none">
+                              Économisez {formatFcfa(offer.savings)}
+                            </span>
+                          )}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            ) : (
+              <div className="flex items-baseline gap-2 mt-1">
+                <span className="text-2xl sm:text-3xl font-extrabold text-[#3E2723]">
+                  {formatFcfa(data.basePrice)} <span className="text-sm font-medium text-[#3E2723]/60">FCFA</span>
+                </span>
+                {data.baseOriginalPrice && data.baseOriginalPrice > data.basePrice && (
+                  <span className="text-sm text-[#3E2723]/50 line-through">
+                    {formatFcfa(data.baseOriginalPrice)} FCFA
+                  </span>
+                )}
+              </div>
+            )}
 
             {/* Quantity & CTA */}
             <div className="flex gap-2 items-stretch mt-1">
@@ -394,7 +493,6 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
               </button>
             </div>
 
-            {/* Trust badges */}
             <div className="grid grid-cols-3 gap-1.5 mt-1">
               <TrustBadge icon={<ShieldCheck className="w-4 h-4 sm:w-5 sm:h-5 text-[#FF9800]" />} label="Paiement à la livraison" />
               <TrustBadge icon={<Truck className="w-4 h-4 sm:w-5 sm:h-5 text-[#FF9800]" />} label="Livraison 24-72h" />
@@ -403,14 +501,92 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
           </div>
         </div>
 
-        {/* Description placeholder block */}
-        <div className="mt-4 sm:mt-6 mb-4 border-[1.5px] border-dashed border-[#3E2723]/20 rounded-[14px] py-6 px-3.5 text-center bg-[#3E2723]/[0.02]">
-          <div className="text-xs sm:text-sm font-medium text-[#3E2723]/70 tracking-wide">↓ Section description & landing page</div>
-          <div className="text-[11px] sm:text-xs text-[#3E2723]/50 mt-1">Réservé · à construire séparément</div>
-        </div>
+        {/* ── Description (rendered HTML from Rich Text Editor) ── */}
+        {data.description && (
+          <div className="mt-6 sm:mt-8 mb-4 bg-white border border-[#3E2723]/10 rounded-[14px] p-4 sm:p-6">
+            <div
+              className="storefront-product-description"
+              dangerouslySetInnerHTML={{ __html: data.description }}
+            />
+            <style>{`
+              .storefront-product-description {
+                color: #3E2723;
+                font-size: 0.95rem;
+                line-height: 1.65;
+                word-break: break-word;
+              }
+              .storefront-product-description h1 {
+                font-size: 1.6rem;
+                font-weight: 800;
+                margin: 1rem 0 0.6rem;
+                line-height: 1.25;
+              }
+              .storefront-product-description h2 {
+                font-size: 1.3rem;
+                font-weight: 800;
+                margin: 1rem 0 0.5rem;
+                color: #3E2723;
+                line-height: 1.3;
+              }
+              .storefront-product-description h3 {
+                font-size: 1.1rem;
+                font-weight: 700;
+                margin: 0.75rem 0 0.4rem;
+              }
+              .storefront-product-description p { margin: 0.4rem 0 0.7rem; }
+              .storefront-product-description strong { font-weight: 700; color: #3E2723; }
+              .storefront-product-description em { font-style: italic; }
+              .storefront-product-description ul,
+              .storefront-product-description ol {
+                margin: 0.5rem 0 0.9rem;
+                padding-left: 1.4rem;
+              }
+              .storefront-product-description ul { list-style: disc; }
+              .storefront-product-description ol { list-style: decimal; }
+              .storefront-product-description li { margin: 0.25rem 0; }
+              .storefront-product-description a {
+                color: #FF9800;
+                text-decoration: underline;
+                font-weight: 600;
+              }
+              .storefront-product-description img {
+                max-width: 100%;
+                height: auto;
+                border-radius: 12px;
+                margin: 0.75rem auto;
+                display: block;
+                box-shadow: 0 4px 18px rgba(62, 39, 35, 0.08);
+              }
+              .storefront-product-description iframe,
+              .storefront-product-description div[data-youtube-video] iframe {
+                width: 100%;
+                aspect-ratio: 16 / 9;
+                height: auto;
+                border-radius: 12px;
+                margin: 0.75rem 0;
+                border: 0;
+              }
+              .storefront-product-description blockquote {
+                border-left: 4px solid #FF9800;
+                padding-left: 0.9rem;
+                margin: 0.75rem 0;
+                color: #3E2723;
+                font-style: italic;
+                background: rgba(255, 152, 0, 0.05);
+                border-radius: 0 8px 8px 0;
+                padding-top: 0.5rem;
+                padding-bottom: 0.5rem;
+              }
+              .storefront-product-description hr {
+                border: 0;
+                border-top: 1px solid rgba(62, 39, 35, 0.12);
+                margin: 1rem 0;
+              }
+            `}</style>
+          </div>
+        )}
       </div>
 
-      {/* Checkout sheet */}
       <CheckoutSheet
         open={checkoutOpen}
         onClose={() => setCheckoutOpen(false)}
