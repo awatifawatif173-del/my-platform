@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { FormEvent, useState } from 'react';
 import { useNavigate, useLocation, Navigate } from 'react-router-dom';
 import { motion } from 'motion/react';
@@ -141,14 +142,14 @@ export function LoginPage() {
 
 interface FieldProps {
   label: string;
-  icon: React.ReactNode;
+  icon: ReactNode;
   value: string;
   onChange: (v: string) => void;
   type?: string;
   placeholder?: string;
   autoComplete?: string;
   autoFocus?: boolean;
-  trailing?: React.ReactNode;
+  trailing?: ReactNode;
 }
 
 function Field({ label, icon, value, onChange, type = 'text', placeholder, autoComplete, autoFocus, trailing }: FieldProps) {

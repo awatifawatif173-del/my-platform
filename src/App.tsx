@@ -15,14 +15,11 @@ const AdminApp = lazy(() => import('./admin/AdminApp'));
 
 function ScrollToTop() {
   const { pathname } = useLocation();
-  useEffect(() => {
-    window.scrollTo(0, 0);
-  }, [pathname]);
+  useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
   return null;
 }
 
 function PublicLayout() {
-  // Start visitor tracking + pixel init for the storefront on mount
   useEffect(() => {
     startTracking();
     void initStorefrontPixels();
@@ -46,7 +43,6 @@ export default function App() {
     <BrowserRouter>
       <ScrollToTop />
       <Routes>
-        {/* Admin (isolated layout, lazy-loaded) */}
         <Route
           path="/admin/*"
           element={
@@ -55,8 +51,6 @@ export default function App() {
             </Suspense>
           }
         />
-
-        {/* Public storefront */}
         <Route element={<PublicLayout />}>
           <Route path="/" element={<HomePage />} />
           <Route path="/products/:slug" element={<ProductPage />} />

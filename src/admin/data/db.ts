@@ -3,7 +3,7 @@
  * Replaces the old localStorage orders-store.ts.
  */
 import { supabase } from '../../lib/supabase';
-import type { AdminOrder, AdminProduct, OrderStatus } from './mock';
+import type { AdminOrder, OrderStatus } from './mock';
 
 // ──────────────────────────────────────────────────────────────
 // Row types (snake_case as stored in Postgres)
@@ -36,7 +36,33 @@ interface ProductRow {
   seo_title: string;
   seo_desc: string;
   seo_slug: string;
+  colors: { name: string; hex: string }[] | null;
+  sizes: string[] | null;
+  upsells: { label: string; quantity: number; price: number }[] | null;
+  download_url: string;
   created_at: string;
+}
+
+// Full product type used across admin + storefront
+export interface Product {
+  id: string;
+  name: string;
+  image: string;
+  price: number;
+  original_price: number;
+  status: string;
+  type: string;
+  sales: number;
+  views: number;
+  sku: string;
+  description: string;
+  seo_title: string;
+  seo_desc: string;
+  seo_slug: string;
+  colors: { name: string; hex: string }[];
+  sizes: string[];
+  upsells: { label: string; quantity: number; price: number }[];
+  download_url: string;
 }
 
 // ──────────────────────────────────────────────────────────────
@@ -57,16 +83,26 @@ function rowToOrder(r: OrderRow): AdminOrder {
   };
 }
 
-function rowToProduct(r: ProductRow): AdminProduct {
+function rowToProduct(r: ProductRow): Product {
   return {
     id: r.id,
     name: r.name,
-    image: r.image,
+    image: r.image ?? '',
     price: r.price,
-    status: r.status as AdminProduct['status'],
-    type: r.type as AdminProduct['type'],
-    sales: r.sales,
-    views: r.views,
+    original_price: r.original_price ?? 0,
+    status: r.status,
+    type: r.type ?? 'physical',
+    sales: r.sales ?? 0,
+    views: r.views ?? 0,
+    sku: r.sku ?? '',
+    description: r.description ?? '',
+    seo_title: r.seo_title ?? '',
+    seo_desc: r.seo_desc ?? '',
+    seo_slug: r.seo_slug ?? '',
+    colors: r.colors ?? [],
+    sizes: r.sizes ?? [],
+    upsells: r.upsells ?? [],
+    download_url: r.download_url ?? '',
   };
 }
 
@@ -148,7 +184,7 @@ export function subscribeToOrders(onNew: (order: AdminOrder) => void): () => voi
 // ──────────────────────────────────────────────────────────────
 // PRODUCTS
 // ──────────────────────────────────────────────────────────────
-export async function fetchProducts(): Promise<AdminProduct[]> {
+export async function fetchProducts(): Promise<Product[]> {
   const { data, error } = await supabase
     .from('products')
     .select('*')
@@ -160,18 +196,7 @@ export async function fetchProducts(): Promise<AdminProduct[]> {
 
 export async function updateProductDB(
   id: string,
-  updates: {
-    name?: string;
-    image?: string;
-    price?: number;
-    original_price?: number;
-    status?: string;
-    sku?: string;
-    description?: string;
-    seo_title?: string;
-    seo_desc?: string;
-    seo_slug?: string;
-  },
+  updates: Partial<Omit<Product, 'id' | 'sales' | 'views'>>,
 ): Promise<void> {
   const { error } = await supabase.from('products').update(updates).eq('id', id);
   if (error) console.error('[db] updateProduct', error);
@@ -182,20 +207,7 @@ export async function deleteProductDB(id: string): Promise<void> {
   if (error) console.error('[db] deleteProduct', error);
 }
 
-export async function insertProductDB(p: {
-  id: string;
-  name: string;
-  image: string;
-  price: number;
-  original_price: number;
-  status: string;
-  type: string;
-  sku: string;
-  description: string;
-  seo_title: string;
-  seo_desc: string;
-  seo_slug: string;
-}): Promise<void> {
+export async function insertProductDB(p: Omit<Product, 'sales' | 'views'>): Promise<void> {
   const { error } = await supabase.from('products').insert({ ...p, sales: 0, views: 0 });
   if (error) console.error('[db] insertProduct', error);
 }

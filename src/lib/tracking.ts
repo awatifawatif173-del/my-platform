@@ -8,6 +8,7 @@
  * The admin dashboard reads `sessions` where last_seen > now()-90s
  * to determine "live" visitors and their geo locations.
  */
+/// <reference types="vite/client" />
 import { supabase } from './supabase';
 
 const SESSION_KEY = 'cauri_session_id';

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { Settings as SettingsIcon, User, Lock, Save } from 'lucide-react';
 import { Card } from '../components/ui/Card';
@@ -69,7 +70,7 @@ export function SettingsPage() {
   );
 }
 
-function SideTab({ active, onClick, icon, label }: { active: boolean; onClick: () => void; icon: React.ReactNode; label: string }) {
+function SideTab({ active, onClick, icon, label }: { active: boolean; onClick: () => void; icon: ReactNode; label: string }) {
   return (
     <li>
       <button

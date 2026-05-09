@@ -7,9 +7,8 @@ import { fetchStorefrontProductBySlug } from '../lib/storefront-products';
 import type { Product } from '../components/ProductCard';
 
 export function ProductPage() {
-  const { slug } = useParams();
+  const { slug } = useParams<{ slug: string }>();
 
-  // Cherche dans les produits avancés (lib/products.ts) — local catalog of richly-templated products
   const advancedProduct = products.find((p) => p.slug === slug || p.id === slug);
 
   const [basicProduct, setBasicProduct] = useState<Product | null>(null);
@@ -35,11 +34,7 @@ export function ProductPage() {
   }, [slug, advancedProduct]);
 
   if (advancedProduct) {
-    return (
-      <div className="pt-2 pb-8 px-2 sm:px-4">
-        <ProductTemplate product={advancedProduct} />
-      </div>
-    );
+    return <div className="pt-2 pb-8 px-2 sm:px-4"><ProductTemplate product={advancedProduct} /></div>;
   }
 
   if (loading) {
@@ -52,19 +47,16 @@ export function ProductPage() {
   }
 
   if (basicProduct) {
-    return (
-      <div className="pt-2 pb-8 px-2 sm:px-4">
-        <ProductTemplate product={basicProduct as any} />
-      </div>
-    );
+    return <div className="pt-2 pb-8 px-2 sm:px-4"><ProductTemplate product={basicProduct as any} /></div>;
   }
 
-  // Fallback si rien n'est trouvé
   return (
     <div className="min-h-[50vh] flex flex-col items-center justify-center text-center px-4">
       <h1 className="text-3xl font-extrabold text-foreground mb-4">Produit introuvable</h1>
-      <p className="text-muted mb-8">Le produit que vous cherchez n'existe pas ou n'est plus disponible.</p>
-      <a href="/collections" className="bg-primary text-white font-bold py-3 px-8 rounded-xl">Retour à la boutique</a>
+      <p className="text-muted mb-8">Ce produit n'existe pas ou n'est plus disponible.</p>
+      <a href="/collections" className="bg-primary text-white font-bold py-3 px-8 rounded-xl">
+        Retour à la boutique
+      </a>
     </div>
   );
 }

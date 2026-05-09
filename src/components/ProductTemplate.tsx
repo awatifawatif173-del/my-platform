@@ -1,3 +1,4 @@
+import type { ReactNode, FC } from 'react';
 import { useMemo, useState, useRef, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { ShieldCheck, Truck, BadgeCheck, ShoppingCart, Minus, Plus, ChevronLeft, ChevronRight } from 'lucide-react';
@@ -419,7 +420,7 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
   );
 }
 
-function TrustBadge({ icon, label }: { icon: React.ReactNode; label: string }) {
+function TrustBadge({ icon, label }: { icon: ReactNode; label: string }) {
   return (
     <div className="bg-white border border-[#3E2723]/10 rounded-lg p-1.5 flex flex-col items-center gap-1 justify-center">
       {icon}

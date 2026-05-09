@@ -1,25 +1,23 @@
-import { Component, ErrorInfo, ReactNode } from 'react';
+import { Component, type ErrorInfo, type ReactNode } from 'react';
 
-interface Props {
-  children: ReactNode;
-}
-
-interface State {
-  error: Error | null;
-}
+interface Props { children: ReactNode; }
+interface State { error: Error | null; }
 
 export class ErrorBoundary extends Component<Props, State> {
-  state: State = { error: null };
+  constructor(props: Props) {
+    super(props);
+    this.state = { error: null };
+  }
 
   static getDerivedStateFromError(error: Error): State {
     return { error };
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    console.error('[ErrorBoundary] Uncaught error:', error, info.componentStack);
+    console.error('[ErrorBoundary]', error, info.componentStack);
   }
 
-  render() {
+  render(): ReactNode {
     const { error } = this.state;
     if (error) {
       return (
@@ -33,9 +31,7 @@ export class ErrorBoundary extends Component<Props, State> {
             <details className="text-left">
               <summary className="text-xs font-bold text-red-500 cursor-pointer">Détails techniques</summary>
               <pre className="mt-2 text-[10px] text-red-400 overflow-auto p-3 rounded-lg bg-black/20 max-h-40">
-                {error.message}
-                {'\n'}
-                {error.stack}
+                {error.message}{'\n'}{error.stack}
               </pre>
             </details>
             <button
