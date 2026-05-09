@@ -12,7 +12,7 @@ import {
 } from '../data/db';
 import { RichTextEditor } from '../components/RichTextEditor';
 import { supabase } from '../../lib/supabase';
-import { generateProductWithAI } from '../lib/ai-generator';
+import { generateProductWithAI, type PipelineProgress, type PipelineStage } from '../lib/ai-generator';
 
 interface Color { name: string; hex: string; }
 interface Upsell { label: string; quantity: number; price: number; }
@@ -26,6 +26,7 @@ interface ProductFormData {
   status: 'active' | 'draft';
   type: 'physical' | 'digital';
   image: string;
+  images: string[];
   seo_title: string;
   seo_desc: string;
   seo_slug: string;
@@ -51,7 +52,7 @@ function readFileAsBase64(file: File): Promise<string> {
 
 const emptyForm = (): ProductFormData => ({
   name: '', description: '', price: '', original_price: '', sku: '',
-  status: 'active', type: 'physical', image: '',
+  status: 'active', type: 'physical', image: '', images: [],
   seo_title: '', seo_desc: '', seo_slug: '',
   has_colors: false, colors: [],
   has_sizes: false, sizes: [],
@@ -312,6 +313,7 @@ function ProductModal({
         status: i.status ?? 'active',
         type: i.type ?? 'physical',
         image: i.image ?? '',
+        images: Array.isArray(i.images) ? i.images : [],
         seo_title: i.seo_title ?? '',
         seo_desc: i.seo_desc ?? '',
         seo_slug: i.seo_slug ?? '',
@@ -331,6 +333,7 @@ function ProductModal({
   const [aiUrl, setAiUrl] = useState('');
   const [aiImage, setAiImage] = useState('');
   const [aiGenerating, setAiGenerating] = useState(false);
+  const [aiProgress, setAiProgress] = useState<PipelineProgress | null>(null);
   const imageFileRef = useRef<HTMLInputElement>(null);
   const aiImageFileRef = useRef<HTMLInputElement>(null);
 
@@ -340,8 +343,9 @@ function ProductModal({
 
   async function handleAiGenerate() {
     setAiGenerating(true);
+    setAiProgress({ stage: 'analyzing', message: 'Démarrage du pipeline visuel…', percent: 0 });
     try {
-      const result = await generateProductWithAI(aiImage, aiUrl);
+      const result = await generateProductWithAI(aiImage, aiUrl, (p) => setAiProgress(p));
       setForm((f) => ({
         ...f,
         name: result.name,
@@ -353,13 +357,17 @@ function ProductModal({
         seo_desc: result.seo_desc,
         seo_slug: result.seo_slug,
         image: result.image || f.image,
+        images: result.images && result.images.length > 0 ? result.images : f.images,
         has_upsells: result.has_upsells,
         upsells: result.upsells,
       }));
+      // Brief reveal of the success state, then jump to the physical tab so the user sees the auto-filled funnel
+      await new Promise((r) => setTimeout(r, 600));
       setMode('physical');
       setTab('info');
     } finally {
       setAiGenerating(false);
+      setAiProgress(null);
     }
   }
 
@@ -380,6 +388,7 @@ function ProductModal({
         id,
         name: form.name,
         image: form.image,
+        images: form.images,
         price: Number(form.price) || 0,
         original_price: Number(form.original_price) || 0,
         status: form.status,
@@ -518,9 +527,12 @@ function ProductModal({
             >
               {aiGenerating
                 ? <><Loader2 className="w-4 h-4 animate-spin" /> {t('products.ai.generating')}</>
-                : <><Wand2 className="w-4 h-4" /> {t('products.ai.cta')}</>
+                : <><Wand2 className="w-4 h-4" /> Générer le funnel visuel</>
               }
             </button>
+            <p className="text-[11px] text-[var(--admin-muted)] text-center font-medium leading-snug">
+              Pipeline autonome : recherche · 4 photos studio · titre/prix/offres · 3-5 bannières infographiques empilées
+            </p>
           </div>
         ) : (
           <>
@@ -577,6 +589,34 @@ function ProductModal({
                     <input ref={imageFileRef} type="file" accept="image/*" className="hidden"
                       onChange={async (e) => { const f = e.target.files?.[0]; if (f) await handleImageUpload(f); e.target.value = ''; }} />
                   </Field>
+
+                  {form.images.length > 0 && (
+                    <Field label={`Galerie (${form.images.length} image${form.images.length > 1 ? 's' : ''})`}>
+                      <div className="grid grid-cols-4 gap-2">
+                        {form.images.map((src, i) => (
+                          <div key={`${src.slice(0, 32)}-${i}`} className="relative group aspect-square rounded-xl overflow-hidden border border-[var(--admin-border)] bg-[var(--admin-input)]">
+                            <img src={src} alt={`gallery ${i + 1}`} className="w-full h-full object-cover" />
+                            <button
+                              type="button"
+                              onClick={() => set('images', form.images.filter((_, j) => j !== i))}
+                              aria-label="Retirer"
+                              className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/70 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                            {i === 0 && (
+                              <span className="absolute bottom-1 left-1 text-[9px] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#FF9800] text-white">
+                                Principale
+                              </span>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                      <p className="text-[10px] text-[var(--admin-muted)] mt-1.5 font-medium">
+                        Les images de galerie générées par l'IA s'affichent dans le carousel principal du produit.
+                      </p>
+                    </Field>
+                  )}
 
                   <Field label={t('products.modal.name')}>
                     <input type="text" value={form.name} onChange={(e) => set('name', e.target.value)}
@@ -763,6 +803,9 @@ function ProductModal({
           box-shadow: 0 0 0 3px rgba(255,152,0,0.12);
         }
       `}</style>
+      <AnimatePresence>
+        {aiGenerating && aiProgress && <DeepWorkOverlay progress={aiProgress} />}
+      </AnimatePresence>
     </motion.div>
   );
 }
@@ -833,5 +876,122 @@ function SizeInput({ onAdd, placeholder }: { onAdd: (s: string) => void; placeho
         <Plus className="w-3.5 h-3.5" />
       </button>
     </div>
+  );
+}
+
+// ──────────────────────────────────────────────────────────────
+// Deep Work — step-by-step AI pipeline progress UI
+// ──────────────────────────────────────────────────────────────
+const DEEP_WORK_STEPS: { stage: PipelineStage; label: string; sub: string }[] = [
+  { stage: 'analyzing',  label: '1. Analyse du produit',           sub: 'Audience, douleurs, angles marketing' },
+  { stage: 'gallery',    label: '2. Génération des images studio', sub: '4 photos premium 1:1' },
+  { stage: 'meta',       label: '3. Titre, prix & offres',         sub: 'Copywriting premium FCFA' },
+  { stage: 'landing',    label: '4. Landing page infographique',   sub: '3-5 bannières verticales' },
+  { stage: 'assembling', label: '5. Assemblage du funnel',         sub: 'Empilement des bannières' },
+];
+
+function stageIndex(s: PipelineStage): number {
+  const idx = DEEP_WORK_STEPS.findIndex((x) => x.stage === s);
+  if (idx >= 0) return idx;
+  if (s === 'done') return DEEP_WORK_STEPS.length;
+  return -1;
+}
+
+function DeepWorkOverlay({ progress }: { progress: PipelineProgress }) {
+  const current = stageIndex(progress.stage);
+  const isError = progress.stage === 'error';
+  const isDone = progress.stage === 'done';
+
+  return (
+    <motion.div
+      className="fixed inset-0 z-[120] flex items-center justify-center p-4"
+      style={{ background: 'rgba(0,0,0,0.78)', backdropFilter: 'blur(10px)' }}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+    >
+      <motion.div
+        className="relative w-full max-w-md bg-[var(--admin-surface)] border border-[var(--admin-border)] rounded-2xl overflow-hidden shadow-2xl"
+        initial={{ scale: 0.94, y: 12, opacity: 0 }}
+        animate={{ scale: 1, y: 0, opacity: 1 }}
+        transition={{ type: 'spring', damping: 28, stiffness: 320 }}
+      >
+        {/* Header with shimmer */}
+        <div className="relative px-6 py-5 border-b border-[var(--admin-border)] bg-gradient-to-br from-violet-500/15 via-transparent to-[#FF9800]/15 overflow-hidden">
+          <span aria-hidden="true" className="absolute -inset-x-12 -inset-y-8 bg-[radial-gradient(circle,rgba(255,152,0,0.18),transparent_60%)] cauri-shimmer pointer-events-none" />
+          <div className="relative flex items-center gap-3">
+            <span className="w-10 h-10 rounded-xl bg-gradient-to-br from-violet-500 to-[#FF9800] flex items-center justify-center text-white shadow-md">
+              <Wand2 className="w-5 h-5" />
+            </span>
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--admin-muted)]">Deep Work</p>
+              <p className="text-sm font-extrabold text-[var(--admin-text)] leading-tight">
+                {isError ? 'Pipeline incomplet' : isDone ? 'Funnel premium prêt ✨' : 'Construction du funnel visuel…'}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Progress bar */}
+        <div className="relative h-1.5 bg-[var(--admin-hover)] overflow-hidden">
+          <motion.div
+            className="absolute inset-y-0 left-0 bg-gradient-to-r from-violet-500 to-[#FF9800]"
+            initial={{ width: 0 }}
+            animate={{ width: `${Math.max(2, Math.min(100, progress.percent))}%` }}
+            transition={{ duration: 0.35, ease: 'easeOut' }}
+          />
+        </div>
+
+        {/* Steps */}
+        <div className="px-6 py-5 space-y-3">
+          {DEEP_WORK_STEPS.map((step, i) => {
+            const state =
+              isError && i === current ? 'error'
+              : i < current || isDone ? 'done'
+              : i === current ? 'active'
+              : 'pending';
+            return (
+              <div key={step.stage} className="flex items-start gap-3">
+                <div
+                  className={[
+                    'shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-[11px] font-extrabold transition-all',
+                    state === 'done'    ? 'bg-emerald-500 text-white'
+                    : state === 'active' ? 'bg-[#FF9800] text-white'
+                    : state === 'error'  ? 'bg-red-500 text-white'
+                    : 'bg-[var(--admin-hover)] text-[var(--admin-muted)] border border-[var(--admin-border)]',
+                  ].join(' ')}
+                >
+                  {state === 'done' ? <Check className="w-3.5 h-3.5" />
+                    : state === 'active' ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    : state === 'error' ? <X className="w-3.5 h-3.5" />
+                    : i + 1}
+                </div>
+                <div className="flex-1 min-w-0 pt-0.5">
+                  <p className={[
+                    'text-sm font-bold leading-tight transition-colors',
+                    state === 'pending' ? 'text-[var(--admin-muted)]' : 'text-[var(--admin-text)]',
+                    state === 'active' ? 'text-[#FF9800]' : '',
+                  ].join(' ')}>{step.label}</p>
+                  <p className="text-[11px] text-[var(--admin-muted)] mt-0.5 leading-snug">
+                    {state === 'active' && progress.detail ? progress.detail : step.sub}
+                  </p>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Footer */}
+        <div className="px-6 py-4 border-t border-[var(--admin-border)] bg-[var(--admin-hover)]/40">
+          <p className="text-[11px] text-[var(--admin-muted)] font-medium leading-snug">
+            {isError
+              ? 'Une étape a échoué — un funnel de secours a été assemblé. Vous pouvez ajuster manuellement.'
+              : isDone
+                ? 'Tous les champs sont auto-remplis. Vérifiez puis enregistrez.'
+                : 'Priorité qualité premium · Cette opération peut prendre 30-90 secondes.'}
+          </p>
+        </div>
+      </motion.div>
+    </motion.div>
   );
 }

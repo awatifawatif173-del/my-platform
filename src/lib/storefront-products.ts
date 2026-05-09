@@ -5,6 +5,7 @@ interface ProductRow {
   id: string;
   name: string;
   image: string;
+  images: string[] | null;
   price: number;
   original_price: number | null;
   status: string;
@@ -40,6 +41,7 @@ export interface StorefrontFullProduct {
   subtitle: string;
   description: string;
   image: string;
+  images: string[];
   price: number;
   originalPrice?: number;
   reviewCount: number;
@@ -76,6 +78,7 @@ function rowToFullProduct(r: ProductRow): StorefrontFullProduct {
       : '',
     description: r.description ?? '',
     image: r.image,
+    images: Array.isArray(r.images) ? r.images.filter(Boolean) : [],
     price: r.price,
     originalPrice: r.original_price ?? undefined,
     reviewCount: r.sales || 0,

@@ -25,6 +25,7 @@ interface ProductRow {
   id: string;
   name: string;
   image: string;
+  images: string[] | null;
   price: number;
   original_price: number;
   status: string;
@@ -48,6 +49,7 @@ export interface Product {
   id: string;
   name: string;
   image: string;
+  images: string[];
   price: number;
   original_price: number;
   status: string;
@@ -88,6 +90,7 @@ function rowToProduct(r: ProductRow): Product {
     id: r.id,
     name: r.name,
     image: r.image ?? '',
+    images: Array.isArray(r.images) ? r.images : [],
     price: r.price,
     original_price: r.original_price ?? 0,
     status: r.status,
@@ -194,12 +197,28 @@ export async function fetchProducts(): Promise<Product[]> {
   return (data as ProductRow[]).map(rowToProduct);
 }
 
+// PostgreSQL error code 42703 = undefined column. We retry without `images`
+// so the admin keeps working until the user runs:
+//   ALTER TABLE products ADD COLUMN images jsonb DEFAULT '[]'::jsonb;
+function isUndefinedColumnError(err: { code?: string; message?: string } | null): boolean {
+  if (!err) return false;
+  return err.code === '42703' || /column .* does not exist/i.test(err.message ?? '');
+}
+
 export async function updateProductDB(
   id: string,
   updates: Partial<Omit<Product, 'id' | 'sales' | 'views'>>,
 ): Promise<void> {
   const { error } = await supabase.from('products').update(updates).eq('id', id);
-  if (error) console.error('[db] updateProduct', error);
+  if (error) {
+    if (isUndefinedColumnError(error) && 'images' in updates) {
+      const { images: _images, ...rest } = updates;
+      const { error: retryErr } = await supabase.from('products').update(rest).eq('id', id);
+      if (retryErr) console.error('[db] updateProduct (no-images retry)', retryErr);
+      return;
+    }
+    console.error('[db] updateProduct', error);
+  }
 }
 
 export async function deleteProductDB(id: string): Promise<void> {
@@ -208,8 +227,17 @@ export async function deleteProductDB(id: string): Promise<void> {
 }
 
 export async function insertProductDB(p: Omit<Product, 'sales' | 'views'>): Promise<void> {
-  const { error } = await supabase.from('products').insert({ ...p, sales: 0, views: 0 });
-  if (error) console.error('[db] insertProduct', error);
+  const payload = { ...p, sales: 0, views: 0 };
+  const { error } = await supabase.from('products').insert(payload);
+  if (error) {
+    if (isUndefinedColumnError(error)) {
+      const { images: _images, ...rest } = payload;
+      const { error: retryErr } = await supabase.from('products').insert(rest);
+      if (retryErr) console.error('[db] insertProduct (no-images retry)', retryErr);
+      return;
+    }
+    console.error('[db] insertProduct', error);
+  }
 }
 
 // ──────────────────────────────────────────────────────────────
