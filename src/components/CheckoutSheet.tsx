@@ -3,6 +3,8 @@ import { motion, AnimatePresence } from 'motion/react';
 import { X, Truck, ShieldCheck, Loader2, Lock } from 'lucide-react';
 import { formatFcfa } from '../lib/format';
 import { ThankYouOverlay } from './ThankYouOverlay';
+import { insertOrder, insertLead } from '../admin/data/db';
+import { fireEvent } from '../lib/pixels';
 
 export interface CheckoutLineItem {
   id: string;
@@ -90,8 +92,26 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA' }: Check
     if (!isValid) return;
 
     setSubmitting(true);
-    await new Promise((r) => setTimeout(r, 900));
     const orderRef = generateOrderRef();
+    const city = form.addressCity.split(',').pop()?.trim() ?? form.addressCity;
+    // Persist order + lead to Supabase (fire-and-forget; UX not blocked)
+    void insertOrder({
+      id: orderRef,
+      date: new Date().toISOString(),
+      status: 'pending',
+      paymentStatus: 'unpaid',
+      customerName: form.fullName,
+      customerPhone: form.phone,
+      customerEmail: '',
+      market: city,
+      total,
+      items: items.map((it) => ({ name: it.name, image: it.image ?? '', qty: it.quantity })),
+    });
+    void insertLead({ name: form.fullName, phone: form.phone, city, source: 'checkout' });
+    // Fire pixel events (Lead on submit, Purchase on confirm)
+    fireEvent('Lead', { value: total, currency: currency });
+    fireEvent('Purchase', { value: total, currency: currency, content_ids: items.map((i) => i.id), num_items: items.length });
+    await new Promise((r) => setTimeout(r, 700));
     setSubmitting(false);
     setSuccess({ orderRef, total });
   }

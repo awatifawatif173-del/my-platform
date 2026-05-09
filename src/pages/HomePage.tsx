@@ -1,12 +1,11 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ShieldCheck, HeartHandshake, Truck, ArrowRight, Star, Crown, Shield } from 'lucide-react';
-import { ProductCard } from '../components/ProductCard';
+import { ProductCard, type Product } from '../components/ProductCard';
 import { FaqSection } from '../components/FaqSection';
 import { HeroCarousel } from '../components/HeroCarousel';
 import { reviewsList } from '../data';
 import { fetchFeaturedProducts, fetchStoreConfig, type StoreConfigRow } from '../lib/storefront-products';
-import type { Product } from '../components/ProductCard';
 
 const FALLBACK_DESKTOP = [
   "https://i.ibb.co/QjXQhC0n/Prompt-A-masterpiece-202604221434.jpg",
@@ -16,13 +15,24 @@ const FALLBACK_DESKTOP = [
 const FALLBACK_MOBILE = FALLBACK_DESKTOP;
 
 export function HomePage() {
-  const [featuredProducts, setFeaturedProducts] = useState<Product[]>([]);
+  const [featured, setFeatured] = useState<Product[]>([]);
+  const [loadingProducts, setLoadingProducts] = useState(true);
   const [storeConfig, setStoreConfig] = useState<StoreConfigRow | null>(null);
   const [isMobile, setIsMobile] = useState(() => window.innerWidth < 768);
 
   useEffect(() => {
-    fetchFeaturedProducts().then(setFeaturedProducts).catch(() => {});
-    fetchStoreConfig().then(setStoreConfig).catch(() => {});
+    let cancelled = false;
+    fetchFeaturedProducts()
+      .then((items) => {
+        if (!cancelled) setFeatured(items.slice(0, 6));
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingProducts(false);
+      });
+    fetchStoreConfig().then((cfg) => { if (!cancelled) setStoreConfig(cfg); }).catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -120,16 +130,29 @@ export function HomePage() {
               <span className="text-primary"> avec Soin</span>
             </h2>
             <p className="text-muted mt-3 text-sm sm:text-base max-w-xl mx-auto">
-              Chaque produit est testé, vérifié et garanti authentique. 
+              Chaque produit est testé, vérifié et garanti authentique.
               Découvrez notre sélection premium.
             </p>
           </div>
 
           {/* Grille 3 colonnes mobile / 4 à 6 colonnes desktop */}
           <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-1.5 sm:gap-3">
-            {featuredProducts.slice(0, 6).map((product) => (
-              <ProductCard key={product.id} product={product} />
-            ))}
+            {loadingProducts
+              ? Array.from({ length: 6 }).map((_, i) => (
+                  <div
+                    key={`skeleton-${i}`}
+                    className="border border-gray-200 rounded-[14px] bg-white p-1.5 flex flex-col h-full animate-pulse"
+                  >
+                    <div className="aspect-square w-full rounded-lg bg-gray-200 mb-1.5" />
+                    <div className="h-2.5 bg-gray-200 rounded mb-1" />
+                    <div className="h-2 bg-gray-100 rounded mb-1.5 w-3/4" />
+                    <div className="h-2 bg-gray-100 rounded w-1/2 mt-auto mb-1" />
+                    <div className="h-5 bg-gray-200 rounded-[8px]" />
+                  </div>
+                ))
+              : featured.map((product) => (
+                  <ProductCard key={product.id} product={product} />
+                ))}
           </div>
 
           {/* Bouton voir plus */}
@@ -155,25 +178,20 @@ export function HomePage() {
               <svg key={i} width="1000" height="64" viewBox="0 0 1000 64" xmlns="http://www.w3.org/2000/svg" className="shrink-0 fill-none" style={{ strokeWidth: 8 }}>
                 <defs>
                   <pattern id={patternId} x="0" y="0" width="60" height="60" patternUnits="userSpaceOnUse" patternTransform="rotate(30)">
-                    {/* Deep Mahogany Brown Base */}
                     <rect width="60" height="60" fill="#3E2723" />
-                    {/* Luminous Citrus Orange Abstract Cauri Silhouette */}
                     <path d="M 30 10 C 45 15, 45 45, 30 50 C 15 45, 15 15, 30 10 Z" fill="#FF9800" />
-                    {/* Inner Cauri Slit and Teeth (Mahogany over Orange) */}
                     <path d="M 30 18 L 30 42" stroke="#3E2723" strokeWidth="3" strokeLinecap="round" />
                     <path d="M 23 23 L 37 23 M 22 30 L 38 30 M 23 37 L 37 37" stroke="#3E2723" strokeWidth="2.5" strokeLinecap="round" />
-                    {/* Geometric Tribal Motifs (Orange on Mahogany) */}
                     <polygon points="10,30 13,34 10,38 7,34" fill="#FF9800" />
                     <polygon points="50,30 53,34 50,38 47,34" fill="#FF9800" />
                     <circle cx="30" cy="5" r="2.5" fill="#FF9800" />
                     <circle cx="30" cy="55" r="2.5" fill="#FF9800" />
                   </pattern>
                 </defs>
-                {/* Wavy Path using the snake texture */}
-                <path 
-                  stroke={`url(#${patternId})`} 
-                  strokeLinecap="round" 
-                  d="M0,32 Q125,56 250,32 T500,32 Q625,56 750,32 T1000,32" 
+                <path
+                  stroke={`url(#${patternId})`}
+                  strokeLinecap="round"
+                  d="M0,32 Q125,56 250,32 T500,32 Q625,56 750,32 T1000,32"
                 />
               </svg>
             );
@@ -184,7 +202,7 @@ export function HomePage() {
       {/* ── TÉMOIGNAGES (Infographie Radiale) ── */}
       <section className="bg-cauri-cream pt-8 pb-4 sm:pt-10 sm:pb-6 overflow-hidden">
         <div className="max-w-container mx-auto px-4 sm:px-6 lg:px-8">
-          
+
           <div className="text-center mb-4 sm:mb-6">
             <span className="text-[#F97316] text-[10px] sm:text-xs font-bold uppercase tracking-[0.2em]">
               L'Excellence Approuvée
@@ -194,16 +212,13 @@ export function HomePage() {
             </h2>
           </div>
 
-          {/* Wrapper for the radial infographic */}
-          <div 
+          <div
             className="relative w-full max-w-4xl mx-auto aspect-[1.8/1] sm:aspect-[2/1]"
             style={{ containerType: 'inline-size' }}
           >
-            {/* The Central Badge */}
             <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[30cqw] h-[30cqw] rounded-full bg-[#3E2723] shadow-2xl flex flex-col items-center justify-center border-[1.5cqw] border-[#F9F6F0] z-30">
               <div className="absolute inset-0 rounded-full border-[0.2cqw] border-[#F97316]/40 m-[1.5cqw]" />
               <div className="absolute inset-0 bg-[#F97316]/20 blur-[2cqw] rounded-full scale-110 pointer-events-none animate-pulse" />
-              
               <span className="text-[7cqw] drop-shadow-md relative z-10 text-[#F97316] leading-none mb-[0.5cqw]">🐚</span>
               <span className="font-extrabold text-white text-[3.5cqw] tracking-[0.1em] leading-none z-10 text-center uppercase">
                 CAURI<br/>SHOP
@@ -213,27 +228,23 @@ export function HomePage() {
               </span>
             </div>
 
-            {/* Dashed Circular Arc representing connectivity */}
             <div className="absolute w-[52cqw] h-[52cqw] top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border-[0.3cqw] border-dashed border-[#3E2723]/20 z-10" />
 
-            {/* Review Nodes */}
             {[
               { id: 0, xOffset: -21.3, yOffset: -14.9, align: 'right', review: reviewsList[0] },
               { id: 1, xOffset: -21.3, yOffset: 14.9, align: 'right', review: reviewsList[1] },
               { id: 2, xOffset: 21.3, yOffset: -14.9, align: 'left',  review: reviewsList[2] },
               { id: 3, xOffset: 21.3, yOffset: 14.9, align: 'left',  review: reviewsList[3] },
             ].map((node) => (
-              <div 
-                key={node.id} 
+              <div
+                key={node.id}
                 className="absolute z-20"
                 style={{ left: `calc(50% + ${node.xOffset}cqw)`, top: `calc(50% + ${node.yOffset}cqw)` }}
               >
-                {/* Node Dot / Marker */}
                 <div className="absolute w-[4cqw] h-[4cqw] -mt-[2cqw] -ml-[2cqw] rounded-full bg-[#F97316] border-[0.6cqw] border-[#F9F6F0] shadow-md flex items-center justify-center z-30 ring-1 ring-[#F97316]/20">
                    <span className="text-white font-bold leading-none text-[1.6cqw] uppercase">{node.review.name.charAt(0)}</span>
                 </div>
-                
-                {/* Review Context Container */}
+
                 {node.align === 'right' ? (
                   <div className="absolute right-[3.5cqw] top-1/2 -translate-y-1/2 w-[26cqw] bg-white rounded-[1.5cqw] shadow-[0_8px_30px_-4px_rgba(249,115,22,0.15)] border border-[#F97316]/30 p-[2cqw] flex flex-col items-end text-right z-20 group transition-all duration-300 hover:scale-[1.03] hover:shadow-[0_12px_40px_-4px_rgba(249,115,22,0.25)] hover:border-[#F97316]/50">
                     <div className="absolute top-1/2 -right-[0.61cqw] -translate-y-1/2 w-[1.2cqw] h-[1.2cqw] bg-white border-t border-r border-[#F97316]/30 group-hover:border-[#F97316]/50 rotate-45 transition-colors duration-300" />
@@ -264,19 +275,17 @@ export function HomePage() {
               </div>
             ))}
           </div>
-          
+
         </div>
       </section>
 
       {/* ── NOTRE HISTOIRE (LUXURY SECTION) ── */}
       <section className="py-8 sm:py-10 bg-cauri-cream relative overflow-hidden">
-        {/* Subtle Watermark (Optional) */}
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[800px] bg-[#F97316]/5 rounded-full blur-3xl pointer-events-none" />
 
         <div className="max-w-container mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8 md:gap-16 items-center">
 
-            {/* Left Column: Visual */}
             <div className="relative w-full h-[300px] md:h-[500px]">
               <div className="w-full h-full rounded-tr-[80px] rounded-bl-[80px] overflow-hidden shadow-2xl relative border-[4px] border-[#F9F6F0]">
                 <img
@@ -284,12 +293,9 @@ export function HomePage() {
                   alt="Histoire de Cauri"
                   className="object-cover w-full h-full"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#3E2723]/60 via-transparent to-transparent flex items-end p-6 md:p-8">
-                  {/* Optional: Add content in bottom left if needed */}
-                </div>
+                <div className="absolute inset-0 bg-gradient-to-t from-[#3E2723]/60 via-transparent to-transparent flex items-end p-6 md:p-8" />
               </div>
 
-              {/* Overlapping Badge */}
               <div className="absolute -bottom-6 -right-2 md:-bottom-10 md:-right-6 w-24 h-24 md:w-32 md:h-32 bg-[#3E2723] rounded-full flex flex-col items-center justify-center p-2 shadow-2xl border-4 border-[#F9F6F0] z-20">
                 <span className="text-[10px] md:text-xs text-secondary-soft mb-1 font-medium">100%</span>
                 <span className="text-[#F97316] font-extrabold text-[11px] md:text-[14px] uppercase tracking-wider text-center leading-tight">
@@ -298,7 +304,6 @@ export function HomePage() {
               </div>
             </div>
 
-            {/* Right Column: Typography */}
             <div className="flex flex-col pt-8 md:pt-0">
               <span className="text-[#F97316] text-[10px] md:text-xs font-bold uppercase tracking-[0.2em] mb-2 md:mb-3">
                 Notre Histoire
@@ -310,9 +315,7 @@ export function HomePage() {
                 Au cœur de l'Afrique, le Cauri était la première monnaie d'échange, symbolisant la confiance absolue et la richesse.
               </p>
 
-              {/* Bullets */}
               <div className="space-y-4 md:space-y-6">
-                {/* Bullet 1 */}
                 <div className="flex items-start gap-4">
                   <div className="w-10 h-10 md:w-12 md:h-12 shrink-0 rounded-full bg-[#F97316]/20 flex items-center justify-center">
                     <Shield className="w-5 h-5 md:w-6 md:h-6 text-[#3E2723]" />
@@ -325,7 +328,6 @@ export function HomePage() {
                   </div>
                 </div>
 
-                {/* Bullet 2 */}
                 <div className="flex items-start gap-4">
                   <div className="w-10 h-10 md:w-12 md:h-12 shrink-0 rounded-full bg-[#F97316]/20 flex items-center justify-center">
                     <Crown className="w-5 h-5 md:w-6 md:h-6 text-[#3E2723]" />
@@ -349,7 +351,6 @@ export function HomePage() {
 
       {/* ── FINAL CTA ── */}
       <section className="bg-primary py-8 sm:py-10 relative overflow-hidden">
-        {/* Background details */}
         <div className="absolute top-0 right-0 w-64 h-64 bg-white/5 rounded-full blur-3xl -translate-y-1/2 translate-x-1/3 pointer-events-none" />
         <div className="absolute bottom-0 left-0 w-64 h-64 bg-white/5 rounded-full blur-3xl translate-y-1/2 -translate-x-1/3 pointer-events-none" />
 
@@ -359,7 +360,7 @@ export function HomePage() {
             <span className="text-secondary">L'Excellence Africaine ?</span>
           </h2>
           <p className="text-white/80 text-base sm:text-lg mb-8 max-w-lg mx-auto">
-            Rejoignez des milliers de clients satisfaits. Paiement à la livraison, 
+            Rejoignez des milliers de clients satisfaits. Paiement à la livraison,
             garantie 30 jours. Zéro risque.
           </p>
           <Link

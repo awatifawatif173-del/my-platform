@@ -1,5 +1,5 @@
-import { useEffect, ReactNode, lazy, Suspense } from 'react';
-import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
+import { lazy, Suspense, useEffect } from 'react';
+import { BrowserRouter, Routes, Route, useLocation, Outlet } from 'react-router-dom';
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
 import { HomePage } from './pages/HomePage';
@@ -7,8 +7,10 @@ import { CollectionsPage } from './pages/CollectionsPage';
 import { AboutPage } from './pages/AboutPage';
 import { ContactPage } from './pages/ContactPage';
 import { ProductPage } from './pages/ProductPage';
+import { GeoBlock } from './components/GeoBlock';
+import { startTracking } from './lib/tracking';
+import { initStorefrontPixels } from './lib/pixels';
 
-// Admin loaded lazily so storefront bundle stays lean
 const AdminApp = lazy(() => import('./admin/AdminApp'));
 
 function ScrollToTop() {
@@ -17,40 +19,22 @@ function ScrollToTop() {
   return null;
 }
 
-function StorefrontLayout({ children }: { children: ReactNode }) {
-  return (
-    <div className="font-body bg-background text-foreground min-h-0 flex flex-col">
-      <Header />
-      <main className="flex-1">{children}</main>
-      <Footer />
-    </div>
-  );
-}
-
-function AppRoutes() {
-  const { pathname } = useLocation();
-  const isAdmin = pathname.startsWith('/admin');
-
-  if (isAdmin) {
-    return (
-      <Suspense fallback={<div className="min-h-screen bg-[#0f0f0f]" />}>
-        <Routes>
-          <Route path="/admin/*" element={<AdminApp />} />
-        </Routes>
-      </Suspense>
-    );
-  }
+function PublicLayout() {
+  useEffect(() => {
+    startTracking();
+    void initStorefrontPixels();
+  }, []);
 
   return (
-    <StorefrontLayout>
-      <Routes>
-        <Route path="/" element={<HomePage />} />
-        <Route path="/products/:slug" element={<ProductPage />} />
-        <Route path="/collections" element={<CollectionsPage />} />
-        <Route path="/about" element={<AboutPage />} />
-        <Route path="/contact" element={<ContactPage />} />
-      </Routes>
-    </StorefrontLayout>
+    <GeoBlock>
+      <div className="font-body bg-background text-foreground min-h-0 flex flex-col">
+        <Header />
+        <main className="flex-1">
+          <Outlet />
+        </main>
+        <Footer />
+      </div>
+    </GeoBlock>
   );
 }
 
@@ -58,7 +42,23 @@ export default function App() {
   return (
     <BrowserRouter>
       <ScrollToTop />
-      <AppRoutes />
+      <Routes>
+        <Route
+          path="/admin/*"
+          element={
+            <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-sm text-[#7A5C40]">Chargement…</div>}>
+              <AdminApp />
+            </Suspense>
+          }
+        />
+        <Route element={<PublicLayout />}>
+          <Route path="/" element={<HomePage />} />
+          <Route path="/products/:slug" element={<ProductPage />} />
+          <Route path="/collections" element={<CollectionsPage />} />
+          <Route path="/about" element={<AboutPage />} />
+          <Route path="/contact" element={<ContactPage />} />
+        </Route>
+      </Routes>
     </BrowserRouter>
   );
 }

@@ -1,59 +1,62 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
+import { Loader2 } from 'lucide-react';
 import { products } from '../lib/products';
-import { productsList } from '../data';
 import { ProductTemplate } from '../components/ProductTemplate';
 import { fetchStorefrontProductBySlug } from '../lib/storefront-products';
 import type { Product } from '../components/ProductCard';
 
 export function ProductPage() {
   const { slug } = useParams<{ slug: string }>();
-  const [dbProduct, setDbProduct] = useState<Product | null | undefined>(undefined); // undefined = loading
+
+  const advancedProduct = products.find((p) => p.slug === slug || p.id === slug);
+
+  const [basicProduct, setBasicProduct] = useState<Product | null>(null);
+  const [loading, setLoading] = useState(!advancedProduct);
 
   useEffect(() => {
-    if (!slug) { setDbProduct(null); return; }
+    if (advancedProduct || !slug) {
+      setLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setLoading(true);
     fetchStorefrontProductBySlug(slug)
-      .then(setDbProduct)
-      .catch(() => setDbProduct(null));
-  }, [slug]);
+      .then((p) => {
+        if (!cancelled) setBasicProduct(p);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [slug, advancedProduct]);
 
-  // While loading from Supabase, check static data first (instant render)
-  const advancedProduct = products.find((p) => p.slug === slug || p.id === slug);
-  const basicProduct = productsList.find((p) => p.id === slug);
+  if (advancedProduct) {
+    return <div className="pt-2 pb-8 px-2 sm:px-4"><ProductTemplate product={advancedProduct} /></div>;
+  }
 
-  // Supabase product takes priority once loaded
-  if (dbProduct !== undefined) {
-    if (dbProduct) {
-      return (
-        <div className="pt-2 pb-8 px-2 sm:px-4">
-          <ProductTemplate product={dbProduct as any} />
-        </div>
-      );
-    }
-    // Not found in DB — try static sources
-    if (advancedProduct) {
-      return <div className="pt-2 pb-8 px-2 sm:px-4"><ProductTemplate product={advancedProduct} /></div>;
-    }
-    if (basicProduct) {
-      return <div className="pt-2 pb-8 px-2 sm:px-4"><ProductTemplate product={basicProduct as any} /></div>;
-    }
+  if (loading) {
     return (
-      <div className="min-h-[50vh] flex flex-col items-center justify-center text-center px-4">
-        <h1 className="text-3xl font-extrabold text-foreground mb-4">Produit introuvable</h1>
-        <p className="text-muted mb-8">Ce produit n'existe pas ou n'est plus disponible.</p>
-        <a href="/collections" className="bg-primary text-white font-bold py-3 px-8 rounded-xl">
-          Retour à la boutique
-        </a>
+      <div className="min-h-[50vh] flex items-center justify-center text-muted gap-3">
+        <Loader2 className="w-5 h-5 animate-spin" />
+        <span className="text-sm font-medium">Chargement…</span>
       </div>
     );
   }
 
-  // Still loading — show static instantly if available, otherwise skeleton
-  if (advancedProduct) {
-    return <div className="pt-2 pb-8 px-2 sm:px-4"><ProductTemplate product={advancedProduct} /></div>;
-  }
   if (basicProduct) {
     return <div className="pt-2 pb-8 px-2 sm:px-4"><ProductTemplate product={basicProduct as any} /></div>;
   }
-  return <div className="min-h-[60vh] animate-pulse bg-cauri-cream" />;
+
+  return (
+    <div className="min-h-[50vh] flex flex-col items-center justify-center text-center px-4">
+      <h1 className="text-3xl font-extrabold text-foreground mb-4">Produit introuvable</h1>
+      <p className="text-muted mb-8">Ce produit n'existe pas ou n'est plus disponible.</p>
+      <a href="/collections" className="bg-primary text-white font-bold py-3 px-8 rounded-xl">
+        Retour à la boutique
+      </a>
+    </div>
+  );
 }
