@@ -357,15 +357,34 @@ export function OrdersPage() {
                 <DetailSection title={t('orders.detail.items')}>
                   <ul className="space-y-3">
                     {detailOrder.items.map((it, i) => (
-                      <li key={i} className="flex items-center gap-3">
+                      <li key={i} className="flex items-start gap-3">
                         {it.image ? (
                           <img src={it.image} alt="" className="w-12 h-12 rounded-xl object-cover shrink-0" />
                         ) : (
                           <div className="w-12 h-12 rounded-xl bg-[var(--admin-hover)] flex items-center justify-center text-xl shrink-0">🛍</div>
                         )}
                         <div className="flex-1 min-w-0">
-                          <p className="font-bold text-[var(--admin-text)] text-sm truncate">{it.name}</p>
-                          <p className="text-xs text-[var(--admin-muted)]">Qté · {it.qty}</p>
+                          <p className="font-bold text-[var(--admin-text)] text-sm leading-snug">{it.name}</p>
+                          <p className="text-xs text-[var(--admin-muted)] mt-0.5">Qté · {it.qty}</p>
+                          {(it.offer || it.color || it.size) && (
+                            <div className="flex flex-wrap gap-1 mt-1.5">
+                              {it.offer && (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FF9800]/15 text-[#FF9800]">
+                                  🛒 {it.offer}
+                                </span>
+                              )}
+                              {it.color && (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--admin-hover)] text-[var(--admin-text)]">
+                                  🎨 {it.color}
+                                </span>
+                              )}
+                              {it.size && (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--admin-hover)] text-[var(--admin-text)]">
+                                  📐 {it.size}
+                                </span>
+                              )}
+                            </div>
+                          )}
                         </div>
                       </li>
                     ))}

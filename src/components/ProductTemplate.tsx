@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { useMemo, useState, useRef, useCallback } from 'react';
+import { useMemo, useState, useRef, useCallback, useEffect } from 'react';
 import { ShieldCheck, Truck, BadgeCheck, ShoppingCart, Minus, Plus, ChevronLeft, ChevronRight } from 'lucide-react';
 import { CheckoutSheet, type CheckoutLineItem } from './CheckoutSheet';
 import { formatFcfa } from '../lib/format';
@@ -151,6 +151,20 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
     }
   }, [data.images.length]);
 
+  const ctaSectionRef = useRef<HTMLDivElement>(null);
+  const [showSticky, setShowSticky] = useState(false);
+
+  useEffect(() => {
+    const el = ctaSectionRef.current;
+    if (!el) return;
+    const obs = new IntersectionObserver(
+      ([entry]) => setShowSticky(!entry.isIntersecting),
+      { threshold: 0 },
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, []);
+
   const [selectedOfferId, setSelectedOfferId] = useState<string>(() => {
     if (data.offers.length === 0) return '';
     const preferred = data.offers.find((o) => o.badge === 'Le plus choisi');
@@ -185,6 +199,9 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
       unitPrice,
       quantity,
       image: data.images[activeImage] ?? '',
+      color: selectedColor || undefined,
+      size: selectedSize || undefined,
+      offer: selectedOffer?.title || undefined,
     },
   ];
 
@@ -350,7 +367,7 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
                             aria-pressed={active}
                             className={[
                               'w-8 h-8 rounded-full border-2 transition-all',
-                              active ? 'border-[#FF9800] ring-2 ring-[#FF9800]/30 scale-110' : 'border-[#3E2723]/15 hover:border-[#FF9800]/40',
+                              active ? 'border-[#FF9800] ring-2 ring-offset-2 ring-[#FF9800]/60 scale-110 shadow-md shadow-[#FF9800]/20' : 'border-[#3E2723]/15 hover:border-[#FF9800]/50 hover:scale-105',
                             ].join(' ')}
                             style={{ backgroundColor: c.hex }}
                           />
@@ -427,7 +444,7 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
                           {isSelected && <span className="w-2 h-2 rounded-full bg-[#FF9800]" />}
                         </span>
                         <span className="flex-1 min-w-0">
-                          <span className="block text-[13px] sm:text-sm font-medium text-[#3E2723] leading-tight">{offer.title}</span>
+                          <span className="block text-[13px] sm:text-sm font-bold text-[#3E2723] leading-tight">{offer.title}</span>
                           {offer.subtitle && (
                             <span className="block text-[11px] sm:text-xs text-[#3E2723]/70 truncate leading-tight">{offer.subtitle}</span>
                           )}
@@ -461,7 +478,7 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
             )}
 
             {/* Quantity & CTA */}
-            <div className="flex gap-2 items-stretch mt-1">
+            <div ref={ctaSectionRef} className="flex gap-2 items-stretch mt-1">
               <div className="flex items-center bg-white border border-[#3E2723]/15 rounded-xl px-1">
                 <button
                   type="button"
@@ -503,7 +520,7 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
 
         {/* ── Description (rendered HTML from Rich Text Editor) ── */}
         {data.description && (
-          <div className="mt-6 sm:mt-8 mb-4 bg-white border border-[#3E2723]/10 rounded-[14px] p-4 sm:p-6">
+          <div className="mt-6 sm:mt-8 mb-4 bg-white border border-[#3E2723]/10 rounded-[14px] overflow-hidden">
             <div
               className="storefront-product-description"
               dangerouslySetInnerHTML={{ __html: data.description }}
@@ -514,6 +531,7 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
                 font-size: 0.95rem;
                 line-height: 1.65;
                 word-break: break-word;
+                padding: 1.5rem;
               }
               .storefront-product-description h1 {
                 font-size: 1.6rem;
@@ -550,12 +568,12 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
                 font-weight: 600;
               }
               .storefront-product-description img {
-                max-width: 100%;
+                width: calc(100% + 3rem);
+                max-width: none;
                 height: auto;
-                border-radius: 12px;
-                margin: 0.75rem auto;
+                border-radius: 0;
+                margin: 0.75rem -1.5rem;
                 display: block;
-                box-shadow: 0 4px 18px rgba(62, 39, 35, 0.08);
               }
               .storefront-product-description iframe,
               .storefront-product-description div[data-youtube-video] iframe {
@@ -592,6 +610,30 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
         onClose={() => setCheckoutOpen(false)}
         items={lineItems}
       />
+
+      {/* ── Sticky Mobile Buy Button ── */}
+      {showSticky && (
+        <div className="fixed bottom-0 left-0 right-0 z-[100] px-4 py-3 bg-white/95 backdrop-blur-sm border-t border-[#3E2723]/10 shadow-[0_-4px_24px_rgba(0,0,0,0.08)] md:hidden">
+          <button
+            type="button"
+            onClick={() => {
+              ctaSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              setTimeout(() => setCheckoutOpen(true), 550);
+            }}
+            className="w-full bg-[#FF9800] text-white rounded-2xl py-3.5 text-sm font-extrabold flex items-center justify-center gap-2 cauri-sticky-cta"
+          >
+            <ShoppingCart className="w-4 h-4" />
+            Commander · {formatFcfa(lineTotal)} FCFA
+          </button>
+          <style>{`
+            @keyframes stickyCTAPulse {
+              0%, 100% { box-shadow: 0 4px 20px rgba(255,152,0,0.35); }
+              50%       { box-shadow: 0 4px 32px rgba(255,152,0,0.65), 0 0 0 6px rgba(255,152,0,0.12); }
+            }
+            .cauri-sticky-cta { animation: stickyCTAPulse 2.4s ease-in-out infinite; }
+          `}</style>
+        </div>
+      )}
     </div>
   );
 }
