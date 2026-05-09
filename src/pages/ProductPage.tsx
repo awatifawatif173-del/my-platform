@@ -3,15 +3,14 @@ import { useParams } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { products } from '../lib/products';
 import { ProductTemplate } from '../components/ProductTemplate';
-import { fetchStorefrontProductBySlug } from '../lib/storefront-products';
-import type { Product } from '../components/ProductCard';
+import { fetchStorefrontFullProductBySlug, type StorefrontFullProduct } from '../lib/storefront-products';
 
 export function ProductPage() {
   const { slug } = useParams<{ slug: string }>();
 
   const advancedProduct = products.find((p) => p.slug === slug || p.id === slug);
 
-  const [basicProduct, setBasicProduct] = useState<Product | null>(null);
+  const [dbProduct, setDbProduct] = useState<StorefrontFullProduct | null>(null);
   const [loading, setLoading] = useState(!advancedProduct);
 
   useEffect(() => {
@@ -21,9 +20,9 @@ export function ProductPage() {
     }
     let cancelled = false;
     setLoading(true);
-    fetchStorefrontProductBySlug(slug)
+    fetchStorefrontFullProductBySlug(slug)
       .then((p) => {
-        if (!cancelled) setBasicProduct(p);
+        if (!cancelled) setDbProduct(p);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -46,8 +45,8 @@ export function ProductPage() {
     );
   }
 
-  if (basicProduct) {
-    return <div className="pt-2 pb-8 px-2 sm:px-4"><ProductTemplate product={basicProduct as any} /></div>;
+  if (dbProduct) {
+    return <div className="pt-2 pb-8 px-2 sm:px-4"><ProductTemplate product={dbProduct as any} /></div>;
   }
 
   return (

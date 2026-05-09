@@ -1,7 +1,6 @@
 import { supabase } from './supabase';
 import type { Product } from '../components/ProductCard';
 
-// Extended row type with all fields we now persist
 interface ProductRow {
   id: string;
   name: string;
@@ -13,13 +12,13 @@ interface ProductRow {
   seo_slug: string | null;
   sales: number;
   views: number;
+  type: 'physical' | 'digital' | null;
   colors: { name: string; hex: string }[] | null;
   sizes: string[] | null;
   upsells: { label: string; quantity: number; price: number }[] | null;
   download_url: string | null;
 }
 
-// Store config row (used by homepage carousel + footer social links)
 export interface StoreConfigRow {
   store_name: string;
   store_desc: string;
@@ -34,18 +33,58 @@ export interface StoreConfigRow {
   featured_product_ids: string[];
 }
 
+export interface StorefrontFullProduct {
+  id: string;
+  slug: string;
+  name: string;
+  subtitle: string;
+  description: string;
+  image: string;
+  price: number;
+  originalPrice?: number;
+  reviewCount: number;
+  rating: number;
+  type: 'physical' | 'digital';
+  colors: { name: string; hex: string }[];
+  sizes: string[];
+  upsells: { label: string; quantity: number; price: number }[];
+  download_url: string;
+}
+
 function rowToProduct(r: ProductRow): Product {
   return {
     id: r.seo_slug || r.id,
     name: r.name,
     subtitle: r.description
-      ? r.description.replace(/<[^>]*>/g, '').slice(0, 80)   // strip HTML tags
+      ? r.description.replace(/<[^>]*>/g, '').slice(0, 80)
       : '',
     price: r.price,
     originalPrice: r.original_price ?? undefined,
     image: r.image,
     rating: 4.8,
     reviewCount: r.sales || 0,
+  };
+}
+
+function rowToFullProduct(r: ProductRow): StorefrontFullProduct {
+  return {
+    id: r.id,
+    slug: r.seo_slug || r.id,
+    name: r.name,
+    subtitle: r.description
+      ? r.description.replace(/<[^>]*>/g, '').slice(0, 120)
+      : '',
+    description: r.description ?? '',
+    image: r.image,
+    price: r.price,
+    originalPrice: r.original_price ?? undefined,
+    reviewCount: r.sales || 0,
+    rating: 4.8,
+    type: r.type ?? 'physical',
+    colors: Array.isArray(r.colors) ? r.colors : [],
+    sizes: Array.isArray(r.sizes) ? r.sizes : [],
+    upsells: Array.isArray(r.upsells) ? r.upsells : [],
+    download_url: r.download_url ?? '',
   };
 }
 
@@ -79,6 +118,25 @@ export async function fetchStorefrontProductBySlug(slug: string): Promise<Produc
   }
   if (res.error || !res.data) return null;
   return rowToProduct(res.data as ProductRow);
+}
+
+export async function fetchStorefrontFullProductBySlug(slug: string): Promise<StorefrontFullProduct | null> {
+  let res = await supabase
+    .from('products')
+    .select('*')
+    .eq('seo_slug', slug)
+    .eq('status', 'active')
+    .maybeSingle();
+  if (!res.data) {
+    res = await supabase
+      .from('products')
+      .select('*')
+      .eq('id', slug)
+      .eq('status', 'active')
+      .maybeSingle();
+  }
+  if (res.error || !res.data) return null;
+  return rowToFullProduct(res.data as ProductRow);
 }
 
 export async function fetchFeaturedProducts(): Promise<Product[]> {

@@ -12,8 +12,7 @@ import {
 } from '../data/db';
 import { RichTextEditor } from '../components/RichTextEditor';
 import { supabase } from '../../lib/supabase';
-
-// ─── Types ────────────────────────────────────────────────────────────────────
+import { generateProductWithAI } from '../lib/ai-generator';
 
 interface Color { name: string; hex: string; }
 interface Upsell { label: string; quantity: number; price: number; }
@@ -41,52 +40,6 @@ interface ProductFormData {
 
 type ModalMode = 'physical' | 'digital' | 'ai';
 
-// ─── AI Product Generation (architecture ready for real API) ─────────────────
-
-async function generateProductWithAI(image: string, url: string): Promise<Partial<ProductFormData>> {
-  // Swap this mock for: POST /api/generate-product { image, url } → product JSON
-  await new Promise((r) => setTimeout(r, 2000));
-
-  const raw = url
-    ? url.split('/').filter(Boolean).pop()?.replace(/[-_]/g, ' ') ?? 'Produit Premium'
-    : 'Pack Éclat Naturel';
-  const productName = raw.replace(/\b\w/g, (c) => c.toUpperCase());
-  const slug = productName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-
-  return {
-    name: productName,
-    price: '24900',
-    original_price: '35000',
-    sku: `SKU-${Date.now().toString(36).toUpperCase()}`,
-    seo_title: `${productName} | Cauri Shop`,
-    seo_slug: slug,
-    seo_desc: `Découvrez ${productName} — qualité premium, paiement à la livraison.`,
-    image,
-    description: `<div>
-<h2>✨ Pourquoi ${productName} ?</h2>
-<p>Formulé avec les meilleurs ingrédients naturels africains pour une efficacité prouvée.</p>
-<h2>🌿 Ingrédients clés</h2>
-<ul>
-  <li><strong>Karité Bio</strong> — hydratation profonde 24h</li>
-  <li><strong>Baobab</strong> — régénération cellulaire</li>
-  <li><strong>Argan</strong> — éclat et souplesse</li>
-</ul>
-<h2>📦 Ce que vous recevez</h2>
-<ul>
-  <li>1× ${productName} (50 ml)</li>
-  <li>Guide d'utilisation</li>
-  <li>Garantie satisfait ou remboursé 30 jours</li>
-</ul>
-<p><strong>🛡 Paiement à la livraison · Livraison rapide · Retour gratuit</strong></p>
-</div>`,
-    has_upsells: true,
-    upsells: [
-      { label: 'Achetez 2 — Économisez 20%', quantity: 2, price: 42000 },
-      { label: 'Pack Famille (3 unités)', quantity: 3, price: 59000 },
-    ],
-  };
-}
-
 function readFileAsBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -105,10 +58,6 @@ const emptyForm = (): ProductFormData => ({
   has_upsells: false, upsells: [],
   download_url: '',
 });
-
-// ═══════════════════════════════════════════════════════════════════════════════
-// ProductsPage
-// ═══════════════════════════════════════════════════════════════════════════════
 
 export function ProductsPage() {
   const { t } = useLocale();
@@ -135,7 +84,7 @@ export function ProductsPage() {
   }
 
   async function handleBulkDelete() {
-    if (!confirm(`Supprimer ${selected.size} produit(s) ?`)) return;
+    if (!confirm(t('products.confirmBulkDelete').replace('{count}', String(selected.size)))) return;
     await Promise.all([...selected].map(deleteProductDB));
     setProducts((p) => p.filter((x) => !selected.has(x.id)));
     setSelected(new Set());
@@ -150,14 +99,13 @@ export function ProductsPage() {
   }
 
   async function handleDelete(id: string) {
-    if (!confirm('Supprimer ce produit ?')) return;
+    if (!confirm(t('products.confirmDelete'))) return;
     await deleteProductDB(id);
     setProducts((p) => p.filter((x) => x.id !== id));
   }
 
   return (
     <div className="space-y-5">
-      {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="w-11 h-11 rounded-xl bg-violet-500/15 flex items-center justify-center">
@@ -168,7 +116,7 @@ export function ProductsPage() {
               {t('nav.products')}
             </h2>
             <p className="text-xs text-[var(--admin-muted)] font-medium">
-              {filtered.length} produit{filtered.length !== 1 ? 's' : ''}
+              {filtered.length} {t('products.count')}
             </p>
           </div>
         </div>
@@ -178,7 +126,7 @@ export function ProductsPage() {
               onClick={handleBulkDelete}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-red-600 bg-red-500/10 hover:bg-red-500/20 transition"
             >
-              <Trash2 className="w-3.5 h-3.5" /> Supprimer ({selected.size})
+              <Trash2 className="w-3.5 h-3.5" /> {t('products.delete')} ({selected.size})
             </button>
           )}
           <div className="relative">
@@ -186,7 +134,7 @@ export function ProductsPage() {
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Rechercher..."
+              placeholder={t('products.search')}
               className="h-9 pl-8 pr-3 w-44 rounded-xl bg-[var(--admin-surface)] border border-[var(--admin-border)] text-sm text-[var(--admin-text)] outline-none focus:border-[#FF9800]/50 transition"
             />
           </div>
@@ -194,12 +142,11 @@ export function ProductsPage() {
             onClick={() => setCreateOpen(true)}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-extrabold bg-gradient-to-br from-[#FF9800] to-[#E07B25] text-white shadow-md shadow-[#FF9800]/30 hover:from-[#E68A00] active:scale-95 transition"
           >
-            <Plus className="w-4 h-4" /> Ajouter
+            <Plus className="w-4 h-4" /> {t('products.add')}
           </button>
         </div>
       </div>
 
-      {/* Table */}
       <Card className="p-0 overflow-hidden">
         {loading ? (
           <div className="flex items-center justify-center py-16 gap-3 text-[var(--admin-muted)]">
@@ -209,9 +156,9 @@ export function ProductsPage() {
         ) : filtered.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 gap-3 text-[var(--admin-muted)]">
             <Package className="w-10 h-10 opacity-30" />
-            <p className="text-sm font-medium">Aucun produit trouvé</p>
+            <p className="text-sm font-medium">{t('products.empty')}</p>
             <button onClick={() => setCreateOpen(true)} className="text-xs font-bold text-[#FF9800] hover:underline">
-              Créer le premier produit
+              {t('products.createFirst')}
             </button>
           </div>
         ) : (
@@ -226,11 +173,11 @@ export function ProductsPage() {
                       className="rounded"
                     />
                   </th>
-                  <th className="p-3 text-left text-[11px] font-extrabold uppercase tracking-wider text-[var(--admin-muted)]">Produit</th>
-                  <th className="p-3 text-left text-[11px] font-extrabold uppercase tracking-wider text-[var(--admin-muted)] hidden sm:table-cell">Ventes</th>
-                  <th className="p-3 text-left text-[11px] font-extrabold uppercase tracking-wider text-[var(--admin-muted)]">Prix</th>
-                  <th className="p-3 text-left text-[11px] font-extrabold uppercase tracking-wider text-[var(--admin-muted)] hidden md:table-cell">Statut</th>
-                  <th className="p-3 text-right text-[11px] font-extrabold uppercase tracking-wider text-[var(--admin-muted)]">Actions</th>
+                  <th className="p-3 text-left text-[11px] font-extrabold uppercase tracking-wider text-[var(--admin-muted)]">{t('products.col.product')}</th>
+                  <th className="p-3 text-left text-[11px] font-extrabold uppercase tracking-wider text-[var(--admin-muted)] hidden sm:table-cell">{t('products.col.sales')}</th>
+                  <th className="p-3 text-left text-[11px] font-extrabold uppercase tracking-wider text-[var(--admin-muted)]">{t('products.col.price')}</th>
+                  <th className="p-3 text-left text-[11px] font-extrabold uppercase tracking-wider text-[var(--admin-muted)] hidden md:table-cell">{t('products.col.status')}</th>
+                  <th className="p-3 text-right text-[11px] font-extrabold uppercase tracking-wider text-[var(--admin-muted)]">{t('products.col.actions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--admin-border)]">
@@ -263,7 +210,7 @@ export function ProductsPage() {
                       </td>
                       <td className="p-3">
                         <span className="text-sm font-bold text-[var(--admin-text)]">
-                          {Number(p.price).toLocaleString('fr-FR')} FCFA
+                          {Number(p.price).toLocaleString('fr-FR')} {t('common.fcfa')}
                         </span>
                       </td>
                       <td className="p-3 hidden md:table-cell">
@@ -273,14 +220,14 @@ export function ProductsPage() {
                             ? 'bg-emerald-500/10 text-emerald-600'
                             : 'bg-[var(--admin-hover)] text-[var(--admin-muted)]',
                         ].join(' ')}>
-                          {p.status === 'active' ? 'Actif' : 'Brouillon'}
+                          {p.status === 'active' ? t('products.status.active') : t('products.status.draft')}
                         </span>
                       </td>
                       <td className="p-3">
                         <div className="flex items-center justify-end gap-1">
                           <button
                             onClick={() => toggleFeatured(p.id)}
-                            title={isFeatured ? 'Retirer des vedettes' : 'Mettre en vedette'}
+                            title={t('products.toggleFeatured')}
                             className={['p-1.5 rounded-lg transition-all', isFeatured ? 'text-amber-400' : 'text-[var(--admin-muted)] hover:text-amber-400'].join(' ')}
                           >
                             <Star className={['w-3.5 h-3.5', isFeatured ? 'fill-current' : ''].join(' ')} />
@@ -289,7 +236,7 @@ export function ProductsPage() {
                             href={`/products/${(p as any).seo_slug || p.id}`}
                             target="_blank"
                             rel="noopener noreferrer"
-                            title="Voir sur le store"
+                            title={t('products.viewOnStore')}
                             className="p-1.5 rounded-lg text-[var(--admin-muted)] hover:text-[var(--admin-text)] transition-all"
                           >
                             <Eye className="w-3.5 h-3.5" />
@@ -297,12 +244,14 @@ export function ProductsPage() {
                           <button
                             onClick={() => setEditProduct(p)}
                             className="p-1.5 rounded-lg text-[var(--admin-muted)] hover:text-[var(--admin-text)] transition-all"
+                            title={t('products.edit')}
                           >
                             <Edit2 className="w-3.5 h-3.5" />
                           </button>
                           <button
                             onClick={() => handleDelete(p.id)}
                             className="p-1.5 rounded-lg text-[var(--admin-muted)] hover:text-red-500 transition-all"
+                            title={t('products.delete')}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -320,7 +269,7 @@ export function ProductsPage() {
       <AnimatePresence>
         {createOpen && (
           <ProductModal
-            title="Nouveau produit"
+            title={t('products.modal.newTitle')}
             onClose={() => setCreateOpen(false)}
             onSave={(p) => { setProducts((prev) => [p, ...prev]); setCreateOpen(false); }}
           />
@@ -330,7 +279,7 @@ export function ProductsPage() {
       <AnimatePresence>
         {editProduct && (
           <ProductModal
-            title="Modifier le produit"
+            title={t('products.modal.editTitle')}
             initial={editProduct}
             onClose={() => setEditProduct(null)}
             onSave={(p) => { setProducts((prev) => prev.map((x) => x.id === p.id ? p : x)); setEditProduct(null); }}
@@ -341,10 +290,6 @@ export function ProductsPage() {
   );
 }
 
-// ═══════════════════════════════════════════════════════════════════════════════
-// ProductModal — centered overlay, premium animated
-// ═══════════════════════════════════════════════════════════════════════════════
-
 function ProductModal({
   title, initial, onClose, onSave,
 }: {
@@ -353,6 +298,7 @@ function ProductModal({
   onClose: () => void;
   onSave: (p: Product) => void;
 }) {
+  const { t } = useLocale();
   const [mode, setMode] = useState<ModalMode>('physical');
   const [form, setForm] = useState<ProductFormData>(() => {
     if (initial) {
@@ -396,7 +342,20 @@ function ProductModal({
     setAiGenerating(true);
     try {
       const result = await generateProductWithAI(aiImage, aiUrl);
-      setForm((f) => ({ ...f, ...result }));
+      setForm((f) => ({
+        ...f,
+        name: result.name,
+        description: result.description,
+        price: String(result.price),
+        original_price: String(result.original_price),
+        sku: result.sku,
+        seo_title: result.seo_title,
+        seo_desc: result.seo_desc,
+        seo_slug: result.seo_slug,
+        image: result.image || f.image,
+        has_upsells: result.has_upsells,
+        upsells: result.upsells,
+      }));
       setMode('physical');
       setTab('info');
     } finally {
@@ -451,21 +410,23 @@ function ProductModal({
   return (
     <motion.div
       className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      style={{ background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(4px)' }}
+      style={{ background: 'rgba(0, 0, 0, 0.65)', backdropFilter: 'blur(6px)' }}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
       <motion.div
-        className="relative w-full max-w-2xl max-h-[90vh] overflow-hidden rounded-2xl bg-[var(--admin-card)] border border-[var(--admin-border)] shadow-2xl flex flex-col"
+        className="relative w-full max-w-2xl max-h-[90vh] overflow-hidden rounded-2xl bg-[var(--admin-surface)] border border-[var(--admin-border)] flex flex-col"
+        style={{
+          boxShadow: '0 25px 70px -15px rgba(0, 0, 0, 0.55), 0 10px 30px -10px rgba(0, 0, 0, 0.35)',
+        }}
         initial={{ opacity: 0, scale: 0.93, y: 24 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.93, y: 24 }}
         transition={{ type: 'spring', stiffness: 360, damping: 28 }}
       >
-        {/* Modal header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--admin-border)] shrink-0">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--admin-border)] shrink-0 bg-[var(--admin-surface)]">
           <h3 className="text-base font-extrabold text-[var(--admin-text)]">{title}</h3>
           <button
             onClick={onClose}
@@ -475,13 +436,12 @@ function ProductModal({
           </button>
         </div>
 
-        {/* Mode selector — create only */}
         {!initial && (
-          <div className="flex gap-1.5 px-5 pt-4 shrink-0">
+          <div className="flex gap-1.5 px-5 pt-4 shrink-0 bg-[var(--admin-surface)]">
             {([
-              { key: 'physical' as const, label: '📦 Physique' },
-              { key: 'digital' as const, label: '💾 Digital' },
-              { key: 'ai' as const, label: '✨ Générer avec IA' },
+              { key: 'physical' as const, label: `📦 ${t('products.modal.tabPhysical')}` },
+              { key: 'digital' as const, label: `💾 ${t('products.modal.tabDigital')}` },
+              { key: 'ai' as const, label: `✨ ${t('products.modal.tabAi')}` },
             ]).map(({ key, label }) => (
               <button
                 key={key}
@@ -499,20 +459,19 @@ function ProductModal({
           </div>
         )}
 
-        {/* ── AI panel ── */}
         {mode === 'ai' ? (
-          <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+          <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4 bg-[var(--admin-surface)]">
             <div className="rounded-xl bg-gradient-to-br from-violet-500/10 to-[#FF9800]/10 border border-violet-500/20 p-4">
-              <p className="text-sm font-extrabold text-[var(--admin-text)] mb-1">✨ Génération IA de page produit</p>
+              <p className="text-sm font-extrabold text-[var(--admin-text)] mb-1">{t('products.ai.title')}</p>
               <p className="text-xs text-[var(--admin-muted)]">
-                Uploadez une image et/ou collez un URL. L'IA génère titre, prix et description HTML structurée complète.
+                {t('products.ai.subtitle')}
               </p>
             </div>
 
-            <Field label="Image du produit (depuis votre PC)">
+            <Field label={t('products.ai.image')}>
               <div
                 onClick={() => aiImageFileRef.current?.click()}
-                className="border-2 border-dashed border-[var(--admin-border)] hover:border-[#FF9800]/50 rounded-xl p-6 cursor-pointer transition-colors text-center"
+                className="border-2 border-dashed border-[var(--admin-border)] hover:border-[#FF9800]/50 rounded-xl p-6 cursor-pointer transition-colors text-center bg-[var(--admin-input)]"
               >
                 {aiImage ? (
                   <div className="relative inline-block">
@@ -528,8 +487,8 @@ function ProductModal({
                 ) : (
                   <>
                     <Upload className="w-8 h-8 mx-auto text-[var(--admin-muted)] mb-2" />
-                    <p className="text-xs text-[var(--admin-muted)] font-medium">Cliquez pour uploader</p>
-                    <p className="text-[10px] text-[var(--admin-muted)] mt-0.5">JPG, PNG, WEBP</p>
+                    <p className="text-xs text-[var(--admin-muted)] font-medium">{t('products.modal.imageUpload')}</p>
+                    <p className="text-[10px] text-[var(--admin-muted)] mt-0.5">{t('products.modal.imageFormats')}</p>
                   </>
                 )}
               </div>
@@ -537,7 +496,7 @@ function ProductModal({
                 onChange={async (e) => { const f = e.target.files?.[0]; if (f) await handleAiImageUpload(f); e.target.value = ''; }} />
             </Field>
 
-            <Field label="URL du produit (Shopify, AliExpress, Amazon…)">
+            <Field label={t('products.ai.url')}>
               <div className="relative">
                 <Link2 className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--admin-muted)]" />
                 <input type="url" value={aiUrl} onChange={(e) => setAiUrl(e.target.value)}
@@ -548,7 +507,7 @@ function ProductModal({
             {!aiImage && !aiUrl && (
               <div className="flex items-center gap-2 text-xs text-amber-600 bg-amber-500/10 rounded-xl p-3">
                 <AlertTriangle className="w-4 h-4 shrink-0" />
-                Fournissez au moins une image ou un URL.
+                {t('products.ai.warn')}
               </div>
             )}
 
@@ -558,20 +517,18 @@ function ProductModal({
               className="w-full py-3 rounded-xl text-sm font-extrabold bg-gradient-to-br from-violet-500 to-[#FF9800] text-white shadow-md hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 transition"
             >
               {aiGenerating
-                ? <><Loader2 className="w-4 h-4 animate-spin" /> Génération en cours…</>
-                : <><Wand2 className="w-4 h-4" /> Générer la page produit</>
+                ? <><Loader2 className="w-4 h-4 animate-spin" /> {t('products.ai.generating')}</>
+                : <><Wand2 className="w-4 h-4" /> {t('products.ai.cta')}</>
               }
             </button>
           </div>
         ) : (
-          /* ── Physical / Digital form ── */
           <>
-            {/* Tabs */}
-            <div className="flex gap-0 px-5 pt-3 border-b border-[var(--admin-border)] shrink-0">
+            <div className="flex gap-0 px-5 pt-3 border-b border-[var(--admin-border)] shrink-0 bg-[var(--admin-surface)]">
               {([
-                { key: 'info' as const, label: 'Infos' },
-                { key: 'variants' as const, label: 'Variantes & Upsells' },
-                { key: 'seo' as const, label: 'SEO' },
+                { key: 'info' as const, label: t('products.modal.tabInfo') },
+                { key: 'variants' as const, label: t('products.modal.tabVariants') },
+                { key: 'seo' as const, label: t('products.modal.tabSeo') },
               ]).map(({ key, label }) => (
                 <button
                   key={key}
@@ -588,22 +545,21 @@ function ProductModal({
               ))}
             </div>
 
-            <div className="flex-1 overflow-y-auto px-5 py-4">
+            <div className="flex-1 overflow-y-auto px-5 py-4 bg-[var(--admin-surface)]">
               {tab === 'info' && (
                 <div className="space-y-4">
-                  {/* Image upload */}
-                  <Field label="Image principale (depuis votre PC)">
+                  <Field label={t('products.modal.imageMain')}>
                     <div
                       onClick={() => imageFileRef.current?.click()}
-                      className="border-2 border-dashed border-[var(--admin-border)] hover:border-[#FF9800]/50 rounded-xl p-4 cursor-pointer transition-colors"
+                      className="border-2 border-dashed border-[var(--admin-border)] hover:border-[#FF9800]/50 rounded-xl p-4 cursor-pointer transition-colors bg-[var(--admin-input)]"
                     >
                       {form.image ? (
                         <div className="flex items-center gap-3">
                           <img src={form.image} alt="preview" className="w-16 h-16 rounded-xl object-cover" />
                           <div>
-                            <p className="text-xs font-bold text-[var(--admin-text)]">Image chargée</p>
+                            <p className="text-xs font-bold text-[var(--admin-text)]">{t('products.modal.imageLoaded')}</p>
                             <button type="button" onClick={(e) => { e.stopPropagation(); set('image', ''); }}
-                              className="text-[10px] text-red-500 hover:underline mt-0.5">Supprimer</button>
+                              className="text-[10px] text-red-500 hover:underline mt-0.5">{t('products.modal.remove')}</button>
                           </div>
                         </div>
                       ) : (
@@ -612,8 +568,8 @@ function ProductModal({
                             <Upload className="w-5 h-5 text-[var(--admin-muted)]" />
                           </div>
                           <div>
-                            <p className="text-xs font-bold text-[var(--admin-text)]">Uploader depuis votre PC</p>
-                            <p className="text-[10px] text-[var(--admin-muted)]">JPG, PNG, WEBP</p>
+                            <p className="text-xs font-bold text-[var(--admin-text)]">{t('products.modal.imageUpload')}</p>
+                            <p className="text-[10px] text-[var(--admin-muted)]">{t('products.modal.imageFormats')}</p>
                           </div>
                         </div>
                       )}
@@ -622,47 +578,47 @@ function ProductModal({
                       onChange={async (e) => { const f = e.target.files?.[0]; if (f) await handleImageUpload(f); e.target.value = ''; }} />
                   </Field>
 
-                  <Field label="Nom du produit">
+                  <Field label={t('products.modal.name')}>
                     <input type="text" value={form.name} onChange={(e) => set('name', e.target.value)}
-                      placeholder="Ex: Pack Éclat Naturel" className="admin-input" />
+                      placeholder={t('products.modal.namePh')} className="admin-input" />
                   </Field>
 
-                  <Field label="Description (éditeur riche)">
+                  <Field label={t('products.modal.descRich')}>
                     <RichTextEditor
                       value={form.description}
                       onChange={(v) => set('description', v)}
-                      placeholder="Décrivez votre produit — images, vidéos, HTML…"
+                      placeholder={t('products.modal.descPh')}
                     />
                   </Field>
 
                   <div className="grid grid-cols-2 gap-3">
-                    <Field label="Prix (FCFA)">
+                    <Field label={t('products.price')}>
                       <input type="number" value={form.price} onChange={(e) => set('price', e.target.value)}
                         placeholder="24900" className="admin-input" />
                     </Field>
-                    <Field label="Prix barré (FCFA)">
+                    <Field label={t('products.originalPrice')}>
                       <input type="number" value={form.original_price} onChange={(e) => set('original_price', e.target.value)}
                         placeholder="35000" className="admin-input" />
                     </Field>
                   </div>
 
                   <div className="grid grid-cols-2 gap-3">
-                    <Field label="SKU">
+                    <Field label={t('products.sku')}>
                       <input type="text" value={form.sku} onChange={(e) => set('sku', e.target.value)}
-                        placeholder="SKU-001" className="admin-input" />
+                        placeholder={t('products.modal.skuPh')} className="admin-input" />
                     </Field>
-                    <Field label="Statut">
+                    <Field label={t('products.col.status')}>
                       <select value={form.status} onChange={(e) => set('status', e.target.value as 'active' | 'draft')} className="admin-input">
-                        <option value="active">Actif</option>
-                        <option value="draft">Brouillon</option>
+                        <option value="active">{t('products.modal.statusActive')}</option>
+                        <option value="draft">{t('products.modal.statusDraft')}</option>
                       </select>
                     </Field>
                   </div>
 
                   {form.type === 'digital' && (
-                    <Field label="Lien de téléchargement">
+                    <Field label={t('products.modal.downloadUrl')}>
                       <input type="url" value={form.download_url} onChange={(e) => set('download_url', e.target.value)}
-                        placeholder="https://..." className="admin-input" />
+                        placeholder={t('products.modal.downloadUrlPh')} className="admin-input" />
                     </Field>
                   )}
                 </div>
@@ -670,7 +626,7 @@ function ProductModal({
 
               {tab === 'variants' && (
                 <div className="space-y-4">
-                  <VariantSection label="Couleurs" emoji="🎨" enabled={form.has_colors} onToggle={(v) => set('has_colors', v)}>
+                  <VariantSection label={t('products.variants.colors')} emoji="🎨" enabled={form.has_colors} onToggle={(v) => set('has_colors', v)}>
                     <div className="space-y-2">
                       {form.colors.map((c, i) => (
                         <div key={i} className="flex items-center gap-2">
@@ -684,7 +640,7 @@ function ProductModal({
                             type="text"
                             value={c.name}
                             onChange={(e) => { const n = [...form.colors]; n[i] = { ...n[i], name: e.target.value }; set('colors', n); }}
-                            placeholder="Ex: Noir" className="admin-input flex-1 text-xs"
+                            placeholder={t('products.variants.colorPh')} className="admin-input flex-1 text-xs"
                           />
                           <button onClick={() => set('colors', form.colors.filter((_, j) => j !== i))}
                             className="p-1.5 text-red-500 hover:bg-red-500/10 rounded-lg transition">
@@ -693,15 +649,15 @@ function ProductModal({
                         </div>
                       ))}
                       <button onClick={() => set('colors', [...form.colors, { name: '', hex: '#FF9800' }])}
-                        className="text-xs font-bold text-[#FF9800] hover:underline">+ Ajouter une couleur</button>
+                        className="text-xs font-bold text-[#FF9800] hover:underline">{t('products.variants.colorAdd')}</button>
                     </div>
                   </VariantSection>
 
-                  <VariantSection label="Tailles" emoji="📐" enabled={form.has_sizes} onToggle={(v) => set('has_sizes', v)}>
+                  <VariantSection label={t('products.variants.sizes')} emoji="📐" enabled={form.has_sizes} onToggle={(v) => set('has_sizes', v)}>
                     <div className="space-y-2">
                       <div className="flex flex-wrap gap-2">
                         {form.sizes.map((s, i) => (
-                          <span key={i} className="inline-flex items-center gap-1 px-2.5 py-1 bg-[var(--admin-surface)] border border-[var(--admin-border)] rounded-lg text-xs font-bold text-[var(--admin-text)]">
+                          <span key={i} className="inline-flex items-center gap-1 px-2.5 py-1 bg-[var(--admin-input)] border border-[var(--admin-border)] rounded-lg text-xs font-bold text-[var(--admin-text)]">
                             {s}
                             <button onClick={() => set('sizes', form.sizes.filter((_, j) => j !== i))} className="text-[var(--admin-muted)] hover:text-red-500 ml-0.5">
                               <X className="w-3 h-3" />
@@ -709,28 +665,28 @@ function ProductModal({
                           </span>
                         ))}
                       </div>
-                      <SizeInput onAdd={(s) => set('sizes', [...form.sizes, s])} />
+                      <SizeInput onAdd={(s) => set('sizes', [...form.sizes, s])} placeholder={t('products.variants.sizePh')} />
                     </div>
                   </VariantSection>
 
-                  <VariantSection label="Offres Upsell" emoji="🚀" enabled={form.has_upsells} onToggle={(v) => set('has_upsells', v)}>
+                  <VariantSection label={t('products.variants.upsells')} emoji="🚀" enabled={form.has_upsells} onToggle={(v) => set('has_upsells', v)}>
                     <div className="space-y-2">
                       {form.upsells.map((u, i) => (
                         <div key={i} className="flex items-center gap-2">
                           <input
                             type="text" value={u.label}
                             onChange={(e) => { const n = [...form.upsells]; n[i] = { ...n[i], label: e.target.value }; set('upsells', n); }}
-                            placeholder="Ex: Achetez 2 — économisez 20%" className="admin-input flex-1 text-xs"
+                            placeholder={t('products.variants.upsellPh')} className="admin-input flex-1 text-xs"
                           />
                           <input
                             type="number" value={u.quantity}
                             onChange={(e) => { const n = [...form.upsells]; n[i] = { ...n[i], quantity: Number(e.target.value) }; set('upsells', n); }}
-                            placeholder="Qté" className="admin-input w-16 text-xs"
+                            placeholder={t('products.variants.upsellQty')} className="admin-input w-16 text-xs"
                           />
                           <input
                             type="number" value={u.price}
                             onChange={(e) => { const n = [...form.upsells]; n[i] = { ...n[i], price: Number(e.target.value) }; set('upsells', n); }}
-                            placeholder="FCFA" className="admin-input w-24 text-xs"
+                            placeholder={t('common.fcfa')} className="admin-input w-24 text-xs"
                           />
                           <button onClick={() => set('upsells', form.upsells.filter((_, j) => j !== i))}
                             className="p-1.5 text-red-500 hover:bg-red-500/10 rounded-lg transition">
@@ -739,7 +695,7 @@ function ProductModal({
                         </div>
                       ))}
                       <button onClick={() => set('upsells', [...form.upsells, { label: '', quantity: 2, price: 0 }])}
-                        className="text-xs font-bold text-[#FF9800] hover:underline">+ Ajouter une offre</button>
+                        className="text-xs font-bold text-[#FF9800] hover:underline">{t('products.variants.upsellAdd')}</button>
                     </div>
                   </VariantSection>
                 </div>
@@ -747,20 +703,20 @@ function ProductModal({
 
               {tab === 'seo' && (
                 <div className="space-y-3">
-                  <Field label="Meta title">
+                  <Field label={t('products.modal.metaTitle')}>
                     <input type="text" value={form.seo_title} onChange={(e) => set('seo_title', e.target.value)}
-                      placeholder="Titre SEO" className="admin-input" />
+                      className="admin-input" />
                   </Field>
-                  <Field label="Meta description">
+                  <Field label={t('products.modal.metaDesc')}>
                     <textarea value={form.seo_desc} onChange={(e) => set('seo_desc', e.target.value)}
-                      rows={3} placeholder="Description SEO…" className="admin-input resize-none" />
+                      rows={3} className="admin-input resize-none" />
                   </Field>
-                  <Field label="Slug URL">
+                  <Field label={t('products.modal.slug')}>
                     <input type="text" value={form.seo_slug} onChange={(e) => set('seo_slug', e.target.value)}
-                      placeholder="mon-produit" className="admin-input" />
+                      placeholder={t('products.modal.slugPh')} className="admin-input" />
                   </Field>
                   {(form.seo_slug || form.name) && (
-                    <div className="rounded-xl bg-[var(--admin-surface)] border border-[var(--admin-border)] p-3 text-xs">
+                    <div className="rounded-xl bg-[var(--admin-input)] border border-[var(--admin-border)] p-3 text-xs">
                       <p className="text-[#1a73e8] font-medium truncate">
                         caurishop.com/products/{form.seo_slug || form.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}
                       </p>
@@ -772,10 +728,9 @@ function ProductModal({
               )}
             </div>
 
-            {/* Footer */}
             <div className="flex items-center justify-end gap-3 px-5 py-4 border-t border-[var(--admin-border)] bg-[var(--admin-surface)] shrink-0">
               <button onClick={onClose} className="px-4 py-2 rounded-xl text-sm font-bold text-[var(--admin-text-soft)] hover:bg-[var(--admin-hover)] transition">
-                Annuler
+                {t('products.modal.cancel')}
               </button>
               <button
                 onClick={handleSave}
@@ -783,7 +738,7 @@ function ProductModal({
                 className="inline-flex items-center gap-2 px-5 py-2 rounded-xl text-sm font-extrabold bg-gradient-to-br from-[#FF9800] to-[#E07B25] text-white shadow-md shadow-[#FF9800]/30 hover:from-[#E68A00] disabled:opacity-60 active:scale-95 transition"
               >
                 {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
-                {saving ? 'Sauvegarde…' : 'Enregistrer'}
+                {saving ? t('products.modal.saving') : t('products.modal.save')}
               </button>
             </div>
           </>
@@ -800,8 +755,9 @@ function ProductModal({
           color: var(--admin-text);
           font-size: 0.875rem;
           outline: none;
-          transition: border-color 0.15s;
+          transition: border-color 0.15s, box-shadow 0.15s;
         }
+        .admin-input::placeholder { color: var(--admin-muted); }
         .admin-input:focus {
           border-color: rgba(255,152,0,0.5);
           box-shadow: 0 0 0 3px rgba(255,152,0,0.12);
@@ -810,8 +766,6 @@ function ProductModal({
     </motion.div>
   );
 }
-
-// ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -826,8 +780,8 @@ function VariantSection({
   label, emoji, enabled, onToggle, children,
 }: { label: string; emoji: string; enabled: boolean; onToggle: (v: boolean) => void; children: ReactNode }) {
   return (
-    <div className="rounded-xl border border-[var(--admin-border)] overflow-hidden">
-      <div className="flex items-center justify-between px-4 py-3 bg-[var(--admin-surface)]">
+    <div className="rounded-xl border border-[var(--admin-border)] overflow-hidden bg-[var(--admin-input)]">
+      <div className="flex items-center justify-between px-4 py-3">
         <span className="text-sm font-extrabold text-[var(--admin-text)]">{emoji} {label}</span>
         <ToggleSwitch enabled={enabled} onToggle={onToggle} />
       </div>
@@ -840,7 +794,7 @@ function VariantSection({
             transition={{ duration: 0.18 }}
             className="overflow-hidden"
           >
-            <div className="px-4 py-3 border-t border-[var(--admin-border)]">{children}</div>
+            <div className="px-4 py-3 border-t border-[var(--admin-border)] bg-[var(--admin-surface)]">{children}</div>
           </motion.div>
         )}
       </AnimatePresence>
@@ -861,7 +815,7 @@ function ToggleSwitch({ enabled, onToggle }: { enabled: boolean; onToggle: (v: b
   );
 }
 
-function SizeInput({ onAdd }: { onAdd: (s: string) => void }) {
+function SizeInput({ onAdd, placeholder }: { onAdd: (s: string) => void; placeholder: string }) {
   const [val, setVal] = useState('');
   return (
     <div className="flex gap-2">
@@ -869,7 +823,7 @@ function SizeInput({ onAdd }: { onAdd: (s: string) => void }) {
         type="text" value={val}
         onChange={(e) => setVal(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter' && val.trim()) { onAdd(val.trim()); setVal(''); e.preventDefault(); } }}
-        placeholder="XS, S, M… (Entrée pour valider)"
+        placeholder={placeholder}
         className="admin-input text-xs flex-1"
       />
       <button
