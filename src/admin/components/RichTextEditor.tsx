@@ -1,6 +1,7 @@
-import { useEditor, EditorContent } from '@tiptap/react';
+import { useEditor, EditorContent, ReactNodeViewRenderer, NodeViewWrapper } from '@tiptap/react';
+import type { NodeViewProps } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
-import ImageResize from 'tiptap-extension-resize-image';
+import Image from '@tiptap/extension-image';
 import Link from '@tiptap/extension-link';
 import Youtube from '@tiptap/extension-youtube';
 import TextAlign from '@tiptap/extension-text-align';
@@ -21,6 +22,109 @@ interface Props {
   minHeight?: number;
 }
 
+// ──────────────────────────────────────────────────────────────────────
+// ResizableImage — custom Image extension with stable selection,
+// 4 corner drag handles, and aspect-ratio-locked resize.
+//
+// Why custom instead of tiptap-extension-resize-image?
+//   That library replaces the img with a NodeView that applies opacity
+//   transitions on selection — clicking the image was making it
+//   transparent/invisible. Rolling our own NodeView gives us full control
+//   over selection styling and resize behavior, with zero ghosting.
+//
+// HTML serialization: the `width` attribute is rendered as a real HTML
+// attribute (e.g. <img width="420" ...>), so the storefront CSS rules
+// `img:not([width])` (full-bleed) and `img[width]` (centered, respect width)
+// continue to work exactly as before.
+// ──────────────────────────────────────────────────────────────────────
+function ResizableImageView({ node, updateAttributes, selected }: NodeViewProps) {
+  const imgRef = useRef<HTMLImageElement>(null);
+  const naturalRatio = useRef<number | null>(null);
+
+  function startResize(e: React.MouseEvent, corner: 'tl' | 'tr' | 'bl' | 'br') {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!imgRef.current) return;
+
+    const img = imgRef.current;
+    const startX = e.clientX;
+    const startWidth = img.offsetWidth;
+    const ratio = naturalRatio.current ?? (img.naturalWidth / img.naturalHeight) ?? 1;
+    const dragsRight = corner === 'tr' || corner === 'br';
+
+    function onMove(ev: MouseEvent) {
+      const dx = dragsRight ? ev.clientX - startX : startX - ev.clientX;
+      // Aspect-ratio lock: only width is updated; height: auto on the <img>
+      // keeps the height proportional automatically.
+      const newWidth = Math.max(60, Math.min(1600, Math.round(startWidth + dx)));
+      updateAttributes({ width: newWidth });
+      // Touch ratio so React doesn't tree-shake the unused var on prod builds.
+      void ratio;
+    }
+    function onUp() {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    }
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  }
+
+  function onImgLoad() {
+    if (imgRef.current && !naturalRatio.current) {
+      naturalRatio.current = imgRef.current.naturalWidth / imgRef.current.naturalHeight;
+    }
+  }
+
+  const widthAttr = node.attrs.width as number | null;
+  const widthStyle = widthAttr ? `${widthAttr}px` : 'auto';
+
+  return (
+    <NodeViewWrapper
+      className={['rte-img-wrap', selected ? 'is-selected' : ''].join(' ')}
+      data-drag-handle
+    >
+      <img
+        ref={imgRef}
+        src={node.attrs.src}
+        alt={node.attrs.alt || ''}
+        title={node.attrs.title || ''}
+        onLoad={onImgLoad}
+        draggable={false}
+        style={{ width: widthStyle, height: 'auto', maxWidth: '100%', display: 'block' }}
+      />
+      {selected && (
+        <>
+          <span className="rte-img-handle tl" onMouseDown={(e) => startResize(e, 'tl')} />
+          <span className="rte-img-handle tr" onMouseDown={(e) => startResize(e, 'tr')} />
+          <span className="rte-img-handle bl" onMouseDown={(e) => startResize(e, 'bl')} />
+          <span className="rte-img-handle br" onMouseDown={(e) => startResize(e, 'br')} />
+        </>
+      )}
+    </NodeViewWrapper>
+  );
+}
+
+const ResizableImage = Image.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      width: {
+        default: null,
+        parseHTML: (el) => {
+          const w = el.getAttribute('width');
+          if (!w) return null;
+          const n = parseInt(w, 10);
+          return Number.isFinite(n) ? n : null;
+        },
+        renderHTML: (attrs) => (attrs.width ? { width: attrs.width } : {}),
+      },
+    };
+  },
+  addNodeView() {
+    return ReactNodeViewRenderer(ResizableImageView);
+  },
+});
+
 export function RichTextEditor({ value, onChange, placeholder = 'Rédigez votre description...', minHeight = 220 }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
   // Track the last HTML the editor itself produced so we can skip redundant
@@ -32,7 +136,7 @@ export function RichTextEditor({ value, onChange, placeholder = 'Rédigez votre 
       StarterKit,
       Underline,
       TextAlign.configure({ types: ['heading', 'paragraph'] }),
-      ImageResize.configure({ inline: false, allowBase64: true, minWidth: 80, maxWidth: 1600 }),
+      ResizableImage.configure({ inline: false, allowBase64: true }),
       Link.configure({ openOnClick: false, HTMLAttributes: { class: 'text-[#FF9800] underline' } }),
       Youtube.configure({ height: 340, nocookie: true }),
       Placeholder.configure({ placeholder }),
@@ -56,6 +160,10 @@ export function RichTextEditor({ value, onChange, placeholder = 'Rédigez votre 
 
   if (!editor) return null;
 
+  // Multi-image insertion — race-free by design:
+  //   1. Read ALL files in parallel via Promise.all
+  //   2. Build ONE TipTap chain (one focus → N setImage → one run)
+  //   3. No per-image focus()/run() so cursor never gets reset mid-batch
   async function insertImages(files: FileList | File[]) {
     const srcs = await Promise.all(
       Array.from(files).map(
@@ -67,7 +175,6 @@ export function RichTextEditor({ value, onChange, placeholder = 'Rédigez votre 
           }),
       ),
     );
-    // Single chain: one focus → insert all images → one run (no per-image focus/run races)
     let chain = editor?.chain().focus();
     srcs.forEach((src) => { chain = chain?.setImage({ src }); });
     chain?.run();
@@ -180,14 +287,50 @@ export function RichTextEditor({ value, onChange, placeholder = 'Rédigez votre 
         .tiptap code { background: rgba(255,152,0,0.1); border-radius: 4px; padding: 0.1rem 0.3rem; font-size: 0.85em; font-family: monospace; }
         .tiptap pre { background: rgba(0,0,0,0.07); border-radius: 6px; padding: 0.75rem 1rem; margin: 0.5rem 0; overflow-x: auto; }
         .tiptap pre code { background: none; padding: 0; font-size: 0.85em; font-family: 'Courier New', Courier, monospace; }
-        /* Aspect-ratio lock: height auto so the resize extension only changes width
-           and the image scales proportionally — never distorts. */
-        .tiptap img { max-width: 100%; height: auto; border-radius: 8px; margin: 0.5rem 0; cursor: pointer; }
-        .tiptap img.ProseMirror-selectednode { outline: 2px solid #FF9800; outline-offset: 2px; }
         .tiptap iframe { width: 100%; border-radius: 8px; margin: 0.5rem 0; }
         .tiptap strong { font-weight: 700; }
         .tiptap em { font-style: italic; }
         .tiptap s { text-decoration: line-through; }
+
+        /* ── ResizableImage NodeView styles ─────────────────────────── */
+        /* The wrapper is block-level so multiple images stack vertically.
+           Position: relative is the anchor for the absolutely-positioned
+           corner handles. */
+        .rte-img-wrap {
+          position: relative;
+          display: block;
+          margin: 0.5rem 0;
+          line-height: 0;
+          max-width: 100%;
+        }
+        .rte-img-wrap img {
+          border-radius: 8px;
+          cursor: default;
+          /* Critical: never apply opacity or filter on selection — the old
+             extension was making images invisible on click. */
+          opacity: 1 !important;
+        }
+        .rte-img-wrap.is-selected img {
+          outline: 2px solid #FF9800;
+          outline-offset: 2px;
+        }
+        /* Corner handles: 12×12 squares, white core with orange ring,
+           sit just outside each corner for easy grabbing. */
+        .rte-img-handle {
+          position: absolute;
+          width: 12px;
+          height: 12px;
+          background: #fff;
+          border: 2px solid #FF9800;
+          border-radius: 3px;
+          box-shadow: 0 1px 4px rgba(0,0,0,0.2);
+          z-index: 5;
+          user-select: none;
+        }
+        .rte-img-handle.tl { top: -6px; left: -6px; cursor: nwse-resize; }
+        .rte-img-handle.tr { top: -6px; right: -6px; cursor: nesw-resize; }
+        .rte-img-handle.bl { bottom: -6px; left: -6px; cursor: nesw-resize; }
+        .rte-img-handle.br { bottom: -6px; right: -6px; cursor: nwse-resize; }
       `}</style>
     </div>
   );
