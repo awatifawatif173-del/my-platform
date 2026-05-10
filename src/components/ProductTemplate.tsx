@@ -567,7 +567,7 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
 
         {/* ── Description (rendered HTML from Rich Text Editor) ── */}
         {data.description && (
-          <div className="mt-6 sm:mt-8 mb-4 bg-white border border-[#3E2723]/10 rounded-[14px] overflow-hidden">
+          <div className="mt-6 sm:mt-8 mb-4 bg-white border-y sm:border border-[#3E2723]/10 sm:rounded-[14px] overflow-hidden -mx-3.5 sm:mx-0">
             <div
               ref={descRef}
               className="storefront-product-description"
@@ -684,6 +684,16 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
                 border: 0;
                 border-top: 1px solid rgba(62, 39, 35, 0.12);
                 margin: 1rem 0;
+              }
+              /* ── Mobile: all images go edge-to-edge regardless of any desktop resize ── */
+              @media (max-width: 639px) {
+                .storefront-product-description img {
+                  width: 100% !important;
+                  max-width: 100% !important;
+                  height: auto !important;
+                  margin-left: 0 !important;
+                  margin-right: 0 !important;
+                }
               }
             `}</style>
           </div>
