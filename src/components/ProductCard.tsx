@@ -1,5 +1,6 @@
-import React, { type ReactNode, type FC } from 'react';
+import { type FC } from 'react';
 import { Link } from 'react-router-dom';
+import { prefetchProduct } from '../lib/storefront-products';
 
 export interface Product {
   id: string;
@@ -15,14 +16,18 @@ export interface Product {
 
 export const ProductCard: FC<{ product: Product }> = ({ product }) => {
   return (
-    <Link 
-      to={`/products/${product.id}`} 
+    <Link
+      to={`/products/${product.id}`}
+      onPointerEnter={() => prefetchProduct(product.id)}
+      onTouchStart={() => prefetchProduct(product.id)}
       className="group border border-gray-200 rounded-[14px] bg-white p-1.5 flex flex-col h-full relative cursor-pointer hover:scale-[1.03] hover:shadow-[0_10px_20px_rgba(0,0,0,0.08)] hover:border-[#FF9800] transition-all duration-300 ease-out"
     >
       {/* ── IMAGE AREA ── */}
       <img
         src={product.image}
         alt={product.name}
+        loading="lazy"
+        decoding="async"
         className="aspect-square w-full rounded-lg object-cover mb-1.5"
       />
 

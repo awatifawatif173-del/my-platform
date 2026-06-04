@@ -29,7 +29,19 @@ export const config = {
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? '';
 const SUPABASE_KEY = process.env.VITE_SUPABASE_ANON_KEY ?? '';
 
+// "Open to the whole world" sentinels. If any enabled market row uses one of
+// these codes, geo-blocking is bypassed entirely (everyone, incl. VPN, gets in).
+const WORLDWIDE_ALIASES = new Set(['WW', 'ALL', '*', 'WORLDWIDE', 'GLOBAL', 'WORLD']);
+
+// Tiny edge-instance cache so we don't hit Supabase on every single request.
+// 30s keeps market changes near-instant while cutting latency for visitors.
+const CACHE_TTL_MS = 30_000;
+let cache: { codes: string[]; ts: number } | null = null;
+
 async function getEnabledCountries(): Promise<string[]> {
+  if (cache && Date.now() - cache.ts < CACHE_TTL_MS) {
+    return cache.codes;
+  }
   if (!SUPABASE_URL || !SUPABASE_KEY) {
     return []; // No credentials → fail-open
   }
@@ -42,23 +54,22 @@ async function getEnabledCountries(): Promise<string[]> {
           apikey: SUPABASE_KEY,
           Authorization: `Bearer ${SUPABASE_KEY}`,
           'Content-Type': 'application/json',
-          'Cache-Control': 'no-cache, no-store, must-revalidate',
-          Pragma: 'no-cache',
         },
-        cache: 'no-store',
       },
     );
 
     if (!res.ok) {
       console.error(`[geo-middleware] Supabase error ${res.status}`);
-      return []; // fail-open on DB error
+      return cache?.codes ?? []; // fail-open on DB error
     }
 
     const rows = (await res.json()) as { country_code: string }[];
-    return rows.map((r) => r.country_code.toUpperCase());
+    const codes = rows.map((r) => r.country_code.toUpperCase());
+    cache = { codes, ts: Date.now() };
+    return codes;
   } catch (err) {
     console.error('[geo-middleware] fetch failed:', err);
-    return []; // fail-open on network error
+    return cache?.codes ?? []; // fail-open on network error
   }
 }
 
@@ -180,6 +191,11 @@ export default async function middleware(req: Request): Promise<Response | undef
 
   // If no markets are configured, the store is open to everyone
   if (enabled.length === 0) {
+    return undefined;
+  }
+
+  // Worldwide mode → open to everyone (incl. VPN), skip the country check.
+  if (enabled.some((c) => WORLDWIDE_ALIASES.has(c))) {
     return undefined;
   }
 

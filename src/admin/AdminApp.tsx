@@ -1,4 +1,4 @@
-import { ReactNode } from 'react';
+import { ReactNode, useEffect } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { ThemeProvider } from './contexts/ThemeContext';
@@ -26,7 +26,24 @@ function RequireAuth({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
+/**
+ * Load the Arabic admin fonts (Tajawal + Cairo) only once the admin is open.
+ * The storefront — which is always French/LTR — never pays for this download.
+ */
+function useArabicAdminFonts() {
+  useEffect(() => {
+    const id = 'admin-arabic-fonts';
+    if (document.getElementById(id)) return;
+    const link = document.createElement('link');
+    link.id = id;
+    link.rel = 'stylesheet';
+    link.href = 'https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&family=Cairo:wght@400;600;700;800;900&display=swap';
+    document.head.appendChild(link);
+  }, []);
+}
+
 export default function AdminApp() {
+  useArabicAdminFonts();
   return (
     <ErrorBoundary>
       <ThemeProvider>

@@ -3,6 +3,22 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <!-- Speed: warm up the connections we hit first (fonts + image CDNs) so
+         they're ready before the bundle requests them. Big win on slow links. -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="preconnect" href="https://i.ibb.co" />
+    <link rel="dns-prefetch" href="https://images.unsplash.com" />
+
+    <!-- Storefront fonts only (LTR). Loaded via <link> (not CSS @import) so the
+         browser discovers them immediately and renders text with swap. The
+         heavier Arabic admin fonts are loaded lazily, only inside the admin. -->
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800;900&family=DM+Sans:wght@400;500;600;700;800&display=swap"
+    />
+
     <title>Cauri SHOP | L'Excellence Africaine · Boutique Premium</title>
     <meta name="description" content="Cauri SHOP — La boutique premium d'Afrique. Produits authentiques de qualité mondiale. Paiement à la livraison. Garantie 30 jours. Zéro risque." />
     <meta name="theme-color" content="#5C3317" />
@@ -49,14 +65,12 @@
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
     <script>
-      window.addEventListener('load', () => { setTimeout(() => {
+      /* Fallback only: main.tsx removes the loader the instant React mounts.
+         This just guarantees it's gone if the module fails to execute. */
+      window.addEventListener('load', () => {
         const loader = document.getElementById('loading-screen');
-        if (loader) {
-          loader.style.opacity = '0';
-          loader.style.transition = 'opacity 0.5s ease';
-          setTimeout(() => loader.remove(), 500);
-        }
-      }, 500)});
+        if (loader) loader.remove();
+      });
     </script>
   </body>
 </html>
