@@ -1,51 +1,93 @@
 import { ReactNode, useEffect, useState } from 'react';
-import { Globe, Loader2 } from 'lucide-react';
+import { Globe } from 'lucide-react';
 import { getVisitorGeo } from '../lib/tracking';
-import { fetchEnabledMarkets } from '../admin/data/markets';
+import { fetchEnabledMarkets, isWorldwideEnabled } from '../admin/data/markets';
 
 type State = 'checking' | 'allowed' | 'blocked';
 
+const CACHE_KEY = 'cauri_geo_allowed';
+const GEO_TIMEOUT_MS = 2500;
+
 /**
- * Wraps the storefront. Fetches visitor IP country and the enabled markets,
- * blocks if visitor is outside activated markets.
+ * Wraps the storefront and enforces the merchant's geo rules — but is built to
+ * be FAST and fail-open so a slow/blocked IP lookup never stalls the store.
  *
- * Defaults to ALLOWED if either lookup fails (no false negatives at launch).
+ * Speed strategy (in order):
+ *  1. If a previous "allowed" decision is cached for this session → render
+ *     instantly, no network at all.
+ *  2. Fetch the (fast) Supabase markets list FIRST. If the store is open to
+ *     everyone (no markets) or Worldwide mode is ON, allow immediately and
+ *     NEVER call the slow external IP-geolocation API.
+ *  3. Only when specific countries are restricted do we look up the visitor's
+ *     country — and even then we race it against a short timeout and fail-open.
+ *
+ * The Vercel edge middleware is the real, zero-latency enforcement layer; this
+ * client check is a secondary safety net, so failing open here is correct.
  */
 export function GeoBlock({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<State>('checking');
+  const [state, setState] = useState<State>(() => {
+    try {
+      return sessionStorage.getItem(CACHE_KEY) === '1' ? 'allowed' : 'checking';
+    } catch {
+      return 'checking';
+    }
+  });
   const [country, setCountry] = useState<string>('');
 
   useEffect(() => {
+    // Decide exactly once on mount. If a prior "allowed" decision is cached,
+    // we're already showing the store — nothing to do.
+    try {
+      if (sessionStorage.getItem(CACHE_KEY) === '1') return;
+    } catch { /* ignore */ }
     let cancelled = false;
+
+    const allow = () => {
+      if (cancelled) return;
+      try { sessionStorage.setItem(CACHE_KEY, '1'); } catch { /* ignore */ }
+      setState('allowed');
+    };
+
     (async () => {
       try {
-        const [geo, markets] = await Promise.all([getVisitorGeo(), fetchEnabledMarkets()]);
+        const markets = await fetchEnabledMarkets();
         if (cancelled) return;
 
-        // Empty markets list = no restriction (open store)
-        if (!markets || markets.length === 0) { setState('allowed'); return; }
+        // Open store (no markets) OR Worldwide mode → allow everyone instantly.
+        if (!markets || markets.length === 0 || isWorldwideEnabled(markets)) {
+          allow();
+          return;
+        }
+
+        // Restricted: we now need the visitor's country. Race the lookup against
+        // a short timeout so a slow IP API can't freeze the store — fail open.
+        const geo = await Promise.race([
+          getVisitorGeo(),
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), GEO_TIMEOUT_MS)),
+        ]);
+        if (cancelled) return;
 
         const cc = (geo?.country_code ?? '').toUpperCase();
-        setCountry(cc);
-        if (!cc) { setState('allowed'); return; }
+        if (!cc) { allow(); return; } // unknown country → fail open
 
-        const allowed = markets.some((m) => m.country_code.toUpperCase() === cc);
-        setState(allowed ? 'allowed' : 'blocked');
+        setCountry(cc);
+        const ok = markets.some((m) => m.country_code.toUpperCase() === cc);
+        if (ok) { allow(); return; }
+        setState('blocked');
       } catch {
-        if (!cancelled) setState('allowed');
+        allow();
       }
     })();
+
     return () => { cancelled = true; };
+    // Runs once on mount; the cache check above handles the already-allowed case.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  if (state === 'checking') {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <Loader2 className="w-6 h-6 animate-spin text-[#FF9800]" />
-      </div>
-    );
-  }
-
+  // Optimistic + fast: render the store immediately and only swap to the block
+  // screen if the visitor is *confirmed* outside the allowed markets. The Vercel
+  // edge middleware already blocks restricted visitors before any HTML loads, so
+  // this client check is a safety net — never a reason to delay first paint.
   if (state === 'blocked') {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background px-6">

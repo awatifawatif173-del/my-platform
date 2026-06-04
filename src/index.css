@@ -1,4 +1,7 @@
-@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800;900&family=DM+Sans:wght@400;500;600;700;800&family=Tajawal:wght@400;500;700;800;900&family=Cairo:wght@400;600;700;800;900&display=swap');
+/* Storefront fonts (Playfair Display + DM Sans) are loaded via <link> in
+   index.html for faster discovery. The Arabic admin fonts (Tajawal + Cairo)
+   are loaded lazily inside the admin shell only — see src/admin/AdminApp.tsx —
+   so the storefront never downloads them. */
 @import "tailwindcss";
 
 /* ──────────────────────────────────────────────────

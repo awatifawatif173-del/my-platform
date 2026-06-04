@@ -53,6 +53,14 @@ export interface StorefrontFullProduct {
   download_url: string;
 }
 
+/**
+ * Columns needed to render a product *card* in a list. We deliberately omit the
+ * (potentially huge) HTML `description`, `images`, `colors`, etc. so collection
+ * and home grids download kilobytes instead of megabytes — critical on weak
+ * connections. The full record is fetched lazily on the product page.
+ */
+const LIST_COLUMNS = 'id,name,image,price,original_price,sales,seo_slug';
+
 function rowToProduct(r: ProductRow): Product {
   return {
     id: r.seo_slug || r.id,
@@ -91,82 +99,121 @@ function rowToFullProduct(r: ProductRow): StorefrontFullProduct {
   };
 }
 
+// ──────────────────────────────────────────────────────────────
+// Lightweight in-memory caches (per page-load) to make repeat
+// navigations and product prefetch instant. Short TTL keeps data fresh.
+// ──────────────────────────────────────────────────────────────
+const TTL_MS = 60_000;
+type Cached<T> = { data: T; ts: number };
+const fresh = (c: Cached<unknown> | undefined): boolean => !!c && Date.now() - c.ts < TTL_MS;
+
+let listCache: Cached<Product[]> | undefined;
+let storeConfigCache: Cached<StoreConfigRow | null> | undefined;
+let featuredCache: Cached<Product[]> | undefined;
+const fullProductCache = new Map<string, StorefrontFullProduct | null>();
+const inflightFull = new Map<string, Promise<StorefrontFullProduct | null>>();
+
 export async function fetchStorefrontProducts(): Promise<Product[]> {
+  if (fresh(listCache)) return listCache!.data;
   const { data, error } = await supabase
     .from('products')
-    .select('*')
+    .select(LIST_COLUMNS)
     .eq('status', 'active')
     .order('created_at', { ascending: false });
   if (error) {
     console.error('[storefront] fetchProducts', error);
-    return [];
+    return listCache?.data ?? [];
   }
-  return (data as ProductRow[]).map(rowToProduct);
+  const mapped = (data as ProductRow[]).map(rowToProduct);
+  listCache = { data: mapped, ts: Date.now() };
+  return mapped;
 }
 
 export async function fetchStorefrontProductBySlug(slug: string): Promise<Product | null> {
-  let res = await supabase
-    .from('products')
-    .select('*')
-    .eq('seo_slug', slug)
-    .eq('status', 'active')
-    .maybeSingle();
-  if (!res.data) {
-    res = await supabase
-      .from('products')
-      .select('*')
-      .eq('id', slug)
-      .eq('status', 'active')
-      .maybeSingle();
-  }
-  if (res.error || !res.data) return null;
-  return rowToProduct(res.data as ProductRow);
+  const full = await fetchStorefrontFullProductBySlug(slug);
+  if (!full) return null;
+  return {
+    id: full.slug,
+    name: full.name,
+    subtitle: full.subtitle.slice(0, 80),
+    price: full.price,
+    originalPrice: full.originalPrice,
+    image: full.image,
+    rating: full.rating,
+    reviewCount: full.reviewCount,
+  };
 }
 
 export async function fetchStorefrontFullProductBySlug(slug: string): Promise<StorefrontFullProduct | null> {
-  let res = await supabase
-    .from('products')
-    .select('*')
-    .eq('seo_slug', slug)
-    .eq('status', 'active')
-    .maybeSingle();
-  if (!res.data) {
-    res = await supabase
+  if (fullProductCache.has(slug)) return fullProductCache.get(slug)!;
+  const existing = inflightFull.get(slug);
+  if (existing) return existing;
+
+  const promise = (async () => {
+    // Match by SEO slug first (the common case). Only fall back to matching by
+    // raw id when nothing was found — this avoids comparing a non-uuid slug
+    // against a uuid `id` column, which Postgres would reject.
+    let res = await supabase
       .from('products')
       .select('*')
-      .eq('id', slug)
+      .eq('seo_slug', slug)
       .eq('status', 'active')
       .maybeSingle();
-  }
-  if (res.error || !res.data) return null;
-  return rowToFullProduct(res.data as ProductRow);
+    if (!res.data && !res.error) {
+      res = await supabase
+        .from('products')
+        .select('*')
+        .eq('id', slug)
+        .eq('status', 'active')
+        .maybeSingle();
+    }
+    const result = res.data ? rowToFullProduct(res.data as ProductRow) : null;
+    fullProductCache.set(slug, result);
+    inflightFull.delete(slug);
+    return result;
+  })();
+
+  inflightFull.set(slug, promise);
+  return promise;
+}
+
+/** Warm the cache for a product so navigating to it is instant. Fire-and-forget. */
+export function prefetchProduct(slug: string): void {
+  if (!slug || fullProductCache.has(slug) || inflightFull.has(slug)) return;
+  void fetchStorefrontFullProductBySlug(slug).catch(() => {});
 }
 
 export async function fetchFeaturedProducts(): Promise<Product[]> {
-  const cfg = await supabase
-    .from('store_config')
-    .select('featured_product_ids')
-    .maybeSingle();
-  const ids = (cfg.data?.featured_product_ids as string[] | null) ?? [];
+  if (fresh(featuredCache)) return featuredCache!.data;
+  const cfg = await fetchStoreConfig();
+  const ids = cfg?.featured_product_ids ?? [];
+  let result: Product[];
   if (ids.length === 0) {
-    return fetchStorefrontProducts().then((all) => all.slice(0, 6));
+    result = (await fetchStorefrontProducts()).slice(0, 6);
+  } else {
+    const { data, error } = await supabase
+      .from('products')
+      .select(LIST_COLUMNS)
+      .in('id', ids)
+      .eq('status', 'active');
+    result = error || !data
+      ? (await fetchStorefrontProducts()).slice(0, 6)
+      : (data as ProductRow[]).map(rowToProduct);
   }
-  const { data, error } = await supabase
-    .from('products')
-    .select('*')
-    .in('id', ids)
-    .eq('status', 'active');
-  if (error || !data) return fetchStorefrontProducts().then((all) => all.slice(0, 6));
-  return (data as ProductRow[]).map(rowToProduct);
+  featuredCache = { data: result, ts: Date.now() };
+  return result;
 }
 
 export async function fetchStoreConfig(): Promise<StoreConfigRow | null> {
+  if (fresh(storeConfigCache)) return storeConfigCache!.data;
   const { data, error } = await supabase
     .from('store_config')
     .select('*')
     .maybeSingle();
-  if (error || !data) return null;
-  return {
+  if (error || !data) {
+    return storeConfigCache?.data ?? null;
+  }
+  const cfg: StoreConfigRow = {
     store_name: data.store_name ?? 'Cauri Shop',
     store_desc: data.store_desc ?? '',
     logo_url: data.logo_url ?? '',
@@ -180,4 +227,6 @@ export async function fetchStoreConfig(): Promise<StoreConfigRow | null> {
       : Array.isArray(data.hero_images) ? data.hero_images : [],
     featured_product_ids: Array.isArray(data.featured_product_ids) ? data.featured_product_ids : [],
   };
+  storeConfigCache = { data: cfg, ts: Date.now() };
+  return cfg;
 }

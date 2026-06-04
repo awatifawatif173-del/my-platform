@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { ArrowLeft, Check, Globe, Loader2, Save, Search, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Card } from '../components/ui/Card';
-import { fetchMarkets, setMarketEnabled } from '../data/markets';
+import { fetchMarkets, setMarketEnabled, setWorldwide, isWorldwideCode } from '../data/markets';
 import { useLocale } from '../contexts/LocaleContext';
 
 const ALL_COUNTRIES = [
@@ -172,13 +172,23 @@ export function MarketsPage() {
   const [query, setQuery] = useState('');
   const [enabled, setEnabled] = useState<Set<string>>(new Set());
   const [initialEnabled, setInitialEnabled] = useState<Set<string>>(new Set());
+  const [worldwide, setWorldwideState] = useState(false);
+  const [initialWorldwide, setInitialWorldwide] = useState(false);
 
   useEffect(() => {
     fetchMarkets()
       .then((mkts) => {
-        const codes = new Set(mkts.filter((m) => m.enabled).map((m) => m.country_code.toUpperCase()));
+        const ww = mkts.some((m) => m.enabled && isWorldwideCode(m.country_code));
+        // Real country codes only — never surface the worldwide sentinel as a country.
+        const codes = new Set(
+          mkts
+            .filter((m) => m.enabled && !isWorldwideCode(m.country_code))
+            .map((m) => m.country_code.toUpperCase()),
+        );
         setEnabled(codes);
         setInitialEnabled(new Set(codes));
+        setWorldwideState(ww);
+        setInitialWorldwide(ww);
       })
       .catch(console.error)
       .finally(() => setLoading(false));
@@ -200,10 +210,20 @@ export function MarketsPage() {
     setSaved(false);
   }
 
+  function toggleWorldwide() {
+    setWorldwideState((w) => !w);
+    setSaved(false);
+  }
+
   async function handleSave() {
     setSaving(true);
-    const allCodes = new Set([...enabled, ...initialEnabled]);
     const ops: Promise<void>[] = [];
+
+    if (worldwide !== initialWorldwide) {
+      ops.push(setWorldwide(worldwide));
+    }
+
+    const allCodes = new Set([...enabled, ...initialEnabled]);
     for (const code of allCodes) {
       const wasEnabled = initialEnabled.has(code);
       const isEnabled = enabled.has(code);
@@ -216,12 +236,16 @@ export function MarketsPage() {
     }
     await Promise.all(ops);
     setInitialEnabled(new Set(enabled));
+    setInitialWorldwide(worldwide);
     setSaving(false);
     setSaved(true);
     setTimeout(() => setSaved(false), 3000);
   }
 
-  const hasChanges = [...enabled].some((c) => !initialEnabled.has(c)) || [...initialEnabled].some((c) => !enabled.has(c));
+  const hasChanges =
+    worldwide !== initialWorldwide ||
+    [...enabled].some((c) => !initialEnabled.has(c)) ||
+    [...initialEnabled].some((c) => !enabled.has(c));
 
   if (loading) {
     return (
@@ -248,7 +272,58 @@ export function MarketsPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-4 items-start">
+      {/* ── Worldwide master switch ── */}
+      <Card padded={false}>
+        <button
+          type="button"
+          onClick={toggleWorldwide}
+          className={[
+            'w-full flex items-center gap-4 p-4 sm:p-5 text-left transition-colors rounded-[inherit]',
+            worldwide ? 'bg-[#FF9800]/8' : 'hover:bg-[var(--admin-hover)]',
+          ].join(' ')}
+          aria-pressed={worldwide}
+        >
+          <div
+            className={[
+              'w-12 h-12 rounded-2xl flex items-center justify-center text-2xl shrink-0 transition-all',
+              worldwide ? 'bg-gradient-to-br from-[#FF9800] to-[#E07B25] shadow-md shadow-[#FF9800]/30 scale-105' : 'bg-[var(--admin-hover)]',
+            ].join(' ')}
+          >
+            🌍
+          </div>
+          <div className="flex-1 min-w-0">
+            <p className="text-sm sm:text-base font-extrabold text-[var(--admin-text)]">{t('markets.worldwideTitle')}</p>
+            <p className="text-[11px] sm:text-xs text-[var(--admin-muted)] font-medium leading-relaxed mt-0.5">{t('markets.worldwideDesc')}</p>
+          </div>
+          {/* iOS-style switch */}
+          <span
+            className={[
+              'relative w-12 h-7 rounded-full shrink-0 transition-colors duration-300',
+              worldwide ? 'bg-[#FF9800]' : 'bg-[var(--admin-border)]',
+            ].join(' ')}
+          >
+            <span
+              className={[
+                'absolute top-0.5 left-0.5 w-6 h-6 rounded-full bg-white shadow-md transition-transform duration-300',
+                worldwide ? 'translate-x-5' : 'translate-x-0',
+              ].join(' ')}
+            />
+          </span>
+        </button>
+        {worldwide && (
+          <div className="px-4 sm:px-5 pb-4 -mt-1">
+            <div className="flex items-center gap-2 text-[11px] sm:text-xs font-bold text-emerald-600 bg-emerald-500/10 border border-emerald-500/20 rounded-xl px-3 py-2">
+              <Check className="w-3.5 h-3.5 shrink-0" strokeWidth={3} />
+              <span>{t('markets.worldwideActive')}</span>
+            </div>
+          </div>
+        )}
+      </Card>
+
+      <div className={[
+        'grid grid-cols-1 lg:grid-cols-5 gap-4 items-start transition-opacity duration-300',
+        worldwide ? 'opacity-50' : 'opacity-100',
+      ].join(' ')}>
         {/* Left: all countries */}
         <div className="lg:col-span-3">
           <Card padded={false}>

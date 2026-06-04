@@ -3,14 +3,16 @@ import { BrowserRouter, Routes, Route, useLocation, Outlet } from 'react-router-
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
 import { HomePage } from './pages/HomePage';
-import { CollectionsPage } from './pages/CollectionsPage';
-import { AboutPage } from './pages/AboutPage';
-import { ContactPage } from './pages/ContactPage';
 import { ProductPage } from './pages/ProductPage';
 import { GeoBlock } from './components/GeoBlock';
 import { startTracking } from './lib/tracking';
 import { initStorefrontPixels } from './lib/pixels';
 
+// Landing pages (Home, Product) stay eager so ad traffic paints instantly.
+// Secondary pages are split out of the initial bundle.
+const CollectionsPage = lazy(() => import('./pages/CollectionsPage').then((m) => ({ default: m.CollectionsPage })));
+const AboutPage = lazy(() => import('./pages/AboutPage').then((m) => ({ default: m.AboutPage })));
+const ContactPage = lazy(() => import('./pages/ContactPage').then((m) => ({ default: m.ContactPage })));
 const AdminApp = lazy(() => import('./admin/AdminApp'));
 
 function ScrollToTop() {
@@ -30,7 +32,9 @@ function PublicLayout() {
       <div className="font-body bg-background text-foreground min-h-0 flex flex-col">
         <Header />
         <main className="flex-1">
-          <Outlet />
+          <Suspense fallback={<div className="min-h-[50vh]" aria-hidden="true" />}>
+            <Outlet />
+          </Suspense>
         </main>
         <Footer />
       </div>

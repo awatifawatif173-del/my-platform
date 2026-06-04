@@ -1,8 +1,13 @@
 import type { ReactNode } from 'react';
-import { useMemo, useState, useRef, useCallback, useEffect } from 'react';
+import { useMemo, useState, useRef, useCallback, useEffect, lazy, Suspense } from 'react';
 import { ShieldCheck, Truck, BadgeCheck, ShoppingCart, Minus, Plus, ChevronLeft, ChevronRight, Sparkles, Flame, Check } from 'lucide-react';
-import { CheckoutSheet, type CheckoutLineItem } from './CheckoutSheet';
+import type { CheckoutLineItem } from './CheckoutSheet';
 import { formatFcfa } from '../lib/format';
+
+// The checkout sheet (and the animation library it pulls in) is only needed
+// once the shopper actually opens it — so it's code-split out of the initial
+// product-page bundle for a much faster first paint.
+const CheckoutSheet = lazy(() => import('./CheckoutSheet').then((m) => ({ default: m.CheckoutSheet })));
 
 interface AnyProduct {
   id: string;
@@ -206,6 +211,12 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
   const [selectedSize, setSelectedSize] = useState<string>(() => data.sizes[0] ?? '');
   const [quantity, setQuantity] = useState(1);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
+  // Once opened, keep it mounted so the close animation can play.
+  const [checkoutMounted, setCheckoutMounted] = useState(false);
+  const openCheckout = useCallback(() => {
+    setCheckoutMounted(true);
+    setCheckoutOpen(true);
+  }, []);
 
   const selectedOffer = data.hasOffers
     ? data.offers.find((o) => o.id === selectedOfferId) ?? data.offers[0]
@@ -549,7 +560,8 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
               </div>
               <button
                 type="button"
-                onClick={() => setCheckoutOpen(true)}
+                onClick={openCheckout}
+                onPointerEnter={() => setCheckoutMounted(true)}
                 className="flex-1 bg-[#FF9800] text-white border-none rounded-xl py-2.5 px-3 text-[13px] sm:text-sm font-medium cursor-pointer flex items-center justify-center gap-1.5 hover:bg-[#E68A00] active:scale-[0.99] transition shadow-sm shadow-[#FF9800]/30"
               >
                 <ShoppingCart className="w-3.5 h-3.5" />
@@ -700,11 +712,15 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
         )}
       </div>
 
-      <CheckoutSheet
-        open={checkoutOpen}
-        onClose={() => setCheckoutOpen(false)}
-        items={lineItems}
-      />
+      {checkoutMounted && (
+        <Suspense fallback={null}>
+          <CheckoutSheet
+            open={checkoutOpen}
+            onClose={() => setCheckoutOpen(false)}
+            items={lineItems}
+          />
+        </Suspense>
+      )}
 
       {/* ── Sticky Mobile Buy Button ── */}
       {showSticky && (
@@ -712,8 +728,9 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
           <button
             type="button"
             onClick={() => {
+              setCheckoutMounted(true);
               ctaSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-              setTimeout(() => setCheckoutOpen(true), 550);
+              setTimeout(openCheckout, 550);
             }}
             className="w-full bg-[#FF9800] text-white rounded-2xl py-3.5 text-sm font-extrabold flex items-center justify-center gap-2 cauri-sticky-cta"
           >
