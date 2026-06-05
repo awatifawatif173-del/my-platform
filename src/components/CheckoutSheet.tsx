@@ -8,6 +8,10 @@ import { fireEvent } from '../lib/pixels';
 
 export interface CheckoutLineItem {
   id: string;
+  /** DB product id — lets the carrier forwarder resolve the SKU if absent. */
+  productId?: string;
+  /** Carrier "PRODUCT ID" (our product SKU field). */
+  sku?: string;
   name: string;
   unitPrice: number;
   quantity: number;
@@ -105,7 +109,7 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA' }: Check
     const orderRef = generateOrderRef();
     const city = form.addressCity.split(',').pop()?.trim() ?? form.addressCity;
     // Persist order + lead to Supabase (fire-and-forget; UX not blocked)
-    void insertOrder({
+    const orderPromise = insertOrder({
       id: orderRef,
       date: new Date().toISOString(),
       status: 'pending',
@@ -114,15 +118,33 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA' }: Check
       customerPhone: form.phone,
       customerEmail: '',
       market: city,
+      address: form.addressCity.trim(),
       total,
       items: items.map((it) => ({
         name: it.name,
         image: it.image ?? '',
         qty: it.quantity * (it.packQuantity ?? 1),
+        // Per single-unit price for the carrier (pack price ÷ units per pack).
+        unit: Math.round(it.unitPrice / (it.packQuantity ?? 1)),
+        ...(it.productId ? { productId: it.productId } : {}),
+        ...(it.sku ? { sku: it.sku } : {}),
         ...(it.color ? { color: it.color } : {}),
         ...(it.size ? { size: it.size } : {}),
         ...(it.offer ? { offer: it.offer } : {}),
       })),
+    });
+    // Hand the order to the shipping carrier out-of-band. Never blocks the UI,
+    // and only fires AFTER the row is persisted (no read-before-write race).
+    // In production the Supabase webhook is the primary trigger; this is a
+    // zero-setup fallback. Both are deduplicated server-side, so no double-send.
+    void orderPromise.then((ok) => {
+      if (ok === false) return;
+      void fetch('/api/shipping/forward', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orderId: orderRef }),
+        keepalive: true,
+      }).catch(() => {});
     });
     void insertLead({ name: form.fullName, phone: form.phone, city, source: 'checkout' });
     // Fire pixel events (Lead on submit, Purchase on confirm)

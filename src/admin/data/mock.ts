@@ -20,8 +20,16 @@ export interface AdminOrder {
   customerPhone: string;
   customerEmail: string;
   market: string;
+  /** Full delivery address (carrier ADRESSE). */
+  address?: string;
   total: number;
-  items: { name: string; image: string; qty: number; color?: string; size?: string; offer?: string }[];
+  items: { name: string; image: string; qty: number; sku?: string; productId?: string; unit?: number; color?: string; size?: string; offer?: string }[];
+  /** Carrier forwarding state: undefined | 'queued' | 'sent' | 'failed'. */
+  shippingStatus?: string;
+  /** Reference / tracking returned by the carrier. */
+  shippingRef?: string;
+  /** Last forwarding error (when shippingStatus === 'failed'). */
+  shippingError?: string;
 }
 
 export type OrderStatus =
