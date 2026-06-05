@@ -7,6 +7,21 @@ import { ORDER_STATUSES, OrderStatus, AdminOrder } from '../data/mock';
 import { fetchOrders, updateOrderStatusDB, subscribeToOrders, deleteOrderDB, deleteOrdersDB } from '../data/db';
 import { useLocale } from '../contexts/LocaleContext';
 import { flagEmoji, countryFromMarket } from '../../lib/flags';
+import { ExportButton } from '../components/ExportButton';
+import type { ExportColumn } from '../lib/export';
+
+const ORDER_EXPORT_COLUMNS: ExportColumn<AdminOrder>[] = [
+  { header: 'Réf', value: (o) => o.id },
+  { header: 'Date', value: (o) => new Date(o.date).toLocaleString('fr-FR') },
+  { header: 'Statut', value: (o) => ORDER_STATUSES.find((s) => s.code === o.status)?.label ?? o.status },
+  { header: 'Paiement', value: () => 'COD' },
+  { header: 'Client', value: (o) => o.customerName },
+  { header: 'Téléphone', value: (o) => o.customerPhone },
+  { header: 'Email', value: (o) => o.customerEmail },
+  { header: 'Ville / Marché', value: (o) => o.market },
+  { header: 'Articles', value: (o) => o.items.map((i) => (i.qty > 1 ? `${i.name} x${i.qty}` : i.name)).join(' | ') },
+  { header: 'Total (FCFA)', value: (o) => o.total },
+];
 
 export function OrdersPage() {
   const { t } = useLocale();
@@ -130,13 +145,16 @@ export function OrdersPage() {
               <p className="text-xs text-[var(--admin-muted)] font-medium">{t('orders.subtitle')}</p>
             </div>
           </div>
-          <button
-            onClick={refresh}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold bg-[var(--admin-surface)] border border-[var(--admin-border)] text-[var(--admin-text)] hover:bg-[var(--admin-hover)] active:scale-95 transition"
-          >
-            <RefreshCw className={['w-4 h-4', refreshing ? 'animate-spin text-[#FF9800]' : ''].join(' ')} />
-            {t('orders.refresh')}
-          </button>
+          <div className="flex items-center gap-2">
+            <ExportButton rows={filtered} columns={ORDER_EXPORT_COLUMNS} filename="commandes" title="Commandes" />
+            <button
+              onClick={refresh}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold bg-[var(--admin-surface)] border border-[var(--admin-border)] text-[var(--admin-text)] hover:bg-[var(--admin-hover)] active:scale-95 transition"
+            >
+              <RefreshCw className={['w-4 h-4', refreshing ? 'animate-spin text-[#FF9800]' : ''].join(' ')} />
+              {t('orders.refresh')}
+            </button>
+          </div>
         </div>
 
         {/* Status pills */}

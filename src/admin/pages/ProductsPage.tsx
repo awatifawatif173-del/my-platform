@@ -13,6 +13,19 @@ import {
 import { RichTextEditor } from '../components/RichTextEditor';
 import { supabase } from '../../lib/supabase';
 import { generateProductWithAI, type PipelineProgress, type PipelineStage } from '../lib/ai-generator';
+import { ExportButton } from '../components/ExportButton';
+import type { ExportColumn } from '../lib/export';
+
+const PRODUCT_EXPORT_COLUMNS: ExportColumn<Product>[] = [
+  { header: 'Nom', value: (p) => p.name },
+  { header: 'SKU', value: (p) => p.sku },
+  { header: 'Prix (FCFA)', value: (p) => (p.upsells && p.upsells.length > 0 ? p.upsells[0].price : p.price) },
+  { header: 'Prix barré (FCFA)', value: (p) => p.original_price },
+  { header: 'Statut', value: (p) => p.status },
+  { header: 'Ventes', value: (p) => p.sales ?? 0 },
+  { header: 'Vues', value: (p) => p.views ?? 0 },
+  { header: 'Type', value: (p) => p.type },
+];
 
 interface Color { name: string; hex: string; }
 interface Upsell { label: string; quantity: number; price: number; }
@@ -139,6 +152,7 @@ export function ProductsPage() {
               className="h-9 pl-8 pr-3 w-44 rounded-xl bg-[var(--admin-surface)] border border-[var(--admin-border)] text-sm text-[var(--admin-text)] outline-none focus:border-[#FF9800]/50 transition"
             />
           </div>
+          <ExportButton rows={filtered} columns={PRODUCT_EXPORT_COLUMNS} filename="produits" title="Produits" />
           <button
             onClick={() => setCreateOpen(true)}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-extrabold bg-gradient-to-br from-[#FF9800] to-[#E07B25] text-white shadow-md shadow-[#FF9800]/30 hover:from-[#E68A00] active:scale-95 transition"
