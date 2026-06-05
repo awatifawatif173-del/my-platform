@@ -1,9 +1,21 @@
 import { useEffect, useState } from 'react';
 import { Search, Mail, Phone, Users, Loader2 } from 'lucide-react';
 import { Card } from '../components/ui/Card';
-import { MOCK_CUSTOMERS } from '../data/mock';
+import { MOCK_CUSTOMERS, type AdminCustomer } from '../data/mock';
 import { fetchOrders } from '../data/db';
 import { useLocale } from '../contexts/LocaleContext';
+import { ExportButton } from '../components/ExportButton';
+import type { ExportColumn } from '../lib/export';
+
+const CUSTOMER_EXPORT_COLUMNS: ExportColumn<AdminCustomer>[] = [
+  { header: 'Nom', value: (c) => c.name },
+  { header: 'Email', value: (c) => c.email },
+  { header: 'Téléphone', value: (c) => c.phone },
+  { header: 'Ville', value: (c) => c.city },
+  { header: 'Commandes', value: (c) => c.totalOrders },
+  { header: 'Total dépensé (FCFA)', value: (c) => c.totalSpent },
+  { header: 'Dernière commande', value: (c) => new Date(c.lastOrder).toLocaleDateString('fr-FR') },
+];
 
 export function CustomersPage() {
   const { t } = useLocale();
@@ -50,14 +62,17 @@ export function CustomersPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center gap-3">
-        <div className="w-11 h-11 rounded-xl bg-cyan-500/15 flex items-center justify-center">
-          <Users className="w-5 h-5 text-cyan-500" />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="w-11 h-11 rounded-xl bg-cyan-500/15 flex items-center justify-center">
+            <Users className="w-5 h-5 text-cyan-500" />
+          </div>
+          <div>
+            <h2 className="text-lg sm:text-xl font-extrabold text-[var(--admin-text)] tracking-tight">{allCustomers.length} {t('customers.title')}</h2>
+            <p className="text-xs text-[var(--admin-muted)] font-medium">{t('customers.subtitle')}</p>
+          </div>
         </div>
-        <div>
-          <h2 className="text-lg sm:text-xl font-extrabold text-[var(--admin-text)] tracking-tight">{allCustomers.length} {t('customers.title')}</h2>
-          <p className="text-xs text-[var(--admin-muted)] font-medium">{t('customers.subtitle')}</p>
-        </div>
+        <ExportButton rows={filtered} columns={CUSTOMER_EXPORT_COLUMNS} filename="clients" title="Clients" />
       </div>
 
       <Card padded={false}>
