@@ -16,8 +16,12 @@ interface OrderRow {
   customer_phone: string;
   customer_email: string;
   market: string;
+  address: string | null;
   total: number;
-  items: { name: string; image: string; qty: number; color?: string; size?: string; offer?: string }[];
+  items: { name: string; image: string; qty: number; sku?: string; productId?: string; unit?: number; color?: string; size?: string; offer?: string }[];
+  shipping_status: string | null;
+  shipping_ref: string | null;
+  shipping_error: string | null;
   created_at: string;
 }
 
@@ -80,8 +84,12 @@ function rowToOrder(r: OrderRow): AdminOrder {
     customerPhone: r.customer_phone,
     customerEmail: r.customer_email,
     market: r.market,
+    address: r.address ?? '',
     total: r.total,
     items: r.items ?? [],
+    shippingStatus: r.shipping_status ?? undefined,
+    shippingRef: r.shipping_ref ?? undefined,
+    shippingError: r.shipping_error ?? undefined,
   };
 }
 
@@ -123,8 +131,8 @@ export async function fetchOrders(): Promise<AdminOrder[]> {
   return (data as OrderRow[]).map(rowToOrder);
 }
 
-export async function insertOrder(order: AdminOrder): Promise<void> {
-  const { error } = await supabase.from('orders').insert({
+export async function insertOrder(order: AdminOrder): Promise<boolean> {
+  const base = {
     id: order.id,
     status: order.status,
     payment_status: order.paymentStatus,
@@ -134,9 +142,16 @@ export async function insertOrder(order: AdminOrder): Promise<void> {
     market: order.market,
     total: order.total,
     items: order.items,
-  });
-  if (error) console.error('[db] insertOrder', error);
-  else window.dispatchEvent(new CustomEvent('cauri:new-order', { detail: order }));
+  };
+  // Persist the full address too; if that column hasn't been migrated yet,
+  // retry WITHOUT it so a live order is never lost (ads are running).
+  let { error } = await supabase.from('orders').insert({ ...base, address: order.address ?? '' });
+  if (error && isUndefinedColumnError(error)) {
+    ({ error } = await supabase.from('orders').insert(base));
+  }
+  if (error) { console.error('[db] insertOrder', error); return false; }
+  window.dispatchEvent(new CustomEvent('cauri:new-order', { detail: order }));
+  return true;
 }
 
 export async function deleteOrderDB(id: string): Promise<void> {
