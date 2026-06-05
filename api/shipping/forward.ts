@@ -163,7 +163,15 @@ export default async function handler(req: any, res: any) {
       items,
     });
 
-    if (dry) return res.status(200).json({ ok: true, dry: true, payload, target: `${COD_API_BASE}${COD_ORDERS_PATH}`, authMode: COD_AUTH_MODE });
+    // The product-identifier field name can differ between COD integrations
+    // (developer docs use `sku`; the dashboard/app calls it `code`). Default
+    // `sku`; override with COD_PRODUCT_ID_FIELD=code (or product_id) if needed.
+    const pidField = process.env.COD_PRODUCT_ID_FIELD ?? 'sku';
+    const outPayload: Record<string, unknown> = pidField === 'sku'
+      ? payload
+      : { ...payload, products: payload.products.map(({ sku, ...rest }) => ({ ...rest, [pidField]: sku })) };
+
+    if (dry) return res.status(200).json({ ok: true, dry: true, payload: outPayload, target: `${COD_API_BASE}${COD_ORDERS_PATH}`, authMode: COD_AUTH_MODE });
 
     // Atomic claim so the webhook + client ping can't double-send.
     if (!force) {
@@ -192,7 +200,7 @@ export default async function handler(req: any, res: any) {
     const carrierRes = await fetch(`${COD_API_BASE}${COD_ORDERS_PATH}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...headers },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(outPayload),
     });
     const text = await carrierRes.text();
     const json = safeJson(text);
