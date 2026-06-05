@@ -142,10 +142,13 @@ export default async function handler(req: any, res: any) {
       return res.status(403).json({ ok: false, error: 'force requires x-shipping-token' });
     }
 
-    const items = await toCodItems(row).catch((e: Error) => {
-      void supabase.from('orders').update({ shipping_status: 'failed', shipping_error: e.message }).eq('id', orderId);
-      throw e;
-    });
+    let items: CodLineItem[];
+    try {
+      items = await toCodItems(row);
+    } catch (e: any) {
+      await supabase.from('orders').update({ shipping_status: 'failed', shipping_error: String(e?.message ?? e) }).eq('id', orderId);
+      return res.status(422).json({ ok: false, stage: 'mapping', error: String(e?.message ?? e) });
+    }
 
     const payload = buildCodOrderPayload({
       reference: row.id,
@@ -164,12 +167,15 @@ export default async function handler(req: any, res: any) {
 
     // Atomic claim so the webhook + client ping can't double-send.
     if (!force) {
-      const { data: claimed } = await supabase
+      const { data: claimed, error: claimErr } = await supabase
         .from('orders')
         .update({ shipping_status: 'queued' })
         .eq('id', orderId)
         .is('shipping_status', null)
         .select('id');
+      if (claimErr) {
+        return res.status(500).json({ ok: false, stage: 'claim', error: `${claimErr.message} — run db/migrations/0001_orders_shipping.sql` });
+      }
       if (row.shipping_status == null && (!claimed || claimed.length === 0)) {
         return res.status(200).json({ ok: true, claimedByAnother: true });
       }
