@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { RefreshCw, Trash2, ChevronDown, Search, ShoppingCart, X, Phone, MapPin, Package, Clock, Check, Loader2, Home, Send } from 'lucide-react';
+import { RefreshCw, Trash2, ChevronDown, Search, ShoppingCart, X, Phone, MapPin, Package, Clock, Check, Loader2 } from 'lucide-react';
 import { Card } from '../components/ui/Card';
 import { ORDER_STATUSES, OrderStatus, AdminOrder } from '../data/mock';
 import { fetchOrders, updateOrderStatusDB, subscribeToOrders, deleteOrderDB, deleteOrdersDB } from '../data/db';
@@ -19,11 +19,8 @@ const ORDER_EXPORT_COLUMNS: ExportColumn<AdminOrder>[] = [
   { header: 'Téléphone', value: (o) => o.customerPhone },
   { header: 'Email', value: (o) => o.customerEmail },
   { header: 'Ville / Marché', value: (o) => o.market },
-  { header: 'Adresse', value: (o) => o.address ?? '' },
   { header: 'Articles', value: (o) => o.items.map((i) => (i.qty > 1 ? `${i.name} x${i.qty}` : i.name)).join(' | ') },
   { header: 'Total (FCFA)', value: (o) => o.total },
-  { header: 'Livraison', value: (o) => o.shippingStatus ?? '' },
-  { header: 'Réf transporteur', value: (o) => o.shippingRef ?? '' },
 ];
 
 export function OrdersPage() {
@@ -35,7 +32,6 @@ export function OrdersPage() {
   const [query, setQuery] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const [detailOrder, setDetailOrder] = useState<AdminOrder | null>(null);
-  const [forwarding, setForwarding] = useState<string | null>(null);
   const statusRef = useRef<HTMLDivElement>(null);
 
   // Initial fetch
@@ -122,30 +118,6 @@ export function OrdersPage() {
   function refresh() {
     setRefreshing(true);
     fetchOrders().then((data) => { setOrders(data); setRefreshing(false); });
-  }
-
-  /** Manually (re)forward an order to the COD Network carrier. */
-  async function forwardOrder(id: string) {
-    setForwarding(id);
-    try {
-      const res = await fetch('/api/shipping/forward', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ orderId: id }),
-      });
-      const j = await res.json().catch(() => ({} as Record<string, unknown>));
-      const patch: Partial<AdminOrder> = j.ok
-        ? { shippingStatus: 'sent', shippingRef: (j.ref as string) ?? undefined, shippingError: undefined }
-        : { shippingStatus: 'failed', shippingError: (j.error as string) ?? `HTTP ${res.status}` };
-      setOrders((arr) => arr.map((o) => (o.id === id ? { ...o, ...patch } : o)));
-      setDetailOrder((o) => (o && o.id === id ? { ...o, ...patch } : o));
-    } catch {
-      const patch: Partial<AdminOrder> = { shippingStatus: 'failed', shippingError: 'Réseau indisponible' };
-      setOrders((arr) => arr.map((o) => (o.id === id ? { ...o, ...patch } : o)));
-      setDetailOrder((o) => (o && o.id === id ? { ...o, ...patch } : o));
-    } finally {
-      setForwarding(null);
-    }
   }
 
   if (loading) {
@@ -396,7 +368,6 @@ export function OrdersPage() {
                   <DetailRow icon={<Package className="w-3.5 h-3.5" />} label={t('orders.detail.customer')} value={detailOrder.customerName} />
                   <DetailRow icon={<Phone className="w-3.5 h-3.5" />} label={t('orders.detail.phone')} value={detailOrder.customerPhone} />
                   <DetailRow icon={<MapPin className="w-3.5 h-3.5" />} label={t('orders.detail.market')} value={detailOrder.market} />
-                  {detailOrder.address && <DetailRow icon={<Home className="w-3.5 h-3.5" />} label="Adresse" value={detailOrder.address} />}
                   <DetailRow icon={<Clock className="w-3.5 h-3.5" />} label={t('orders.detail.date')} value={new Date(detailOrder.date).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' })} />
                 </DetailSection>
 
@@ -449,33 +420,6 @@ export function OrdersPage() {
                   <div className="flex items-center gap-2 px-1 mt-2">
                     <span className="w-2 h-2 rounded-full bg-amber-500" />
                     <span className="text-xs font-bold text-amber-600">{t('orders.cod')}</span>
-                  </div>
-                </DetailSection>
-
-                {/* Carrier (COD Network) forwarding */}
-                <DetailSection title="Transporteur · COD Network">
-                  <div className="p-3 rounded-xl border border-[var(--admin-border)] bg-[var(--admin-hover)] space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--admin-muted)]">Statut d'envoi</span>
-                      <ShippingBadge status={detailOrder.shippingStatus} />
-                    </div>
-                    {detailOrder.shippingRef && (
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--admin-muted)]">Référence</span>
-                        <span className="text-xs font-bold text-[var(--admin-text)] truncate">{detailOrder.shippingRef}</span>
-                      </div>
-                    )}
-                    {detailOrder.shippingStatus === 'failed' && detailOrder.shippingError && (
-                      <p className="text-[11px] text-red-600 font-medium leading-snug break-words">{detailOrder.shippingError}</p>
-                    )}
-                    <button
-                      onClick={() => forwardOrder(detailOrder.id)}
-                      disabled={forwarding === detailOrder.id}
-                      className="w-full mt-1 inline-flex items-center justify-center gap-2 py-2 rounded-xl text-xs font-extrabold bg-[#FF9800]/10 text-[#FF9800] hover:bg-[#FF9800]/20 disabled:opacity-60 transition"
-                    >
-                      {forwarding === detailOrder.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-                      {detailOrder.shippingStatus === 'sent' ? 'Renvoyer au transporteur' : 'Envoyer au transporteur'}
-                    </button>
                   </div>
                 </DetailSection>
 
@@ -560,26 +504,6 @@ function DetailRow({ icon, label, value }: { icon: ReactNode; label: string; val
         <p className="text-sm font-bold text-[var(--admin-text)] truncate">{value}</p>
       </div>
     </div>
-  );
-}
-
-function ShippingBadge({ status }: { status?: string }) {
-  const map: Record<string, { label: string; color: string }> = {
-    sent: { label: 'Envoyée', color: '#10B981' },
-    failed: { label: 'Échec', color: '#EF4444' },
-    queued: { label: 'En cours', color: '#F59E0B' },
-  };
-  const m = status ? map[status] : undefined;
-  const label = m?.label ?? 'Non envoyée';
-  const color = m?.color ?? '#9CA3AF';
-  return (
-    <span
-      className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full"
-      style={{ color, backgroundColor: color + '20' }}
-    >
-      <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: color }} />
-      {label}
-    </span>
   );
 }
 
