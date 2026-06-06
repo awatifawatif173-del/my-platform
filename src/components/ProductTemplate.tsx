@@ -54,6 +54,7 @@ interface NormalizedOffer {
 interface NormalizedProduct {
   id: string;
   sku: string;
+  country: string;
   name: string;
   subtitle: string;
   reviewCount: number;
@@ -132,6 +133,7 @@ function normalize(product: AnyProduct | undefined): NormalizedProduct {
   return {
     id,
     sku: (product as { sku?: string } | undefined)?.sku ?? '',
+    country: (product as { country?: string } | undefined)?.country ?? '',
     name,
     subtitle,
     reviewCount,
@@ -241,6 +243,7 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
     {
       id: `${data.id}-${selectedOffer?.id ?? 'base'}`,
       sku: data.sku || undefined,
+      country: data.country || undefined,
       name: variantSuffix ? `${data.name} — ${variantSuffix}` : data.name,
       unitPrice,
       quantity,

@@ -55,8 +55,15 @@ ORDER ID | PRODUCT ID | CONSTUMER NAME | PHONE NUMBER | CITY/ADRESSE | Total Pri
 
 Then **Redeploy** + hard refresh (Ctrl+Shift+R).
 
-### 7) Product SKUs
-Admin → Products → each product's **SKU** = the carrier PRODUCT ID.
+### 7) Per-product SKU + Market (country)
+First run the migration `db/migrations/0002_products_country.sql` once in the
+Supabase SQL editor. Then, Admin → Products → edit each product:
+- **SKU** = the carrier PRODUCT ID.
+- **🌍 Marché (pays de vente)** = the country. That country's code becomes the
+  order's **COUNTRY CODE** in the sheet — no longer guessed from the phone.
+
+Priority for COUNTRY CODE: the product's Market → the phone prefix →
+`VITE_SHEET_COUNTRY_CODE` (default).
 
 ---
 

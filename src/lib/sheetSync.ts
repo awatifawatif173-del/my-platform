@@ -21,6 +21,8 @@ const COUNTRY_CODE = env.VITE_SHEET_COUNTRY_CODE || '';
 export interface SheetItem {
   /** Product SKU = carrier PRODUCT ID. */
   sku?: string;
+  /** ISO country code set on the product (primary source for COUNTRY CODE). */
+  country?: string;
   /** Pack price for the chosen offer. */
   unitPrice: number;
   /** Number of packs. */
@@ -128,8 +130,7 @@ export function buildSheetRows(
 ): SheetRow[] {
   const date = formatSheetDate(o.date ?? new Date());
   const cityAddress = joinCityAddress(o.addressCity);
-  // Country from the customer's phone prefix; fall back to the configured default.
-  const country = countryCodeFromPhone(o.phone) || countryCode;
+  const phoneCountry = countryCodeFromPhone(o.phone);
   return o.items.map((it) => {
     const pack = it.packQuantity ?? 1;
     return {
@@ -144,7 +145,8 @@ export function buildSheetRows(
       // Number of physical units.
       quantity: it.quantity * pack,
       storeName,
-      countryCode: country,
+      // Priority: the product's market → phone prefix → configured default.
+      countryCode: it.country || phoneCountry || countryCode,
     };
   });
 }

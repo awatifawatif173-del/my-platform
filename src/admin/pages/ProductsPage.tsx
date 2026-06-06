@@ -15,10 +15,12 @@ import { supabase } from '../../lib/supabase';
 import { generateProductWithAI, type PipelineProgress, type PipelineStage } from '../lib/ai-generator';
 import { ExportButton } from '../components/ExportButton';
 import type { ExportColumn } from '../lib/export';
+import { COUNTRIES } from '../../lib/countries';
 
 const PRODUCT_EXPORT_COLUMNS: ExportColumn<Product>[] = [
   { header: 'Nom', value: (p) => p.name },
   { header: 'SKU', value: (p) => p.sku },
+  { header: 'Pays', value: (p) => p.country ?? '' },
   { header: 'Prix (FCFA)', value: (p) => (p.upsells && p.upsells.length > 0 ? p.upsells[0].price : p.price) },
   { header: 'Prix barré (FCFA)', value: (p) => p.original_price },
   { header: 'Statut', value: (p) => p.status },
@@ -36,6 +38,7 @@ interface ProductFormData {
   price: string;
   original_price: string;
   sku: string;
+  country: string;
   status: 'active' | 'draft';
   type: 'physical' | 'digital';
   image: string;
@@ -64,7 +67,7 @@ function readFileAsBase64(file: File): Promise<string> {
 }
 
 const emptyForm = (): ProductFormData => ({
-  name: '', description: '', price: '', original_price: '', sku: '',
+  name: '', description: '', price: '', original_price: '', sku: '', country: '',
   status: 'active', type: 'physical', image: '', images: [],
   seo_title: '', seo_desc: '', seo_slug: '',
   has_colors: false, colors: [],
@@ -328,6 +331,7 @@ function ProductModal({
         price: String(i.price ?? ''),
         original_price: String(i.original_price ?? ''),
         sku: i.sku ?? '',
+        country: i.country ?? '',
         status: i.status ?? 'active',
         type: i.type ?? 'physical',
         image: i.image ?? '',
@@ -422,6 +426,7 @@ function ProductModal({
         status: form.status,
         type: form.type,
         sku: form.sku,
+        country: form.country,
         description: form.description,
         seo_title: form.seo_title,
         seo_desc: form.seo_desc,
@@ -588,6 +593,22 @@ function ProductModal({
             <div className="flex-1 overflow-y-auto px-5 py-4 bg-[var(--admin-surface)]">
               {tab === 'info' && (
                 <div className="space-y-4">
+                  <Field label="🌍 Marché (pays de vente)">
+                    <select
+                      value={form.country}
+                      onChange={(e) => set('country', e.target.value)}
+                      className="admin-input"
+                    >
+                      <option value="">— Choisir le pays —</option>
+                      {COUNTRIES.map((c) => (
+                        <option key={c.code} value={c.code}>{c.flag} {c.name} ({c.code})</option>
+                      ))}
+                    </select>
+                    <p className="text-[10px] text-[var(--admin-muted)] mt-1">
+                      Le code pays envoyé au transporteur (COUNTRY CODE) pour chaque commande de ce produit.
+                    </p>
+                  </Field>
+
                   <Field label={`Photos du produit${form.images.length > 0 ? ` (${form.images.length}/5)` : ''}`}>
                     {form.images.length > 0 ? (
                       <div className="grid grid-cols-3 gap-2 mb-1">

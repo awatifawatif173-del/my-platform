@@ -59,5 +59,11 @@ eq('phone overrides default country', buildSheetRows({
   items: [{ sku: 'S', unitPrice: 1000, quantity: 1, packQuantity: 1 }],
 }, 'Cauri Shop', 'CI')[0].countryCode, 'GA');
 
+// The product's market (country) wins over the phone prefix and the default.
+eq('product country overrides phone', buildSheetRows({
+  orderRef: 'E', fullName: 'X', phone: '+225 0700000000', addressCity: 'Libreville',
+  items: [{ sku: 'S', country: 'GA', unitPrice: 1000, quantity: 1, packQuantity: 1 }],
+}, 'Cauri Shop', 'CI')[0].countryCode, 'GA');
+
 console.log(`\n${fails === 0 ? '✅ ALL PASSED' : `❌ ${fails} FAILED`}`);
 process.exit(fails === 0 ? 0 : 1);
