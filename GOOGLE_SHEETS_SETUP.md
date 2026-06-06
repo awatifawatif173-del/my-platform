@@ -1,59 +1,78 @@
-# Google Sheets order sync — setup
+# Orders → Google Sheet → COD in Africa (Codinafrica)
 
-Every order placed on the store is pushed automatically into your Google Sheet,
-one row per product. The Apps Script is **header-driven**: it reads your sheet's
-header row and writes each value under the matching column — so you can reorder
-or rename columns later without touching the script.
+Full automatic pipeline:
 
-Current carrier layout (any order works):
+```
+Customer places order
+        │
+        ▼
+  Store storefront ──POST──▶ Apps Script doPost ──appendRow──▶ Google Sheet
+                                                                    │ (row added = change)
+                                                                    ▼
+                                              Apps Script sendOrder (on-change trigger)
+                                                                    │ POST
+                                                                    ▼
+                                              https://api.codinafrica.com  ✅
+```
+
+Both halves live in **one Apps Script** (`google-apps-script/Code.gs`):
+- **PART 1** `doPost` — receives orders from the store, appends a row.
+- **PART 2** `sendOrder` — the carrier's official code; on every change it sends
+  the new row to Codinafrica.
+
+The sheet columns must stay in this order (Codinafrica reads them by position):
 
 ```
 ORDER ID | PRODUCT ID | CONSTUMER NAME | PHONE NUMBER | CITY/ADRESSE | Total Price | QUANTITY | STORE NAME | COUNTRY CODE
 ```
 
-| Column | Where it comes from |
+| Column | Source |
 |---|---|
-| ORDER ID | auto (order reference) |
-| PRODUCT ID | the product's **SKU** field in the admin (set it = carrier product id) |
-| CONSTUMER NAME | checkout name |
-| PHONE NUMBER | checkout phone |
-| CITY/ADRESSE | checkout "Adresse & Ville" field |
-| Total Price | total the customer paid for the line (not divided per unit) |
-| QUANTITY | number of units |
+| ORDER ID, PRODUCT ID(=SKU), CONSTUMER NAME, PHONE, CITY/ADRESSE, Total Price, QUANTITY | auto from the order |
 | STORE NAME | env `VITE_SHEET_STORE_NAME` |
-| COUNTRY CODE | env `VITE_SHEET_COUNTRY_CODE` (the code from the carrier's *settings*, e.g. `CI`) |
+| COUNTRY CODE | auto from the phone prefix, else env `VITE_SHEET_COUNTRY_CODE` |
 
 ---
 
-## Step 1 — Put the script in your sheet (or update it)
-1. Open the sheet → **Extensions → Apps Script**.
-2. Delete everything, paste the full contents of
-   [`google-apps-script/Code.gs`](google-apps-script/Code.gs), **Save** 💾.
-   - (If you set it up before, just replace the old code with this new version.)
+## Step 1 — Paste the script
+Sheet → **Extensions → Apps Script → Code.gs**. Delete everything, paste the
+whole [`google-apps-script/Code.gs`](google-apps-script/Code.gs), **Save**.
 
-## Step 2 — (Re)deploy as a Web App
-1. **Deploy → Manage deployments** (or **New deployment**) → type **Web app**.
-2. **Execute as: Me** · **Who has access: Anyone**.
-3. **Deploy**, authorize, and **copy the `/exec` URL**.
-   - Check: open that URL in a browser → `{"ok":true,"status":"ready"}`.
+## Step 2 — Put your carrier key/secret (PART 2)
+In the pasted code, in the `UrlFetchApp.fetch(...)` URL, replace:
+- `YOUR_API_KEY` → your Codinafrica **key**
+- `YOUR_API_SECRET` → your Codinafrica **secret**
 
-> If you already had a deployment, edit it and pick **New version** so the new
-> code goes live (the `/exec` URL stays the same).
+(These stay inside your Google Apps Script — never in the website code.) Save.
 
-## Step 3 — Set the env vars in Vercel, then redeploy
-**Vercel → Project → Settings → Environment Variables** (Production):
+## Step 3 — Deploy the Web App (Store → Sheet)
+**Deploy → New deployment → Web app** · **Execute as: Me** · **Who has access:
+Anyone** → Deploy → copy the **`/exec`** URL.
+- Check: open it in a browser → `{"ok":true,"status":"ready"}`.
+
+## Step 4 — Create the trigger (Sheet → Codinafrica)
+Apps Script → **Triggers** (⏰ left sidebar) → **Add Trigger**:
+- Function: **sendOrder**
+- Event source: **From spreadsheet**
+- Event type: **On change**
+- Failure notification: daily → **Save** (authorize when asked).
+
+## Step 5 — Vercel env, then redeploy
+**Vercel → Settings → Environment Variables** (Production):
 
 | Variable | Value |
 |---|---|
-| `VITE_SHEET_WEBHOOK_URL` | the `/exec` URL |
-| `VITE_SHEET_STORE_NAME` | your store name (the STORE NAME column) |
-| `VITE_SHEET_COUNTRY_CODE` | the carrier country code, e.g. `CI` |
+| `VITE_SHEET_WEBHOOK_URL` | the `/exec` URL from Step 3 |
+| `VITE_SHEET_STORE_NAME` | your store name |
+| `VITE_SHEET_COUNTRY_CODE` | default country (e.g. `CI`) for local phone numbers |
 
-Then **Redeploy** (env vars are baked in at build time, so a redeploy is
-required after changing them) and hard-refresh the site (Ctrl+Shift+R).
+**Redeploy** + hard-refresh (Ctrl+Shift+R).
 
-## Step 4 — Set each product's SKU
-Admin → Products → edit product → **SKU** = the carrier PRODUCT ID. Without it,
-the PRODUCT ID column comes out empty.
+## Step 6 — Product SKUs
+Admin → Products → set each product's **SKU** = the carrier PRODUCT ID.
 
-✅ Place a test order → a new row appears with the correct columns.
+---
+
+✅ Place a test order → a row appears in the sheet → Codinafrica receives the
+order. Check Apps Script → **Executions** to see `sendOrder` runs and the API
+response.
