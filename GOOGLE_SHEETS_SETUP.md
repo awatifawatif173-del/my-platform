@@ -1,78 +1,70 @@
 # Orders → Google Sheet → COD in Africa (Codinafrica)
 
-Full automatic pipeline:
+Fully automatic, **one mechanism**, no trigger:
 
 ```
-Customer places order
-        │
-        ▼
-  Store storefront ──POST──▶ Apps Script doPost ──appendRow──▶ Google Sheet
-                                                                    │ (row added = change)
-                                                                    ▼
-                                              Apps Script sendOrder (on-change trigger)
-                                                                    │ POST
-                                                                    ▼
-                                              https://api.codinafrica.com  ✅
+Customer order → Store → Apps Script doPost → (1) append row to the Sheet
+                                              (2) POST the order to Codinafrica
 ```
 
-Both halves live in **one Apps Script** (`google-apps-script/Code.gs`):
-- **PART 1** `doPost` — receives orders from the store, appends a row.
-- **PART 2** `sendOrder` — the carrier's official code; on every change it sends
-  the new row to Codinafrica.
+`doPost` does BOTH in the same run. We do NOT use an "on change" trigger
+anymore — `appendRow` is often reported by Google as "OTHER", so the old
+trigger silently skipped orders. Forwarding directly from `doPost` is reliable.
 
-The sheet columns must stay in this order (Codinafrica reads them by position):
+The sheet columns (Codinafrica reads them by position — keep this order):
 
 ```
 ORDER ID | PRODUCT ID | CONSTUMER NAME | PHONE NUMBER | CITY/ADRESSE | Total Price | QUANTITY | STORE NAME | COUNTRY CODE
 ```
 
-| Column | Source |
-|---|---|
-| ORDER ID, PRODUCT ID(=SKU), CONSTUMER NAME, PHONE, CITY/ADRESSE, Total Price, QUANTITY | auto from the order |
-| STORE NAME | env `VITE_SHEET_STORE_NAME` |
-| COUNTRY CODE | auto from the phone prefix, else env `VITE_SHEET_COUNTRY_CODE` |
-
 ---
 
-## Step 1 — Paste the script
-Sheet → **Extensions → Apps Script → Code.gs**. Delete everything, paste the
-whole [`google-apps-script/Code.gs`](google-apps-script/Code.gs), **Save**.
+## What you do — easy steps
 
-## Step 2 — Put your carrier key/secret (PART 2)
-In the pasted code, in the `UrlFetchApp.fetch(...)` URL, replace:
-- `YOUR_API_KEY` → your Codinafrica **key**
-- `YOUR_API_SECRET` → your Codinafrica **secret**
+### 1) Put the script in the sheet
+- Sheet → **Extensions → Apps Script**.
+- **Delete everything** in `Code.gs`, paste the whole
+  [`google-apps-script/Code.gs`](google-apps-script/Code.gs).
 
-(These stay inside your Google Apps Script — never in the website code.) Save.
+### 2) Set your carrier key/secret
+- At the very top of the code, fill:
+  - `var COD_KEY = '...'` → your Codinafrica **key**
+  - `var COD_SECRET = '...'` → your Codinafrica **secret**
+- **Save** (💾).
 
-## Step 3 — Deploy the Web App (Store → Sheet)
-**Deploy → New deployment → Web app** · **Execute as: Me** · **Who has access:
-Anyone** → Deploy → copy the **`/exec`** URL.
-- Check: open it in a browser → `{"ok":true,"status":"ready"}`.
+### 3) Test the carrier link right away (no order needed)
+- In the function dropdown (top toolbar) choose **`testForward`** → **Run**.
+- Authorize when asked. Then left menu → **Executions**: you should see the
+  Codinafrica HTTP response (e.g. `HTTP 200 …`). If it's an error, copy it to me.
 
-## Step 4 — Create the trigger (Sheet → Codinafrica)
-Apps Script → **Triggers** (⏰ left sidebar) → **Add Trigger**:
-- Function: **sendOrder**
-- Event source: **From spreadsheet**
-- Event type: **On change**
-- Failure notification: daily → **Save** (authorize when asked).
+### 4) Deploy the Web App (Store → Sheet)
+- **Deploy → New deployment** (or Manage deployments → edit → **New version**) →
+  type **Web app** · **Execute as: Me** · **Who has access: Anyone** → Deploy.
+- Copy the **`/exec`** URL.
 
-## Step 5 — Vercel env, then redeploy
-**Vercel → Settings → Environment Variables** (Production):
+### 5) Delete the old trigger (if you made one)
+- Left menu → **Triggers** (⏰) → delete any `sendOrder` / on-change trigger.
+  It's not needed (and could double-send). doPost handles everything.
 
+### 6) Vercel env, then redeploy the site
 | Variable | Value |
 |---|---|
-| `VITE_SHEET_WEBHOOK_URL` | the `/exec` URL from Step 3 |
+| `VITE_SHEET_WEBHOOK_URL` | the `/exec` URL from step 4 |
 | `VITE_SHEET_STORE_NAME` | your store name |
-| `VITE_SHEET_COUNTRY_CODE` | default country (e.g. `CI`) for local phone numbers |
+| `VITE_SHEET_COUNTRY_CODE` | default country, e.g. `CI` |
 
-**Redeploy** + hard-refresh (Ctrl+Shift+R).
+Then **Redeploy** + hard refresh (Ctrl+Shift+R).
 
-## Step 6 — Product SKUs
-Admin → Products → set each product's **SKU** = the carrier PRODUCT ID.
+### 7) Product SKUs
+Admin → Products → each product's **SKU** = the carrier PRODUCT ID.
 
 ---
 
-✅ Place a test order → a row appears in the sheet → Codinafrica receives the
-order. Check Apps Script → **Executions** to see `sendOrder` runs and the API
-response.
+## How to check it works
+Place a test order, then:
+1. A new row appears in the sheet.
+2. Apps Script → **Executions** shows a `doPost` run with the Codinafrica
+   response logged.
+
+If forwarding fails, the **Executions** log shows the exact error — send it to
+me and I'll fix it.
