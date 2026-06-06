@@ -2,7 +2,7 @@
  * Standalone test:  npx tsx src/lib/sheetSync.test.ts
  * Validates buildSheetRows for the new carrier sheet layout.
  */
-import { buildSheetRows, formatSheetDate } from './sheetSync';
+import { buildSheetRows, formatSheetDate, countryCodeFromPhone } from './sheetSync';
 
 let fails = 0;
 const eq = (label: string, got: unknown, want: unknown) => {
@@ -40,6 +40,24 @@ const pack = buildSheetRows({
 }, 'Cauri Store', 'CI')[0];
 eq('2-pack total price', pack.totalPrice, 57800);
 eq('2-pack quantity', pack.quantity, 2);
+
+// COUNTRY CODE derived from the phone prefix
+eq('phone +225 → CI', countryCodeFromPhone('+225 07 00 00 00 00'), 'CI');
+eq('phone 00241 → GA', countryCodeFromPhone('00241 06 00 00 00'), 'GA');
+eq('phone 212… → MA', countryCodeFromPhone('212612345678'), 'MA');
+eq('local 077… → empty (fallback)', countryCodeFromPhone('077173218'), '');
+
+// CITY/ADRESSE merges "address, city" with a dash
+eq('city/address dash', buildSheetRows({
+  orderRef: 'C', fullName: 'X', phone: '+225 0700000000', addressCity: 'Zeng Libreville, Libreville',
+  items: [{ sku: 'S', unitPrice: 1000, quantity: 1, packQuantity: 1 }],
+})[0].cityAddress, 'Zeng Libreville - Libreville');
+
+// phone wins over the default for the country code
+eq('phone overrides default country', buildSheetRows({
+  orderRef: 'D', fullName: 'X', phone: '+241 060000000', addressCity: 'Libreville',
+  items: [{ sku: 'S', unitPrice: 1000, quantity: 1, packQuantity: 1 }],
+}, 'Cauri Shop', 'CI')[0].countryCode, 'GA');
 
 console.log(`\n${fails === 0 ? '✅ ALL PASSED' : `❌ ${fails} FAILED`}`);
 process.exit(fails === 0 ? 0 : 1);

@@ -66,6 +66,60 @@ export function formatSheetDate(d: Date, timeZone = 'Africa/Libreville'): string
   return `${g('day')}/${g('month')}/${g('year')} ${hh}:${g('minute')}:${g('second')}`;
 }
 
+/**
+ * International dialing code → ISO-3166 alpha-2, for the COUNTRY CODE column.
+ * Derived from the customer's phone prefix. Extend freely as new markets open.
+ */
+const DIAL_TO_ISO: Record<string, string> = {
+  '212': 'MA', // Maroc
+  '225': 'CI', // Côte d'Ivoire
+  '241': 'GA', // Gabon
+  '221': 'SN', // Sénégal
+  '224': 'GN', // Guinée
+  '223': 'ML', // Mali
+  '226': 'BF', // Burkina Faso
+  '229': 'BJ', // Bénin
+  '228': 'TG', // Togo
+  '227': 'NE', // Niger
+  '237': 'CM', // Cameroun
+  '242': 'CG', // Congo
+  '243': 'CD', // RD Congo
+  '235': 'TD', // Tchad
+  '236': 'CF', // Centrafrique
+  '240': 'GQ', // Guinée équatoriale
+  '245': 'GW', // Guinée-Bissau
+  '234': 'NG', // Nigeria
+  '233': 'GH', // Ghana
+  '213': 'DZ', // Algérie
+  '216': 'TN', // Tunisie
+  '220': 'GM', // Gambie
+  '222': 'MR', // Mauritanie
+  '231': 'LR', // Liberia
+  '232': 'SL', // Sierra Leone
+  '238': 'CV', // Cap-Vert
+  '239': 'ST', // Sao Tomé
+};
+
+/**
+ * Detect the ISO country code from a phone number's international prefix.
+ * Works when the number carries the country code (e.g. "+225 …", "00225 …",
+ * "225 …"). Local numbers (starting with 0, no country code) return '' so the
+ * caller can fall back to the configured default.
+ */
+export function countryCodeFromPhone(phone: string): string {
+  let p = (phone || '').replace(/[^\d+]/g, '');
+  if (p.startsWith('+')) p = p.slice(1);
+  else if (p.startsWith('00')) p = p.slice(2);
+  // African / Maghreb codes are 3 digits; check the first 3.
+  const pre3 = p.slice(0, 3);
+  return DIAL_TO_ISO[pre3] ?? '';
+}
+
+/** Merge the single "Adresse & Ville" field into "address - city" form. */
+function joinCityAddress(addressCity: string): string {
+  return addressCity.split(',').map((s) => s.trim()).filter(Boolean).join(' - ');
+}
+
 /** Build one canonical row per order line. */
 export function buildSheetRows(
   o: SheetOrderInput,
@@ -73,6 +127,9 @@ export function buildSheetRows(
   countryCode = COUNTRY_CODE,
 ): SheetRow[] {
   const date = formatSheetDate(o.date ?? new Date());
+  const cityAddress = joinCityAddress(o.addressCity);
+  // Country from the customer's phone prefix; fall back to the configured default.
+  const country = countryCodeFromPhone(o.phone) || countryCode;
   return o.items.map((it) => {
     const pack = it.packQuantity ?? 1;
     return {
@@ -81,13 +138,13 @@ export function buildSheetRows(
       productId: it.sku ?? '',
       customerName: o.fullName.trim(),
       phone: o.phone.trim(),
-      cityAddress: o.addressCity.trim(),
+      cityAddress,
       // TOTAL the customer paid for this line (offer price × packs) — not divided.
       totalPrice: Math.round(it.unitPrice * it.quantity),
       // Number of physical units.
       quantity: it.quantity * pack,
       storeName,
-      countryCode,
+      countryCode: country,
     };
   });
 }
