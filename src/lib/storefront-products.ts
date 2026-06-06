@@ -3,6 +3,7 @@ import type { Product } from '../components/ProductCard';
 
 interface ProductRow {
   id: string;
+  sku: string | null;
   name: string;
   image: string;
   images: string[] | null;
@@ -36,6 +37,7 @@ export interface StoreConfigRow {
 
 export interface StorefrontFullProduct {
   id: string;
+  sku: string;
   slug: string;
   name: string;
   subtitle: string;
@@ -79,6 +81,7 @@ function rowToProduct(r: ProductRow): Product {
 function rowToFullProduct(r: ProductRow): StorefrontFullProduct {
   return {
     id: r.id,
+    sku: r.sku ?? '',
     slug: r.seo_slug || r.id,
     name: r.name,
     subtitle: r.description
