@@ -2,20 +2,24 @@
  * Google Sheets order sync — pushes each placed order into the merchant's
  * Google Sheet via a bound Apps Script Web App (see google-apps-script/Code.gs).
  *
- * SAFETY: this is completely decoupled from saving the order. It runs AFTER
- * `insertOrder`, fire-and-forget, never throws, and is a NO-OP until
- * VITE_SHEET_WEBHOOK_URL is set. It can never block or break checkout.
+ * SAFETY: completely decoupled from saving the order. Runs AFTER `insertOrder`,
+ * fire-and-forget, never throws, and is a NO-OP until VITE_SHEET_WEBHOOK_URL is
+ * set. It can never block or break checkout.
  *
- * Row format (matches the merchant's sheet exactly):
- *   ORDER ID | DATE | PRODUCT ID | CONSTUMER NAME | PHONE NUMBER | ADRESSE |
- *   CITY | UNIT PRICE | QUANTITY | STORE
+ * The Apps Script is HEADER-DRIVEN: we send a canonical object per line and the
+ * script places each value under the matching column in the sheet. Current
+ * sheet layout (new carrier):
+ *   ORDER ID | PRODUCT ID | CONSTUMER NAME | PHONE NUMBER | CITY/ADRESSE |
+ *   Total Price | QUANTITY | STORE NAME | COUNTRY CODE
  */
 
-const WEBHOOK_URL = ((import.meta as { env?: Record<string, string> }).env?.VITE_SHEET_WEBHOOK_URL) || '';
-const STORE_NAME = ((import.meta as { env?: Record<string, string> }).env?.VITE_SHEET_STORE_NAME) || 'Cauri Store';
+const env = (import.meta as { env?: Record<string, string> }).env ?? {};
+const WEBHOOK_URL = env.VITE_SHEET_WEBHOOK_URL || '';
+const STORE_NAME = env.VITE_SHEET_STORE_NAME || 'Cauri Store';
+const COUNTRY_CODE = env.VITE_SHEET_COUNTRY_CODE || '';
 
 export interface SheetItem {
-  /** Product SKU = COD/carrier PRODUCT ID (e.g. COD20803). */
+  /** Product SKU = carrier PRODUCT ID. */
   sku?: string;
   /** Pack price for the chosen offer. */
   unitPrice: number;
@@ -29,26 +33,27 @@ export interface SheetOrderInput {
   orderRef: string;
   fullName: string;
   phone: string;
-  /** The single "Adresse & Ville" checkout field. */
+  /** The single "Adresse & Ville" checkout field → CITY/ADRESSE column. */
   addressCity: string;
   items: SheetItem[];
   date?: Date;
 }
 
+/** Canonical row sent to the Apps Script (it maps these onto the sheet headers). */
 export interface SheetRow {
   orderId: string;
   date: string;
   productId: string;
   customerName: string;
   phone: string;
-  address: string;
-  city: string;
-  unitPrice: number;
+  cityAddress: string;
+  totalPrice: number;
   quantity: number;
-  store: string;
+  storeName: string;
+  countryCode: string;
 }
 
-/** DD/MM/YYYY HH:mm:ss in a fixed timezone (store market), runtime-independent. */
+/** DD/MM/YYYY HH:mm:ss in a fixed timezone (only used if the sheet has a DATE column). */
 export function formatSheetDate(d: Date, timeZone = 'Africa/Libreville'): string {
   const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone,
@@ -61,18 +66,70 @@ export function formatSheetDate(d: Date, timeZone = 'Africa/Libreville'): string
   return `${g('day')}/${g('month')}/${g('year')} ${hh}:${g('minute')}:${g('second')}`;
 }
 
-/** Split "Zeng Libreville, Libreville" → { address: "Zeng Libreville", city: "Libreville" }. */
-export function splitAddress(addressCity: string): { address: string; city: string } {
-  const parts = addressCity.split(',').map((s) => s.trim()).filter(Boolean);
-  if (parts.length > 1) return { address: parts.slice(0, -1).join(', '), city: parts[parts.length - 1] };
-  const v = addressCity.trim();
-  return { address: v, city: v };
+/**
+ * International dialing code → ISO-3166 alpha-2, for the COUNTRY CODE column.
+ * Derived from the customer's phone prefix. Extend freely as new markets open.
+ */
+const DIAL_TO_ISO: Record<string, string> = {
+  '212': 'MA', // Maroc
+  '225': 'CI', // Côte d'Ivoire
+  '241': 'GA', // Gabon
+  '221': 'SN', // Sénégal
+  '224': 'GN', // Guinée
+  '223': 'ML', // Mali
+  '226': 'BF', // Burkina Faso
+  '229': 'BJ', // Bénin
+  '228': 'TG', // Togo
+  '227': 'NE', // Niger
+  '237': 'CM', // Cameroun
+  '242': 'CG', // Congo
+  '243': 'CD', // RD Congo
+  '235': 'TD', // Tchad
+  '236': 'CF', // Centrafrique
+  '240': 'GQ', // Guinée équatoriale
+  '245': 'GW', // Guinée-Bissau
+  '234': 'NG', // Nigeria
+  '233': 'GH', // Ghana
+  '213': 'DZ', // Algérie
+  '216': 'TN', // Tunisie
+  '220': 'GM', // Gambie
+  '222': 'MR', // Mauritanie
+  '231': 'LR', // Liberia
+  '232': 'SL', // Sierra Leone
+  '238': 'CV', // Cap-Vert
+  '239': 'ST', // Sao Tomé
+};
+
+/**
+ * Detect the ISO country code from a phone number's international prefix.
+ * Works when the number carries the country code (e.g. "+225 …", "00225 …",
+ * "225 …"). Local numbers (starting with 0, no country code) return '' so the
+ * caller can fall back to the configured default.
+ */
+export function countryCodeFromPhone(phone: string): string {
+  let p = (phone || '').replace(/[^\d+]/g, '');
+  if (p.startsWith('+')) p = p.slice(1);
+  else if (p.startsWith('00')) p = p.slice(2);
+  // African / Maghreb codes are 3 digits; check the first 3.
+  const pre3 = p.slice(0, 3);
+  return DIAL_TO_ISO[pre3] ?? '';
 }
 
-/** Build one sheet row per order line. */
-export function buildSheetRows(o: SheetOrderInput, storeName = STORE_NAME): SheetRow[] {
+/** Merge the single "Adresse & Ville" field into "address - city" form. */
+function joinCityAddress(addressCity: string): string {
+  return addressCity.split(',').map((s) => s.trim()).filter(Boolean).join(' - ');
+}
+
+/** Build one canonical row per order line. */
+export function buildSheetRows(
+  o: SheetOrderInput,
+  storeName = STORE_NAME,
+  countryCode = COUNTRY_CODE,
+): SheetRow[] {
   const date = formatSheetDate(o.date ?? new Date());
-  const { address, city } = splitAddress(o.addressCity);
+  const cityAddress = joinCityAddress(o.addressCity);
+  // Country from the customer's phone prefix; fall back to the configured default.
+  const country = countryCodeFromPhone(o.phone) || countryCode;
   return o.items.map((it) => {
     const pack = it.packQuantity ?? 1;
     return {
@@ -81,14 +138,13 @@ export function buildSheetRows(o: SheetOrderInput, storeName = STORE_NAME): Shee
       productId: it.sku ?? '',
       customerName: o.fullName.trim(),
       phone: o.phone.trim(),
-      address,
-      city,
-      // Total price the customer actually paid for this line — NOT divided per
-      // unit (per merchant request). e.g. a 2-pack at 57 800 → 57 800.
-      unitPrice: Math.round(it.unitPrice * it.quantity),
-      // Number of physical units (packs × units-per-pack).
+      cityAddress,
+      // TOTAL the customer paid for this line (offer price × packs) — not divided.
+      totalPrice: Math.round(it.unitPrice * it.quantity),
+      // Number of physical units.
       quantity: it.quantity * pack,
-      store: storeName,
+      storeName,
+      countryCode: country,
     };
   });
 }
