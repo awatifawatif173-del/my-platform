@@ -4,10 +4,13 @@ import { X, Truck, ShieldCheck, Loader2, Lock } from 'lucide-react';
 import { formatFcfa } from '../lib/format';
 import { ThankYouOverlay } from './ThankYouOverlay';
 import { insertOrder, insertLead } from '../admin/data/db';
+import { syncOrderToSheet } from '../lib/sheetSync';
 import { fireEvent } from '../lib/pixels';
 
 export interface CheckoutLineItem {
   id: string;
+  /** Product SKU = carrier/COD PRODUCT ID — used only for the Google Sheet sync. */
+  sku?: string;
   name: string;
   unitPrice: number;
   quantity: number;
@@ -125,6 +128,9 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA' }: Check
       })),
     });
     void insertLead({ name: form.fullName, phone: form.phone, city, source: 'checkout' });
+    // Push the order into the merchant's Google Sheet (decoupled, non-blocking,
+    // no-op until VITE_SHEET_WEBHOOK_URL is set — never affects order saving).
+    syncOrderToSheet({ orderRef, fullName: form.fullName, phone: form.phone, addressCity: form.addressCity, items });
     // Fire pixel events (Lead on submit, Purchase on confirm)
     fireEvent('Lead', { value: total, currency: currency });
     fireEvent('Purchase', { value: total, currency: currency, content_ids: items.map((i) => i.id), num_items: items.length });
