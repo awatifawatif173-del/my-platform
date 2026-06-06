@@ -83,7 +83,10 @@ export function buildSheetRows(o: SheetOrderInput, storeName = STORE_NAME): Shee
       phone: o.phone.trim(),
       address,
       city,
-      unitPrice: Math.round(it.unitPrice / pack), // per single unit, no separators
+      // Total price the customer actually paid for this line — NOT divided per
+      // unit (per merchant request). e.g. a 2-pack at 57 800 → 57 800.
+      unitPrice: Math.round(it.unitPrice * it.quantity),
+      // Number of physical units (packs × units-per-pack).
       quantity: it.quantity * pack,
       store: storeName,
     };
