@@ -16,11 +16,13 @@ import { generateProductWithAI, type PipelineProgress, type PipelineStage } from
 import { ExportButton } from '../components/ExportButton';
 import type { ExportColumn } from '../lib/export';
 import { COUNTRIES } from '../../lib/countries';
+import { SELLERS, DEFAULT_SELLER } from '../../lib/sellers';
 
 const PRODUCT_EXPORT_COLUMNS: ExportColumn<Product>[] = [
   { header: 'Nom', value: (p) => p.name },
   { header: 'SKU', value: (p) => p.sku },
   { header: 'Pays', value: (p) => p.country ?? '' },
+  { header: 'Vendeur', value: (p) => p.seller ?? DEFAULT_SELLER },
   { header: 'Prix (FCFA)', value: (p) => (p.upsells && p.upsells.length > 0 ? p.upsells[0].price : p.price) },
   { header: 'Prix barré (FCFA)', value: (p) => p.original_price },
   { header: 'Statut', value: (p) => p.status },
@@ -39,6 +41,7 @@ interface ProductFormData {
   original_price: string;
   sku: string;
   country: string;
+  seller: string;
   status: 'active' | 'draft';
   type: 'physical' | 'digital';
   image: string;
@@ -67,7 +70,7 @@ function readFileAsBase64(file: File): Promise<string> {
 }
 
 const emptyForm = (): ProductFormData => ({
-  name: '', description: '', price: '', original_price: '', sku: '', country: '',
+  name: '', description: '', price: '', original_price: '', sku: '', country: '', seller: DEFAULT_SELLER,
   status: 'active', type: 'physical', image: '', images: [],
   seo_title: '', seo_desc: '', seo_slug: '',
   has_colors: false, colors: [],
@@ -332,6 +335,7 @@ function ProductModal({
         original_price: String(i.original_price ?? ''),
         sku: i.sku ?? '',
         country: i.country ?? '',
+        seller: i.seller ?? DEFAULT_SELLER,
         status: i.status ?? 'active',
         type: i.type ?? 'physical',
         image: i.image ?? '',
@@ -427,6 +431,7 @@ function ProductModal({
         type: form.type,
         sku: form.sku,
         country: form.country,
+        seller: form.seller,
         description: form.description,
         seo_title: form.seo_title,
         seo_desc: form.seo_desc,
@@ -606,6 +611,21 @@ function ProductModal({
                     </select>
                     <p className="text-[10px] text-[var(--admin-muted)] mt-1">
                       Le code pays envoyé au transporteur (COUNTRY CODE) pour chaque commande de ce produit.
+                    </p>
+                  </Field>
+
+                  <Field label="🧾 Compte Vendeur">
+                    <select
+                      value={form.seller}
+                      onChange={(e) => set('seller', e.target.value)}
+                      className="admin-input"
+                    >
+                      {SELLERS.map((s) => (
+                        <option key={s.id} value={s.id}>{s.emoji} {s.label}</option>
+                      ))}
+                    </select>
+                    <p className="text-[10px] text-[var(--admin-muted)] mt-1">
+                      Le compte Codinafrica qui traite chaque commande de ce produit (envoyé dans la synchro Google Sheet).
                     </p>
                   </Field>
 

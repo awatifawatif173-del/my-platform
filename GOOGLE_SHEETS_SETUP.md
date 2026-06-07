@@ -55,15 +55,24 @@ ORDER ID | PRODUCT ID | CONSTUMER NAME | PHONE NUMBER | CITY/ADRESSE | Total Pri
 
 Then **Redeploy** + hard refresh (Ctrl+Shift+R).
 
-### 7) Per-product SKU + Market (country)
-First run the migration `db/migrations/0002_products_country.sql` once in the
-Supabase SQL editor. Then, Admin → Products → edit each product:
+### 7) Per-product SKU + Market (country) + Seller account
+First run the migrations `db/migrations/0002_products_country.sql` and
+`db/migrations/0003_products_seller.sql` once in the Supabase SQL editor.
+Then, Admin → Products → edit each product:
 - **SKU** = the carrier PRODUCT ID.
 - **🌍 Marché (pays de vente)** = the country. That country's code becomes the
   order's **COUNTRY CODE** in the sheet — no longer guessed from the phone.
+- **🧾 Compte Vendeur** = the Codinafrica account that fulfils the order
+  (`us` or `hamza`, default `us`). It is forwarded in the order payload as
+  `seller`.
 
 Priority for COUNTRY CODE: the product's Market → the phone prefix →
 `VITE_SHEET_COUNTRY_CODE` (default).
+
+**Optional SELLER column:** to see the seller in the sheet, append a column
+named **`SELLER`** (or `VENDEUR`) at the **end** of the row (after COUNTRY CODE).
+The script fills it automatically and the position-based columns above stay
+intact, so Codinafrica forwarding is unaffected.
 
 ---
 

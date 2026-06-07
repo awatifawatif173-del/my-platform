@@ -135,6 +135,9 @@ function valueForHeader(header, d) {
   if (k.indexOf('QUANT') === 0 || k === 'QTE' || k === 'QTY') return num(d.quantity);
   if (k.indexOf('STORE') >= 0 || k.indexOf('BOUTIQUE') >= 0 || k.indexOf('MAGASIN') >= 0) return blank(d.storeName);
   if (k.indexOf('COUNTRY') >= 0 || k.indexOf('PAYS') >= 0) return blank(d.countryCode);
+  // Optional SELLER / VENDEUR column (which Codinafrica account fulfils the order).
+  // Add it at the END of the sheet so the position-based columns above stay intact.
+  if (k.indexOf('SELLER') >= 0 || k.indexOf('VENDEUR') >= 0) return blank(d.seller);
   if (k.indexOf('CITY') >= 0 || k.indexOf('ADRESSE') >= 0 || k.indexOf('ADDRESS') >= 0 || k.indexOf('VILLE') >= 0) return blank(d.cityAddress);
   if (k.indexOf('DATE') >= 0) return blank(d.date);
   return '';
