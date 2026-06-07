@@ -20,6 +20,7 @@ interface ProductRow {
   upsells: { label: string; quantity: number; price: number }[] | null;
   download_url: string | null;
   country: string | null;
+  seller: string | null;
 }
 
 export interface StoreConfigRow {
@@ -56,6 +57,8 @@ export interface StorefrontFullProduct {
   download_url: string;
   /** ISO country code set on the product → order COUNTRY CODE. */
   country: string;
+  /** Seller account set on the product → forwarded in the order payload. Default 'us'. */
+  seller: string;
 }
 
 /**
@@ -103,6 +106,7 @@ function rowToFullProduct(r: ProductRow): StorefrontFullProduct {
     upsells: Array.isArray(r.upsells) ? r.upsells : [],
     download_url: r.download_url ?? '',
     country: r.country ?? '',
+    seller: r.seller ?? 'us',
   };
 }
 

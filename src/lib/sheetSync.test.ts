@@ -65,5 +65,17 @@ eq('product country overrides phone', buildSheetRows({
   items: [{ sku: 'S', country: 'GA', unitPrice: 1000, quantity: 1, packQuantity: 1 }],
 }, 'Cauri Shop', 'CI')[0].countryCode, 'GA');
 
+// The product's seller account is forwarded in the payload.
+eq('seller forwarded', buildSheetRows({
+  orderRef: 'F', fullName: 'X', phone: '+225 0700000000', addressCity: 'Abidjan',
+  items: [{ sku: 'S', seller: 'hamza', unitPrice: 1000, quantity: 1, packQuantity: 1 }],
+})[0].seller, 'hamza');
+
+// Missing seller falls back to the primary account ('us').
+eq('seller defaults to us', buildSheetRows({
+  orderRef: 'G', fullName: 'X', phone: '+225 0700000000', addressCity: 'Abidjan',
+  items: [{ sku: 'S', unitPrice: 1000, quantity: 1, packQuantity: 1 }],
+})[0].seller, 'us');
+
 console.log(`\n${fails === 0 ? '✅ ALL PASSED' : `❌ ${fails} FAILED`}`);
 process.exit(fails === 0 ? 0 : 1);

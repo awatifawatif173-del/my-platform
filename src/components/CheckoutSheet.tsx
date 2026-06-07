@@ -13,6 +13,8 @@ export interface CheckoutLineItem {
   sku?: string;
   /** ISO country code set on the product → order COUNTRY CODE. */
   country?: string;
+  /** Seller account set on the product → forwarded in the Google Sheet sync. */
+  seller?: string;
   name: string;
   unitPrice: number;
   quantity: number;

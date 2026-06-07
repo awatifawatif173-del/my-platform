@@ -42,6 +42,7 @@ interface ProductRow {
   upsells: { label: string; quantity: number; price: number }[] | null;
   download_url: string;
   country: string | null;
+  seller: string | null;
   created_at: string;
 }
 
@@ -68,6 +69,8 @@ export interface Product {
   download_url: string;
   /** ISO country code (the order's COUNTRY CODE for the carrier). */
   country: string;
+  /** Seller account that fulfils the order (Codinafrica account id). Default 'us'. */
+  seller: string;
 }
 
 // ──────────────────────────────────────────────────────────────
@@ -110,6 +113,7 @@ function rowToProduct(r: ProductRow): Product {
     upsells: r.upsells ?? [],
     download_url: r.download_url ?? '',
     country: r.country ?? '',
+    seller: r.seller ?? 'us',
   };
 }
 
@@ -205,7 +209,7 @@ export async function fetchProducts(): Promise<Product[]> {
 // Postgres code 42703 ("column ... does not exist") or PGRST204 ("Could not
 // find the '...' column ... in the schema cache"). We strip the offending
 // column and retry, so the admin keeps working before a migration is applied
-// (e.g. `images`, or the new `country`).
+// (e.g. `images`, `country`, or the new `seller`).
 function isUndefinedColumnError(err: { code?: string; message?: string } | null): boolean {
   if (!err) return false;
   const msg = err.message ?? '';
@@ -238,7 +242,7 @@ async function writeProduct(payload: Record<string, unknown>, id?: string): Prom
     if (col && col in body) { delete body[col]; continue; }
     // Column name not parseable — drop known-optional new columns and retry.
     let dropped = false;
-    for (const c of ['country', 'images']) if (c in body) { delete body[c]; dropped = true; }
+    for (const c of ['country', 'seller', 'images']) if (c in body) { delete body[c]; dropped = true; }
     if (!dropped) { console.error('[db] writeProduct (unresolved column)', error); return; }
   }
   console.error('[db] writeProduct: too many missing columns');

@@ -23,6 +23,8 @@ export interface SheetItem {
   sku?: string;
   /** ISO country code set on the product (primary source for COUNTRY CODE). */
   country?: string;
+  /** Seller account set on the product (which Codinafrica account fulfils it). */
+  seller?: string;
   /** Pack price for the chosen offer. */
   unitPrice: number;
   /** Number of packs. */
@@ -53,6 +55,8 @@ export interface SheetRow {
   quantity: number;
   storeName: string;
   countryCode: string;
+  /** Seller account that fulfils this line (Codinafrica account id). Default 'us'. */
+  seller: string;
 }
 
 /** DD/MM/YYYY HH:mm:ss in a fixed timezone (only used if the sheet has a DATE column). */
@@ -147,6 +151,8 @@ export function buildSheetRows(
       storeName,
       // Priority: the product's market → phone prefix → configured default.
       countryCode: it.country || phoneCountry || countryCode,
+      // Seller account set on the product (defaults to the primary account).
+      seller: it.seller || 'us',
     };
   });
 }
