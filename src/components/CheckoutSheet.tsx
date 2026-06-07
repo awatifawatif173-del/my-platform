@@ -11,6 +11,8 @@ export interface CheckoutLineItem {
   id: string;
   /** Product SKU = carrier/COD PRODUCT ID — used only for the Google Sheet sync. */
   sku?: string;
+  /** ISO country code set on the product → order COUNTRY CODE. */
+  country?: string;
   name: string;
   unitPrice: number;
   quantity: number;

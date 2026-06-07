@@ -41,6 +41,7 @@ interface ProductRow {
   sizes: string[] | null;
   upsells: { label: string; quantity: number; price: number }[] | null;
   download_url: string;
+  country: string | null;
   created_at: string;
 }
 
@@ -65,6 +66,8 @@ export interface Product {
   sizes: string[];
   upsells: { label: string; quantity: number; price: number }[];
   download_url: string;
+  /** ISO country code (the order's COUNTRY CODE for the carrier). */
+  country: string;
 }
 
 // ──────────────────────────────────────────────────────────────
@@ -106,6 +109,7 @@ function rowToProduct(r: ProductRow): Product {
     sizes: r.sizes ?? [],
     upsells: r.upsells ?? [],
     download_url: r.download_url ?? '',
+    country: r.country ?? '',
   };
 }
 
@@ -197,28 +201,54 @@ export async function fetchProducts(): Promise<Product[]> {
   return (data as ProductRow[]).map(rowToProduct);
 }
 
-// PostgreSQL error code 42703 = undefined column. We retry without `images`
-// so the admin keeps working until the user runs:
-//   ALTER TABLE products ADD COLUMN images jsonb DEFAULT '[]'::jsonb;
+// A column the schema doesn't have yet. PostgREST reports this as either the
+// Postgres code 42703 ("column ... does not exist") or PGRST204 ("Could not
+// find the '...' column ... in the schema cache"). We strip the offending
+// column and retry, so the admin keeps working before a migration is applied
+// (e.g. `images`, or the new `country`).
 function isUndefinedColumnError(err: { code?: string; message?: string } | null): boolean {
   if (!err) return false;
-  return err.code === '42703' || /column .* does not exist/i.test(err.message ?? '');
+  const msg = err.message ?? '';
+  return err.code === '42703' || err.code === 'PGRST204'
+    || /column .* does not exist/i.test(msg)
+    || /could not find .* column/i.test(msg);
+}
+
+/** Best-effort extraction of the offending column name from the error. */
+function missingColumnName(err: { message?: string } | null): string | null {
+  const msg = err?.message ?? '';
+  const m = msg.match(/'([^']+)' column/) || msg.match(/column "([^"]+)"/) || msg.match(/column ([a-z0-9_]+)/i);
+  return m ? m[1] : null;
+}
+
+/**
+ * Insert (or update when `id` is given) a product, stripping any column the
+ * schema doesn't have yet and retrying — so a missing migration never makes
+ * product saving hard-fail.
+ */
+async function writeProduct(payload: Record<string, unknown>, id?: string): Promise<void> {
+  const body = { ...payload };
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const { error } = id
+      ? await supabase.from('products').update(body).eq('id', id)
+      : await supabase.from('products').insert(body);
+    if (!error) return;
+    if (!isUndefinedColumnError(error)) { console.error('[db] writeProduct', error); return; }
+    const col = missingColumnName(error);
+    if (col && col in body) { delete body[col]; continue; }
+    // Column name not parseable — drop known-optional new columns and retry.
+    let dropped = false;
+    for (const c of ['country', 'images']) if (c in body) { delete body[c]; dropped = true; }
+    if (!dropped) { console.error('[db] writeProduct (unresolved column)', error); return; }
+  }
+  console.error('[db] writeProduct: too many missing columns');
 }
 
 export async function updateProductDB(
   id: string,
   updates: Partial<Omit<Product, 'id' | 'sales' | 'views'>>,
 ): Promise<void> {
-  const { error } = await supabase.from('products').update(updates).eq('id', id);
-  if (error) {
-    if (isUndefinedColumnError(error) && 'images' in updates) {
-      const { images: _images, ...rest } = updates;
-      const { error: retryErr } = await supabase.from('products').update(rest).eq('id', id);
-      if (retryErr) console.error('[db] updateProduct (no-images retry)', retryErr);
-      return;
-    }
-    console.error('[db] updateProduct', error);
-  }
+  await writeProduct(updates as Record<string, unknown>, id);
 }
 
 export async function deleteProductDB(id: string): Promise<void> {
@@ -227,17 +257,7 @@ export async function deleteProductDB(id: string): Promise<void> {
 }
 
 export async function insertProductDB(p: Omit<Product, 'sales' | 'views'>): Promise<void> {
-  const payload = { ...p, sales: 0, views: 0 };
-  const { error } = await supabase.from('products').insert(payload);
-  if (error) {
-    if (isUndefinedColumnError(error)) {
-      const { images: _images, ...rest } = payload;
-      const { error: retryErr } = await supabase.from('products').insert(rest);
-      if (retryErr) console.error('[db] insertProduct (no-images retry)', retryErr);
-      return;
-    }
-    console.error('[db] insertProduct', error);
-  }
+  await writeProduct({ ...p, sales: 0, views: 0 });
 }
 
 // ──────────────────────────────────────────────────────────────
