@@ -1,28 +1,47 @@
 /**
- * Cauri Shop → Google Sheet → COD in Africa (Codinafrica) — ONE Web App.
+ * Cauri Shop → Google Sheet (per-seller tabs) → COD in Africa (Codinafrica).
  *
- * doPost() does EVERYTHING: it appends the order row to the sheet AND forwards
- * it to the Codinafrica API in the SAME execution. No spreadsheet trigger is
- * needed — this avoids the appendRow / changeType pitfall (appendRow is often
- * reported as "OTHER", so the old on-change `sendOrder` skipped it).
+ * The storefront posts a JSON payload shaped EXACTLY as:
+ *   { "rows": [ { orderId, date, productId, customerName, phone, cityAddress,
+ *                 totalPrice, quantity, storeName, countryCode, seller }, ... ] }
+ * (see src/lib/sheetSync.ts → buildSheetRows / syncOrderToSheet). Each row is
+ * ONE order line and carries a `seller` field ("us" | "hamza") that decides:
+ *   • which sheet TAB the row is written to  → "Seller us" / "Seller hamza"
+ *   • which Codinafrica account the order is forwarded to (key/secret/url)
+ *
+ * doPost() does EVERYTHING in one execution: append the row to the seller's tab
+ * AND forward it to that seller's Codinafrica account. No spreadsheet trigger.
  *
  * SETUP (see GOOGLE_SHEETS_SETUP.md):
- *   1) Paste this whole file. Set COD_KEY / COD_SECRET just below. Save.
- *   2) Deploy → New deployment → Web app (Execute as: Me · Access: Anyone).
+ *   1) Paste this whole file. Fill key/secret for each seller in SELLERS below.
+ *   2) The spreadsheet should have two tabs named exactly "Seller us" and
+ *      "Seller hamza" (the script also creates+seeds them if missing).
+ *   3) Deploy → New deployment → Web app (Execute as: Me · Access: Anyone).
  *      Copy the /exec URL → VITE_SHEET_WEBHOOK_URL on Vercel → redeploy site.
- *   3) If you created an "on change / sendOrder" trigger earlier, DELETE it
- *      (Triggers ⏰ → trash). It is not needed anymore.
  *
- * Sheet columns must stay in this order (Codinafrica reads them by position):
- *   [0]ORDER ID [1]PRODUCT ID [2]CONSTUMER NAME [3]PHONE NUMBER
- *   [4]CITY/ADRESSE [5]Total Price [6]QUANTITY [7]STORE NAME [8]COUNTRY CODE
+ * Each tab's columns (Codinafrica-compatible — keep this order):
+ *   ORDER ID | PRODUCT ID | CONSTUMER NAME | PHONE NUMBER | CITY/ADRESSE |
+ *   Total Price | QUANTITY | STORE NAME | COUNTRY CODE   [| SELLER (optional)]
  */
 
-// ⚙️ Put your Codinafrica credentials here (from the carrier):
-var COD_KEY = 'PUT_YOUR_KEY_HERE';
-var COD_SECRET = 'PUT_YOUR_SECRET_HERE';
+// ⚙️ One Codinafrica account per seller. Fill in the key/secret from the carrier.
+var SELLERS = {
+  'us': {
+    tab: 'Seller us',
+    url: 'https://api.codinafrica.com/api/orders/apicreate'
+       + '?key=PUT_US_KEY_HERE&secret=PUT_US_SECRET_HERE&source=SHEET'
+  },
+  'hamza': {
+    tab: 'Seller hamza',
+    url: 'https://api.codinafrica.com/api/orders/apicreate'
+       + '?key=PUT_HAMZA_KEY_HERE&secret=PUT_HAMZA_SECRET_HERE&source=SHEET'
+  }
+};
 
-// Used only to seed headers if the sheet is completely empty.
+// Seller used when a row has no (or an unrecognised) seller value.
+var DEFAULT_SELLER = 'us';
+
+// Used only to seed headers when a tab is empty / freshly created.
 var DEFAULT_HEADERS = [
   'ORDER ID', 'PRODUCT ID', 'CONSTUMER NAME', 'PHONE NUMBER', 'CITY/ADRESSE',
   'Total Price', 'QUANTITY', 'STORE NAME', 'COUNTRY CODE'
@@ -33,21 +52,29 @@ function doPost(e) {
   try {
     lock.waitLock(20000); // serialize concurrent orders
 
-    var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];
-    if (sheet.getLastRow() === 0) sheet.appendRow(DEFAULT_HEADERS);
-
-    var headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
     var body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    // The storefront sends { rows: [...] }. Stay backward-compatible with a
+    // single flat order object too.
     var rows = body.rows || (body.orderId ? [body] : []);
 
-    var forwarded = [];
+    var results = [];
     rows.forEach(function (d) {
+      var key = String(d && d.seller != null ? d.seller : DEFAULT_SELLER)
+                  .toLowerCase().trim();
+      var cfg = SELLERS[key] || SELLERS[DEFAULT_SELLER];
+
+      // Write to the seller's own tab, using that tab's own header row.
+      var sheet = getOrCreateSheet(ss, cfg.tab);
+      var headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
       var rowArr = headers.map(function (h) { return valueForHeader(h, d); });
       sheet.appendRow(rowArr);
-      forwarded.push(forwardToCodinafrica(rowArr)); // send to carrier immediately
+
+      // Forward to that seller's Codinafrica account immediately.
+      results.push(forwardToCodinafrica(d, cfg.url, cfg.tab));
     });
 
-    return json({ ok: true, added: rows.length, forwarded: forwarded });
+    return json({ ok: true, added: rows.length, results: results });
   } catch (err) {
     return json({ ok: false, error: String(err) });
   } finally {
@@ -60,25 +87,43 @@ function doGet() {
   return json({ ok: true, status: 'ready' });
 }
 
+/** Get a tab by name (case/space-insensitive); create + seed headers if missing. */
+function getOrCreateSheet(ss, name) {
+  var sheet = ss.getSheetByName(name);
+  if (!sheet) {
+    var target = normName(name);
+    var all = ss.getSheets();
+    for (var i = 0; i < all.length; i++) {
+      if (normName(all[i].getName()) === target) { sheet = all[i]; break; }
+    }
+  }
+  if (!sheet) sheet = ss.insertSheet(name);
+  if (sheet.getLastRow() === 0) sheet.appendRow(DEFAULT_HEADERS);
+  return sheet;
+}
+
+function normName(s) { return String(s).toLowerCase().replace(/\s+/g, ' ').trim(); }
+
 /**
- * Forward one row (array, in sheet column order) to the Codinafrica API.
- * Same mapping the carrier specified: lastRow[0..8].
+ * Forward ONE order line to the seller's Codinafrica account. Built from the
+ * canonical row OBJECT (not array positions), so an extra or re-ordered sheet
+ * column can never shift the carrier mapping.
  */
-function forwardToCodinafrica(r) {
+function forwardToCodinafrica(d, url, tab) {
   var data = {
-    'orderId':   r[0],            /* Order id */
-    'fullName':  r[2],            /* customer name */
-    'phone':     r[3],            /* customer phone */
-    'country':   r[8],            /* country code */
-    'city':      r[4],
-    'address':   r[4],
-    'total':     r[5],            /* total price */
-    'storeName': r[7],            /* store name */
+    'orderId':   d.orderId,
+    'fullName':  d.customerName,
+    'phone':     d.phone,
+    'country':   d.countryCode,
+    'city':      d.cityAddress,
+    'address':   d.cityAddress,
+    'total':     d.totalPrice,
+    'storeName': d.storeName,
     'items': [{
-      'name':     r[1],           /* product name */
-      'code':     r[1],           /* product id / code (= SKU) */
-      'quantity': r[6],
-      'price':    r[5]
+      'name':     d.productId,
+      'code':     d.productId,
+      'quantity': d.quantity,
+      'price':    d.totalPrice
     }]
   };
 
@@ -93,35 +138,44 @@ function forwardToCodinafrica(r) {
   };
 
   try {
-    var url = 'https://api.codinafrica.com/api/orders/apicreate'
-      + '?key=' + encodeURIComponent(COD_KEY)
-      + '&secret=' + encodeURIComponent(COD_SECRET)
-      + '&source=SHEET';
     var resp = UrlFetchApp.fetch(url, options);
-    Logger.log('Order ' + data.orderId + ' → HTTP ' + resp.getResponseCode() + ' ' + resp.getContentText());
-    return { orderId: data.orderId, status: resp.getResponseCode(), body: resp.getContentText() };
+    Logger.log('[' + tab + '] Order ' + data.orderId + ' → HTTP '
+      + resp.getResponseCode() + ' ' + resp.getContentText());
+    return { tab: tab, orderId: data.orderId, status: resp.getResponseCode(), body: resp.getContentText() };
   } catch (error) {
-    Logger.log('Failed ' + data.orderId + ': ' + error);
-    return { orderId: data.orderId, error: String(error) };
+    Logger.log('[' + tab + '] Failed ' + data.orderId + ': ' + error);
+    return { tab: tab, orderId: data.orderId, error: String(error) };
   }
 }
 
 /**
- * Legacy trigger target — no longer used (doPost forwards directly). Kept as a
- * harmless no-op so any leftover "on change" trigger does NOT error or double-send.
- * You can safely delete that trigger.
+ * Legacy on-change trigger target — no longer used (doPost forwards directly).
+ * Kept as a harmless no-op so any leftover "on change" trigger does NOT error.
  */
 function sendOrder(e) { /* intentionally does nothing now */ }
 
 /**
- * TEST the carrier connection without placing a real order.
- * In the editor: pick `testForward` in the function dropdown → Run.
- * Then open "Executions" (left menu) to see the Codinafrica HTTP response.
+ * TEST both carrier accounts without placing a real order.
+ * In the editor: pick `testForward` → Run, then open "Executions" to see each
+ * Codinafrica HTTP response (one per seller).
  */
 function testForward() {
-  var sample = ['TEST-001', 'SKU123', 'Test Client', '+225 0700000000',
-                'Cocody - Abidjan', 21600, 1, 'Cauri Shop', 'CI'];
-  Logger.log(JSON.stringify(forwardToCodinafrica(sample)));
+  ['us', 'hamza'].forEach(function (key) {
+    var cfg = SELLERS[key];
+    var sample = {
+      orderId: 'TEST-' + key.toUpperCase(),
+      productId: 'SKU123',
+      customerName: 'Test Client',
+      phone: '+241 060000000',
+      cityAddress: 'Libreville - Libreville',
+      totalPrice: 21600,
+      quantity: 1,
+      storeName: 'Cauri Shop',
+      countryCode: 'GA',
+      seller: key
+    };
+    Logger.log(JSON.stringify(forwardToCodinafrica(sample, cfg.url, cfg.tab)));
+  });
 }
 
 /** Map a sheet header to the right value from the incoming row object. */
@@ -135,8 +189,7 @@ function valueForHeader(header, d) {
   if (k.indexOf('QUANT') === 0 || k === 'QTE' || k === 'QTY') return num(d.quantity);
   if (k.indexOf('STORE') >= 0 || k.indexOf('BOUTIQUE') >= 0 || k.indexOf('MAGASIN') >= 0) return blank(d.storeName);
   if (k.indexOf('COUNTRY') >= 0 || k.indexOf('PAYS') >= 0) return blank(d.countryCode);
-  // Optional SELLER / VENDEUR column (which Codinafrica account fulfils the order).
-  // Add it at the END of the sheet so the position-based columns above stay intact.
+  // Optional SELLER / VENDEUR column (the routing account; appended at the end).
   if (k.indexOf('SELLER') >= 0 || k.indexOf('VENDEUR') >= 0) return blank(d.seller);
   if (k.indexOf('CITY') >= 0 || k.indexOf('ADRESSE') >= 0 || k.indexOf('ADDRESS') >= 0 || k.indexOf('VILLE') >= 0) return blank(d.cityAddress);
   if (k.indexOf('DATE') >= 0) return blank(d.date);
