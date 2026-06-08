@@ -118,17 +118,36 @@ function rowToProduct(r: ProductRow): Product {
 }
 
 // ──────────────────────────────────────────────────────────────
+// Short-lived caches. The admin reads orders from 3 pages (Dashboard, Orders,
+// Customers) and products from 3 (Products, Store, Statistics); without a cache
+// every navigation re-downloads the same heavy rows. Mutations invalidate
+// immediately and `force` bypasses the cache (e.g. the manual refresh button).
+// ──────────────────────────────────────────────────────────────
+const ORDERS_TTL_MS = 30_000;
+let ordersCache: { data: AdminOrder[]; ts: number } | undefined;
+function invalidateOrdersCache() { ordersCache = undefined; }
+
+const PRODUCTS_TTL_MS = 60_000;
+let productsCache: { data: Product[]; ts: number } | undefined;
+function invalidateProductsCache() { productsCache = undefined; }
+
+// ──────────────────────────────────────────────────────────────
 // ORDERS
 // ──────────────────────────────────────────────────────────────
-export async function fetchOrders(): Promise<AdminOrder[]> {
+export async function fetchOrders(force = false): Promise<AdminOrder[]> {
+  if (!force && ordersCache && Date.now() - ordersCache.ts < ORDERS_TTL_MS) {
+    return ordersCache.data;
+  }
   const { data, error } = await supabase
     .from('orders')
     .select('*')
     .order('created_at', { ascending: false })
     .limit(500);
 
-  if (error) { console.error('[db] fetchOrders', error); return []; }
-  return (data as OrderRow[]).map(rowToOrder);
+  if (error) { console.error('[db] fetchOrders', error); return ordersCache?.data ?? []; }
+  const mapped = (data as OrderRow[]).map(rowToOrder);
+  ordersCache = { data: mapped, ts: Date.now() };
+  return mapped;
 }
 
 export async function insertOrder(order: AdminOrder): Promise<void> {
@@ -144,18 +163,23 @@ export async function insertOrder(order: AdminOrder): Promise<void> {
     items: order.items,
   });
   if (error) console.error('[db] insertOrder', error);
-  else window.dispatchEvent(new CustomEvent('cauri:new-order', { detail: order }));
+  else {
+    invalidateOrdersCache();
+    window.dispatchEvent(new CustomEvent('cauri:new-order', { detail: order }));
+  }
 }
 
 export async function deleteOrderDB(id: string): Promise<void> {
   const { error } = await supabase.from('orders').delete().eq('id', id);
   if (error) console.error('[db] deleteOrder', error);
+  else invalidateOrdersCache();
 }
 
 export async function deleteOrdersDB(ids: string[]): Promise<void> {
   if (ids.length === 0) return;
   const { error } = await supabase.from('orders').delete().in('id', ids);
   if (error) console.error('[db] deleteOrders', error);
+  else invalidateOrdersCache();
 }
 
 export async function updateOrderStatusDB(id: string, status: OrderStatus): Promise<void> {
@@ -164,6 +188,7 @@ export async function updateOrderStatusDB(id: string, status: OrderStatus): Prom
     .update({ status })
     .eq('id', id);
   if (error) console.error('[db] updateOrderStatus', error);
+  else invalidateOrdersCache();
 }
 
 /**
@@ -177,13 +202,14 @@ export function subscribeToOrders(onNew: (order: AdminOrder) => void): () => voi
     .on(
       'postgres_changes',
       { event: 'INSERT', schema: 'public', table: 'orders' },
-      (payload) => onNew(rowToOrder(payload.new as OrderRow)),
+      (payload) => { invalidateOrdersCache(); onNew(rowToOrder(payload.new as OrderRow)); },
     )
     .on(
       'postgres_changes',
       { event: 'UPDATE', schema: 'public', table: 'orders' },
       (payload) => {
         // Dispatch a generic event so other components can refresh
+        invalidateOrdersCache();
         window.dispatchEvent(new CustomEvent('cauri:order-updated', { detail: rowToOrder(payload.new as OrderRow) }));
       },
     )
@@ -195,14 +221,33 @@ export function subscribeToOrders(onNew: (order: AdminOrder) => void): () => voi
 // ──────────────────────────────────────────────────────────────
 // PRODUCTS
 // ──────────────────────────────────────────────────────────────
-export async function fetchProducts(): Promise<Product[]> {
+// Light columns for list/grid views. Deliberately EXCLUDES the heavy fields —
+// the `description` HTML (which can embed several base64 funnel banners), the
+// `images` gallery, SEO text, colors and sizes — so the admin list downloads
+// kilobytes instead of megabytes. The full record is fetched lazily on edit.
+const PRODUCT_LIST_COLUMNS =
+  'id,name,image,price,original_price,status,type,sales,views,sku,seo_slug,country,seller,upsells,created_at';
+
+export async function fetchProducts(force = false): Promise<Product[]> {
+  if (!force && productsCache && Date.now() - productsCache.ts < PRODUCTS_TTL_MS) {
+    return productsCache.data;
+  }
   const { data, error } = await supabase
     .from('products')
-    .select('*')
+    .select(PRODUCT_LIST_COLUMNS)
     .order('created_at', { ascending: false });
 
-  if (error) { console.error('[db] fetchProducts', error); return []; }
-  return (data as ProductRow[]).map(rowToProduct);
+  if (error) { console.error('[db] fetchProducts', error); return productsCache?.data ?? []; }
+  const mapped = (data as ProductRow[]).map(rowToProduct);
+  productsCache = { data: mapped, ts: Date.now() };
+  return mapped;
+}
+
+/** Full single product (all columns) — used when opening the editor. */
+export async function fetchProductById(id: string): Promise<Product | null> {
+  const { data, error } = await supabase.from('products').select('*').eq('id', id).maybeSingle();
+  if (error) { console.error('[db] fetchProductById', error); return null; }
+  return data ? rowToProduct(data as ProductRow) : null;
 }
 
 // A column the schema doesn't have yet. PostgREST reports this as either the
@@ -236,7 +281,7 @@ async function writeProduct(payload: Record<string, unknown>, id?: string): Prom
     const { error } = id
       ? await supabase.from('products').update(body).eq('id', id)
       : await supabase.from('products').insert(body);
-    if (!error) return;
+    if (!error) { invalidateProductsCache(); return; }
     if (!isUndefinedColumnError(error)) { console.error('[db] writeProduct', error); return; }
     const col = missingColumnName(error);
     if (col && col in body) { delete body[col]; continue; }
@@ -258,6 +303,7 @@ export async function updateProductDB(
 export async function deleteProductDB(id: string): Promise<void> {
   const { error } = await supabase.from('products').delete().eq('id', id);
   if (error) console.error('[db] deleteProduct', error);
+  else invalidateProductsCache();
 }
 
 export async function insertProductDB(p: Omit<Product, 'sales' | 'views'>): Promise<void> {
