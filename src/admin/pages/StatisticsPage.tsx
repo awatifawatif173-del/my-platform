@@ -1,22 +1,59 @@
-import { useEffect, useRef, useState, ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Calendar, ChevronDown, Clock, Maximize2, Minimize2, Monitor, Package, Smartphone, Tablet, X } from 'lucide-react';
 import { Card } from '../components/ui/Card';
 import { Sparkline } from '../components/ui/Sparkline';
 import { useLocale } from '../contexts/LocaleContext';
 import { fetchEnabledMarkets } from '../data/markets';
-import { fetchProducts } from '../data/db';
-import type { AdminProduct } from '../data/mock';
+import { fetchProducts, fetchOrders } from '../data/db';
+import type { AdminProduct, AdminOrder } from '../data/mock';
+import { presetRange, type DatePreset } from '../components/FilterBar';
+import { fetchConversionStats, fetchDeviceBreakdown, type ConversionStats, type DeviceBreakdown } from '../../lib/views';
+import { countryFromMarket } from '../../lib/flags';
 
 type ZoomLevel = 'day' | 'hour' | 'minute' | 'month' | 'year';
 const DATE_OPTIONS = ["Aujourd'hui", 'Hier', 'Ce mois', 'Le mois dernier', 'Cette année'];
-const PERIOD_SCALE: Record<string, { views: number; orders: number; sales: string; conv: string }> = {
-  "Aujourd'hui":     { views: 0, orders: 0, sales: '0', conv: '0%' },
-  'Hier':            { views: 0, orders: 0, sales: '0', conv: '0%' },
-  'Ce mois':         { views: 0, orders: 0, sales: '0', conv: '0%' },
-  'Le mois dernier': { views: 0, orders: 0, sales: '0', conv: '0%' },
-  'Cette année':     { views: 0, orders: 0, sales: '0', conv: '0%' },
+const DATE_TO_PRESET: Record<string, DatePreset> = {
+  "Aujourd'hui": 'today', 'Hier': 'yesterday', 'Ce mois': 'month', 'Le mois dernier': 'lastMonth', 'Cette année': 'year',
 };
+
+/** Base product name without the " — variant · offer" suffix added at checkout. */
+function baseItemName(name: string): string {
+  return name.split(' — ')[0].trim();
+}
+
+/** Count orders into time buckets matching the chart's granularity. */
+function buildTrend(orders: AdminOrder[], zoom: ZoomLevel): number[] {
+  const now = new Date();
+  if (zoom === 'year') {
+    const arr = Array.from({ length: 12 }, () => 0);
+    for (const o of orders) { const d = new Date(o.date); if (d.getFullYear() === now.getFullYear()) arr[d.getMonth()]++; }
+    return arr;
+  }
+  if (zoom === 'hour') {
+    const arr = Array.from({ length: 24 }, () => 0);
+    for (const o of orders) arr[new Date(o.date).getHours()]++;
+    return arr;
+  }
+  if (zoom === 'minute') {
+    const arr = Array.from({ length: 60 }, () => 0);
+    for (const o of orders) arr[new Date(o.date).getMinutes()]++;
+    return arr;
+  }
+  if (zoom === 'month') {
+    const days = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    const arr = Array.from({ length: days }, () => 0);
+    for (const o of orders) { const d = new Date(o.date); if (d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth()) arr[d.getDate() - 1]++; }
+    return arr;
+  }
+  // day → last 30 days
+  const arr = Array.from({ length: 30 }, () => 0);
+  for (const o of orders) {
+    const daysAgo = Math.floor((now.getTime() - new Date(o.date).getTime()) / 86400000);
+    if (daysAgo >= 0 && daysAgo < 30) arr[29 - daysAgo]++;
+  }
+  return arr;
+}
 
 interface MarketOption { code: string; name: string; flag: string }
 interface ProductOption { id: string; name: string; image: string }
@@ -31,31 +68,76 @@ export function StatisticsPage() {
   const [zoomLevel, setZoomLevel] = useState<ZoomLevel>('day');
   const [chartExpanded, setChartExpanded] = useState(false);
 
+  const [orders, setOrders] = useState<AdminOrder[]>([]);
+  const [conv, setConv] = useState<ConversionStats>({ viewers: 0, conversions: 0, rate: 0 });
+  const [devices, setDevices] = useState<DeviceBreakdown>({ mobile: 0, desktop: 0, tablet: 0, total: 0 });
+
   useEffect(() => {
-    Promise.all([fetchEnabledMarkets(), fetchProducts()])
-      .then(([mkts, prods]) => {
+    Promise.all([fetchEnabledMarkets(), fetchProducts(), fetchOrders()])
+      .then(([mkts, prods, ords]) => {
         setMarketsList(mkts.map((m) => ({ code: m.country_code, name: m.country_name, flag: m.flag_emoji })));
         setProductsList((prods as AdminProduct[]).map((p) => ({ id: p.id, name: p.name, image: p.image })));
+        setOrders(ords);
       })
       .catch((e) => console.error('[StatisticsPage]', e));
   }, []);
 
-  const metrics = PERIOD_SCALE[date] ?? PERIOD_SCALE['Ce mois'];
+  const preset: DatePreset = DATE_TO_PRESET[date] ?? 'month';
+  const since = presetRange(preset)?.start;
+  const selectedMarket = marketsList.find((m) => m.code === market);
+  const selectedProduct = productsList.find((p) => p.id === product);
+
+  // Conversion + device stats from product_views, scoped to period + product.
+  useEffect(() => {
+    const scope = { since, productId: product !== 'all' ? product : undefined };
+    void fetchConversionStats(scope).then(setConv);
+    void fetchDeviceBreakdown(scope).then(setDevices);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [date, product]);
+
+  // Orders filtered by period + market + product (matched by item name).
+  const filteredOrders = useMemo(() => {
+    const r = presetRange(preset);
+    const prodName = selectedProduct?.name;
+    return orders.filter((o) => {
+      const d = new Date(o.date).getTime();
+      if (r && (d < r.start.getTime() || d >= r.end.getTime())) return false;
+      if (market !== 'all' && countryFromMarket(o.market) !== market) return false;
+      if (prodName && !o.items.some((it) => baseItemName(it.name) === prodName)) return false;
+      return true;
+    });
+  }, [orders, preset, market, selectedProduct]);
+
+  const metrics = useMemo(() => ({
+    views: conv.viewers,
+    orders: filteredOrders.length,
+    sales: filteredOrders.reduce((s, o) => s + o.total, 0).toLocaleString('fr-FR'),
+    conv: conv.rate > 0 ? conv.rate.toFixed(2) + '%' : '0%',
+  }), [filteredOrders, conv]);
 
   const ZOOM_LABELS: Record<ZoomLevel, string> = { day: 'Jours', hour: 'Heures', minute: 'Minutes', month: 'Mois', year: 'Années' };
   const ZOOM_KEYS: ZoomLevel[] = ['day', 'hour', 'minute', 'month', 'year'];
 
-  function getChartData(): number[] {
-    if (zoomLevel === 'year') return Array.from({ length: 12 }).map((_, i) => Math.round(50 + i * 30 + Math.sin(i / 2) * 40 + Math.random() * 20));
-    if (zoomLevel === 'month') return Array.from({ length: 30 }).map((_, i) => Math.round(10 + i * 1.8 + Math.sin(i / 3) * 8 + Math.random() * 5));
-    if (zoomLevel === 'hour') return Array.from({ length: 24 }).map((_, h) => Math.round(20 + Math.sin((h - 8) / 3) * 40 + Math.random() * 15));
-    if (zoomLevel === 'minute') return Array.from({ length: 60 }).map((_, m) => Math.round(3 + Math.sin(m / 8) * 5 + Math.random() * 3));
-    return Array.from({ length: 30 }).map((_, i) => Math.round(10 + i * 1.8 + Math.sin(i / 3) * 8 + Math.random() * 5));
-  }
-  const chartData = getChartData();
+  const chartData = useMemo(() => buildTrend(filteredOrders, zoomLevel), [filteredOrders, zoomLevel]);
 
-  const selectedMarket = marketsList.find((m) => m.code === market);
-  const selectedProduct = productsList.find((p) => p.id === product);
+  const topProducts = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const o of filteredOrders) {
+      const names = new Set(o.items.map((it) => baseItemName(it.name)).filter(Boolean));
+      for (const n of names) map.set(n, (map.get(n) ?? 0) + 1);
+    }
+    const arr = [...map.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count).slice(0, 5);
+    const max = arr[0]?.count ?? 1;
+    return arr.map((x) => ({ ...x, pct: Math.round((x.count / max) * 100) }));
+  }, [filteredOrders]);
+
+  const hourly = useMemo(() => {
+    const arr = Array.from({ length: 24 }, () => 0);
+    for (const o of filteredOrders) arr[new Date(o.date).getHours()]++;
+    return arr;
+  }, [filteredOrders]);
+  const hourlyMax = Math.max(1, ...hourly);
+  const spark = chartData.slice(-14);
 
   return (
     <div className="space-y-6">
@@ -106,7 +188,7 @@ export function StatisticsPage() {
             <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--admin-muted)]">{m.label}</p>
             <p className="text-2xl font-extrabold text-[var(--admin-text)] mt-1 tracking-tight tabular-nums">{m.value}</p>
             <Sparkline
-              data={Array.from({ length: 14 }).map((_, i) => 10 + i * 1.5 + Math.random() * 4)}
+              data={spark.length > 1 ? spark : [0, 0]}
               color={m.accent}
               width={200}
               height={36}
@@ -183,41 +265,43 @@ export function StatisticsPage() {
       {/* Traffic + Devices */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <Card>
-          <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--admin-muted)]">Sources de trafic</p>
-          <h3 className="font-extrabold text-[var(--admin-text)] text-base">Tracking commandes</h3>
-          <ul className="mt-4 space-y-3">
-            {[
-              { name: 'Meta (Facebook/Instagram)', pct: 48, count: Math.round(metrics.orders * 0.48), color: '#1877F2' },
-              { name: 'TikTok Ads', pct: 28, count: Math.round(metrics.orders * 0.28), color: '#FE2C55' },
-              { name: 'Google Ads', pct: 14, count: Math.round(metrics.orders * 0.14), color: '#4285F4' },
-              { name: 'Direct & Organic', pct: 10, count: Math.round(metrics.orders * 0.1), color: '#10B981' },
-            ].map((row) => (
-              <li key={row.name}>
-                <div className="flex items-center justify-between text-xs mb-1.5">
-                  <span className="font-bold text-[var(--admin-text)]">{row.name}</span>
-                  <span className="font-bold text-[var(--admin-muted)] tabular-nums">{row.count} · {row.pct}%</span>
-                </div>
-                <div className="h-2 rounded-full bg-[var(--admin-hover)] overflow-hidden">
-                  <motion.div
-                    initial={{ width: 0 }}
-                    animate={{ width: `${row.pct}%` }}
-                    transition={{ duration: 0.8, ease: 'easeOut' }}
-                    className="h-full rounded-full"
-                    style={{ backgroundColor: row.color }}
-                  />
-                </div>
-              </li>
-            ))}
-          </ul>
+          <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--admin-muted)]">Produits</p>
+          <h3 className="font-extrabold text-[var(--admin-text)] text-base">Top produits (commandes)</h3>
+          {topProducts.length === 0 ? (
+            <p className="mt-4 py-6 text-center text-xs text-[var(--admin-muted)] font-medium">Aucune commande sur cette période.</p>
+          ) : (
+            <ul className="mt-4 space-y-3">
+              {topProducts.map((row, i) => {
+                const color = ['#FF9800', '#10B981', '#6366F1', '#EC4899', '#06B6D4'][i % 5];
+                return (
+                  <li key={row.name}>
+                    <div className="flex items-center justify-between text-xs mb-1.5">
+                      <span className="font-bold text-[var(--admin-text)] truncate max-w-[70%]">{row.name}</span>
+                      <span className="font-bold text-[var(--admin-muted)] tabular-nums">{row.count} cmd</span>
+                    </div>
+                    <div className="h-2 rounded-full bg-[var(--admin-hover)] overflow-hidden">
+                      <motion.div
+                        initial={{ width: 0 }}
+                        animate={{ width: `${row.pct}%` }}
+                        transition={{ duration: 0.8, ease: 'easeOut' }}
+                        className="h-full rounded-full"
+                        style={{ backgroundColor: color }}
+                      />
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </Card>
 
         <Card>
           <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--admin-muted)]">Appareils</p>
-          <h3 className="font-extrabold text-[var(--admin-text)] text-base">Devices analytics</h3>
+          <h3 className="font-extrabold text-[var(--admin-text)] text-base">Devices analytics (visiteurs)</h3>
           <div className="mt-4 grid grid-cols-3 gap-3">
-            <DeviceTile icon={<Smartphone className="w-5 h-5" />} label="Mobile" pct={72} count={Math.round(metrics.orders * 0.72).toString()} />
-            <DeviceTile icon={<Monitor className="w-5 h-5" />} label="Desktop" pct={21} count={Math.round(metrics.orders * 0.21).toString()} />
-            <DeviceTile icon={<Tablet className="w-5 h-5" />} label="Tablet" pct={7} count={Math.round(metrics.orders * 0.07).toString()} />
+            <DeviceTile icon={<Smartphone className="w-5 h-5" />} label="Mobile" pct={devices.total ? Math.round((devices.mobile / devices.total) * 100) : 0} count={devices.mobile.toString()} />
+            <DeviceTile icon={<Monitor className="w-5 h-5" />} label="Desktop" pct={devices.total ? Math.round((devices.desktop / devices.total) * 100) : 0} count={devices.desktop.toString()} />
+            <DeviceTile icon={<Tablet className="w-5 h-5" />} label="Tablet" pct={devices.total ? Math.round((devices.tablet / devices.total) * 100) : 0} count={devices.tablet.toString()} />
           </div>
         </Card>
       </div>
@@ -232,22 +316,19 @@ export function StatisticsPage() {
           </div>
         </div>
         <div className="grid grid-cols-12 gap-1">
-          {Array.from({ length: 24 }).map((_, h) => {
-            const value = Math.round(20 + Math.sin((h - 8) / 3) * 40 + Math.random() * 20);
-            return (
-              <div key={h} className="flex flex-col items-center gap-1">
-                <div className="w-full h-20 bg-[var(--admin-hover)] rounded-md flex items-end overflow-hidden">
-                  <motion.div
-                    initial={{ height: 0 }}
-                    animate={{ height: `${Math.min(100, (value / 70) * 100)}%` }}
-                    transition={{ duration: 0.6, delay: h * 0.02, ease: 'easeOut' }}
-                    className="w-full rounded-md bg-gradient-to-t from-[#FF9800] to-[#FFB74D]"
-                  />
-                </div>
-                <span className="text-[9px] font-bold text-[var(--admin-muted)] tabular-nums">{h}h</span>
+          {hourly.map((value, h) => (
+            <div key={h} className="flex flex-col items-center gap-1">
+              <div className="w-full h-20 bg-[var(--admin-hover)] rounded-md flex items-end overflow-hidden" title={`${value} commande(s) à ${h}h`}>
+                <motion.div
+                  initial={{ height: 0 }}
+                  animate={{ height: `${Math.round((value / hourlyMax) * 100)}%` }}
+                  transition={{ duration: 0.6, delay: h * 0.02, ease: 'easeOut' }}
+                  className="w-full rounded-md bg-gradient-to-t from-[#FF9800] to-[#FFB74D]"
+                />
               </div>
-            );
-          })}
+              <span className="text-[9px] font-bold text-[var(--admin-muted)] tabular-nums">{h}h</span>
+            </div>
+          ))}
         </div>
       </Card>
     </div>
@@ -502,7 +583,7 @@ function DeviceTile({ icon, label, pct, count }: { icon: ReactNode; label: strin
       <span className="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-[#FF9800]/15 text-[#FF9800] mb-2">{icon}</span>
       <p className="text-xs font-bold text-[var(--admin-text)]">{label}</p>
       <p className="text-lg font-extrabold text-[var(--admin-text)] mt-0.5 tabular-nums">{pct}%</p>
-      <p className="text-[10px] font-medium text-[var(--admin-muted)]">{count} commandes</p>
+      <p className="text-[10px] font-medium text-[var(--admin-muted)]">{count} visiteurs</p>
     </div>
   );
 }

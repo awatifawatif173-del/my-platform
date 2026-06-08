@@ -11,12 +11,17 @@ create table if not exists product_views (
   visitor_id text not null,
   first_seen timestamptz not null default now(),
   converted  boolean     not null default false,
+  device     text,
   primary key (product_id, visitor_id)
 );
+
+-- If the table already existed without `device`, add it.
+alter table product_views add column if not exists device text;
 
 create index if not exists product_views_product_idx    on product_views (product_id);
 create index if not exists product_views_first_seen_idx  on product_views (first_seen);
 create index if not exists product_views_converted_idx   on product_views (converted);
+create index if not exists product_views_device_idx      on product_views (device);
 
 -- The storefront writes with the anon key (like `sessions`, `orders`, `leads`).
 -- Permissive policies — this table holds no PII, only a random visitor id.

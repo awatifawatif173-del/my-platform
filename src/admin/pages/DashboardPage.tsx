@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import { Activity, ArrowRight, Eye, ShoppingBag, TrendingUp, Users } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -55,7 +55,7 @@ export function DashboardPage() {
 
   // Real conversion rate (unique product-page visitors → orders), per period.
   useEffect(() => {
-    void fetchConversionStats(periodCutoff(period)).then(setConv);
+    void fetchConversionStats({ since: periodCutoff(period) }).then(setConv);
   }, [period]);
 
   // Filter orders by period and compute real KPIs
@@ -69,6 +69,22 @@ export function DashboardPage() {
   const conversion = conv.rate > 0 ? conv.rate.toFixed(2) + '%' : '0%';
 
   const recentOrders = orders.slice(0, 6);
+
+  // Real order activity trend over the selected period (12 buckets) for the
+  // decorative sparklines — no more random shapes.
+  const orderTrend = useMemo(() => {
+    const buckets = 12;
+    const arr = Array.from({ length: buckets }, () => 0);
+    const start = cutoff.getTime();
+    const span = Math.max(1, Date.now() - start);
+    for (const o of periodOrders) {
+      let idx = Math.floor(((new Date(o.date).getTime() - start) / span) * buckets);
+      idx = Math.max(0, Math.min(buckets - 1, idx));
+      arr[idx]++;
+    }
+    return arr;
+  }, [periodOrders, cutoff]);
+  const hasTrend = periodOrders.length > 0;
 
   const PERIODS: { code: Period; label: string }[] = [
     { code: 'today', label: t('period.today') },
@@ -161,7 +177,7 @@ export function DashboardPage() {
               <p className="text-xl font-extrabold text-[var(--admin-text)]">{orderCount}</p>
             </div>
           </div>
-          <Sparkline data={periodOrders.length > 0 ? distribute(periodOrders.length, 12) : [0,0,0,0,0,0,0,0,0,0,0,0]} color="#FF9800" width={260} height={44} />
+          <Sparkline data={hasTrend ? orderTrend : [0,0,0,0,0,0,0,0,0,0,0,0]} color="#FF9800" width={260} height={44} />
         </Card>
         <Card>
           <div className="flex items-center gap-3 mb-3">
@@ -173,7 +189,7 @@ export function DashboardPage() {
               <p className="text-xl font-extrabold text-[var(--admin-text)]">{conv.viewers}</p>
             </div>
           </div>
-          <Sparkline data={conv.viewers > 0 ? distribute(conv.viewers, 12) : [0,0,0,0,0,0,0,0,0,0,0,0]} color="#6366F1" width={260} height={44} />
+          <Sparkline data={hasTrend ? orderTrend : [0,0,0,0,0,0,0,0,0,0,0,0]} color="#6366F1" width={260} height={44} />
         </Card>
         <Card>
           <div className="flex items-center gap-3 mb-3">
@@ -185,7 +201,7 @@ export function DashboardPage() {
               <p className="text-xl font-extrabold text-[var(--admin-text)]">{uniqueCustomers}</p>
             </div>
           </div>
-          <Sparkline data={periodOrders.length > 0 ? distribute(uniqueCustomers, 12) : [0,0,0,0,0,0,0,0,0,0,0,0]} color="#06B6D4" width={260} height={44} />
+          <Sparkline data={hasTrend ? orderTrend : [0,0,0,0,0,0,0,0,0,0,0,0]} color="#06B6D4" width={260} height={44} />
         </Card>
       </div>
 
@@ -243,14 +259,6 @@ export function DashboardPage() {
       </Card>
     </div>
   );
-}
-
-function distribute(total: number, buckets: number): number[] {
-  const arr = Array.from({ length: buckets }).map(() => 0);
-  for (let i = 0; i < total; i++) arr[Math.floor(Math.random() * buckets)] += 1;
-  // Smooth: cumulative-ish
-  for (let i = 1; i < buckets; i++) arr[i] = (arr[i] + arr[i - 1]) / 2;
-  return arr;
 }
 
 function KpiCard({ label, value, accent, delay = 0 }: { label: string; value: string; accent: string; delay?: number }) {
