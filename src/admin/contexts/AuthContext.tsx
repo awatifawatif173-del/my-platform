@@ -19,7 +19,7 @@ const STORAGE_KEY = 'cauri_admin_auth_v1';
 // Hardcoded prototype credentials. Replace with real auth later.
 const VALID_USERS: Record<string, { password: string; user: AuthUser }> = {
   ismail: {
-    password: 'ismail',
+    password: 'ismail2003',
     user: {
       username: 'ismail',
       displayName: 'Ismail',
