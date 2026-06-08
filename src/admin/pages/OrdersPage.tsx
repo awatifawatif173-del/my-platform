@@ -1,14 +1,20 @@
 import type { ReactNode } from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { RefreshCw, Trash2, ChevronDown, Search, ShoppingCart, X, Phone, MapPin, Package, Clock, Check, Loader2 } from 'lucide-react';
+import { RefreshCw, Trash2, ChevronDown, Search, ShoppingCart, X, Phone, MapPin, Package, Clock, Check, Loader2, Filter } from 'lucide-react';
 import { Card } from '../components/ui/Card';
 import { ORDER_STATUSES, OrderStatus, AdminOrder } from '../data/mock';
 import { fetchOrders, updateOrderStatusDB, subscribeToOrders, deleteOrderDB, deleteOrdersDB } from '../data/db';
 import { useLocale } from '../contexts/LocaleContext';
-import { flagEmoji, countryFromMarket } from '../../lib/flags';
+import { flagEmoji, countryFromMarket, COUNTRY_NAMES_FR } from '../../lib/flags';
 import { ExportButton } from '../components/ExportButton';
 import type { ExportColumn } from '../lib/export';
+import { FilterSelect, DATE_PRESET_OPTIONS, dateMatches, type DatePreset, type FilterOption } from '../components/FilterBar';
+
+/** Base product name without the " — variant · offer" suffix added at checkout. */
+function baseItemName(name: string): string {
+  return name.split(' — ')[0].trim();
+}
 
 const ORDER_EXPORT_COLUMNS: ExportColumn<AdminOrder>[] = [
   { header: 'Réf', value: (o) => o.id },
@@ -30,6 +36,9 @@ export function OrdersPage() {
   const [activeStatus, setActiveStatus] = useState<OrderStatus | 'all'>('all');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [query, setQuery] = useState('');
+  const [productFilter, setProductFilter] = useState('all');
+  const [countryFilter, setCountryFilter] = useState('all');
+  const [datePreset, setDatePreset] = useState<DatePreset>('all');
   const [refreshing, setRefreshing] = useState(false);
   const [detailOrder, setDetailOrder] = useState<AdminOrder | null>(null);
   const statusRef = useRef<HTMLDivElement>(null);
@@ -65,8 +74,24 @@ export function OrdersPage() {
     return c;
   }, [orders]);
 
+  // Filter options derived from the orders themselves (only what actually exists).
+  const productOptions: FilterOption[] = useMemo(() => {
+    const set = new Set<string>();
+    for (const o of orders) for (const it of o.items) { const n = baseItemName(it.name); if (n) set.add(n); }
+    return [...set].sort((a, b) => a.localeCompare(b)).map((n) => ({ value: n, label: n }));
+  }, [orders]);
+
+  const countryOptions: FilterOption[] = useMemo(() => {
+    const set = new Set<string>();
+    for (const o of orders) set.add(countryFromMarket(o.market));
+    return [...set].sort().map((cc) => ({ value: cc, label: COUNTRY_NAMES_FR[cc] ?? cc, emoji: flagEmoji(cc) }));
+  }, [orders]);
+
   const filtered = orders.filter((o) => {
     if (activeStatus !== 'all' && o.status !== activeStatus) return false;
+    if (datePreset !== 'all' && !dateMatches(o.date, datePreset)) return false;
+    if (countryFilter !== 'all' && countryFromMarket(o.market) !== countryFilter) return false;
+    if (productFilter !== 'all' && !o.items.some((it) => baseItemName(it.name) === productFilter)) return false;
     if (query) {
       const q = query.toLowerCase();
       return (
@@ -78,6 +103,13 @@ export function OrdersPage() {
     }
     return true;
   });
+
+  const activeFilterCount =
+    (activeStatus !== 'all' ? 1 : 0) + (productFilter !== 'all' ? 1 : 0) +
+    (countryFilter !== 'all' ? 1 : 0) + (datePreset !== 'all' ? 1 : 0);
+  function clearFilters() {
+    setActiveStatus('all'); setProductFilter('all'); setCountryFilter('all'); setDatePreset('all'); setQuery('');
+  }
 
   const allSelected = filtered.length > 0 && filtered.every((o) => selected.has(o.id));
 
@@ -170,6 +202,36 @@ export function OrdersPage() {
               label={s.label}
             />
           ))}
+        </div>
+
+        {/* Detailed filters */}
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--admin-muted)] mr-1">
+            <Filter className="w-3.5 h-3.5" /> Filtres
+          </span>
+          <FilterSelect
+            icon={<Package className="w-3.5 h-3.5 text-[var(--admin-muted)]" />}
+            value={productFilter} onChange={setProductFilter} options={productOptions}
+            allLabel="Tous les produits" searchable width="w-64"
+          />
+          <FilterSelect
+            icon={<MapPin className="w-3.5 h-3.5 text-[var(--admin-muted)]" />}
+            value={countryFilter} onChange={setCountryFilter} options={countryOptions}
+            allLabel="Tous les pays"
+          />
+          <FilterSelect
+            icon={<Clock className="w-3.5 h-3.5 text-[var(--admin-muted)]" />}
+            value={datePreset} onChange={(v) => setDatePreset(v as DatePreset)} options={DATE_PRESET_OPTIONS}
+            allLabel="Toutes les dates" width="w-48"
+          />
+          {activeFilterCount > 0 && (
+            <button
+              onClick={clearFilters}
+              className="inline-flex items-center gap-1 px-2.5 h-9 rounded-xl text-xs font-bold text-red-600 bg-red-500/10 hover:bg-red-500/20 transition"
+            >
+              <X className="w-3.5 h-3.5" /> Effacer ({activeFilterCount})
+            </button>
+          )}
         </div>
 
         {/* Toolbar + Table */}

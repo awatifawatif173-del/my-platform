@@ -2,7 +2,7 @@ import { useEffect, useState, useRef, ReactNode } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Package, Plus, Search, Trash2, Edit2, Star, X, Loader2, Wand2,
-  Upload, Link2, Eye, AlertTriangle, Check,
+  Upload, Link2, Eye, AlertTriangle, Check, Filter,
 } from 'lucide-react';
 import { Card } from '../components/ui/Card';
 import { useLocale } from '../contexts/LocaleContext';
@@ -17,6 +17,7 @@ import { ExportButton } from '../components/ExportButton';
 import type { ExportColumn } from '../lib/export';
 import { COUNTRIES } from '../../lib/countries';
 import { SELLERS, DEFAULT_SELLER } from '../../lib/sellers';
+import { FilterSelect, type FilterOption } from '../components/FilterBar';
 
 const PRODUCT_EXPORT_COLUMNS: ExportColumn<Product>[] = [
   { header: 'Nom', value: (p) => p.name },
@@ -30,6 +31,13 @@ const PRODUCT_EXPORT_COLUMNS: ExportColumn<Product>[] = [
   { header: 'Vues', value: (p) => p.views ?? 0 },
   { header: 'Type', value: (p) => p.type },
 ];
+
+const STATUS_FILTER_OPTIONS: FilterOption[] = [
+  { value: 'active', label: 'Actif' },
+  { value: 'draft', label: 'Brouillon' },
+];
+const COUNTRY_FILTER_OPTIONS: FilterOption[] = COUNTRIES.map((c) => ({ value: c.code, label: c.name, emoji: c.flag }));
+const SELLER_FILTER_OPTIONS: FilterOption[] = SELLERS.map((s) => ({ value: s.id, label: s.label, emoji: s.emoji }));
 
 interface Color { name: string; hex: string; }
 interface Upsell { label: string; quantity: number; price: number; }
@@ -84,6 +92,9 @@ export function ProductsPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [countryFilter, setCountryFilter] = useState('all');
+  const [sellerFilter, setSellerFilter] = useState('all');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [featuredIds, setFeaturedIds] = useState<string[]>([]);
   const [createOpen, setCreateOpen] = useState(false);
@@ -108,9 +119,17 @@ export function ProductsPage() {
       .then(({ data }) => setFeaturedIds(data?.featured_product_ids ?? []));
   }, []);
 
-  const filtered = products.filter((p) =>
-    p.name.toLowerCase().includes(query.toLowerCase()),
-  );
+  const filtered = products.filter((p) => {
+    if (query && !p.name.toLowerCase().includes(query.toLowerCase())) return false;
+    if (statusFilter !== 'all' && p.status !== statusFilter) return false;
+    if (countryFilter !== 'all' && (p.country || '') !== countryFilter) return false;
+    if (sellerFilter !== 'all' && (p.seller || DEFAULT_SELLER) !== sellerFilter) return false;
+    return true;
+  });
+
+  const activeFilterCount =
+    (statusFilter !== 'all' ? 1 : 0) + (countryFilter !== 'all' ? 1 : 0) + (sellerFilter !== 'all' ? 1 : 0);
+  function clearFilters() { setStatusFilter('all'); setCountryFilter('all'); setSellerFilter('all'); }
 
   function toggleSelect(id: string) {
     setSelected((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
@@ -179,6 +198,36 @@ export function ProductsPage() {
             <Plus className="w-4 h-4" /> {t('products.add')}
           </button>
         </div>
+      </div>
+
+      {/* Detailed filters */}
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--admin-muted)] mr-1">
+          <Filter className="w-3.5 h-3.5" /> Filtres
+        </span>
+        <FilterSelect
+          icon={<Check className="w-3.5 h-3.5 text-[var(--admin-muted)]" />}
+          value={statusFilter} onChange={setStatusFilter} options={STATUS_FILTER_OPTIONS}
+          allLabel="Tous les statuts" width="w-44"
+        />
+        <FilterSelect
+          icon={<span className="text-sm leading-none">🌍</span>}
+          value={countryFilter} onChange={setCountryFilter} options={COUNTRY_FILTER_OPTIONS}
+          allLabel="Tous les pays" searchable
+        />
+        <FilterSelect
+          icon={<span className="text-sm leading-none">🧾</span>}
+          value={sellerFilter} onChange={setSellerFilter} options={SELLER_FILTER_OPTIONS}
+          allLabel="Tous les vendeurs" width="w-48"
+        />
+        {activeFilterCount > 0 && (
+          <button
+            onClick={clearFilters}
+            className="inline-flex items-center gap-1 px-2.5 h-9 rounded-xl text-xs font-bold text-red-600 bg-red-500/10 hover:bg-red-500/20 transition"
+          >
+            <X className="w-3.5 h-3.5" /> Effacer ({activeFilterCount})
+          </button>
+        )}
       </div>
 
       <Card className="p-0 overflow-hidden">
