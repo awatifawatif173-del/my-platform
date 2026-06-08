@@ -9,6 +9,7 @@ import Underline from '@tiptap/extension-underline';
 import Placeholder from '@tiptap/extension-placeholder';
 import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
+import { uploadImageFile } from '../../lib/storage';
 import {
   Bold, Italic, UnderlineIcon, Strikethrough, AlignLeft, AlignCenter, AlignRight,
   List, ListOrdered, Link2, ImageIcon, Youtube as YoutubeIcon, Code, Code2, Heading1, Heading2,
@@ -165,15 +166,11 @@ export function RichTextEditor({ value, onChange, placeholder = 'Rédigez votre 
   //   2. Build ONE TipTap chain (one focus → N setImage → one run)
   //   3. No per-image focus()/run() so cursor never gets reset mid-batch
   async function insertImages(files: FileList | File[]) {
+    // Upload to Storage and embed the public URL — never a base64 data URL, so
+    // the description HTML we persist stays small (these inline funnel banners
+    // were among the heaviest base64 offenders).
     const srcs = await Promise.all(
-      Array.from(files).map(
-        (file) =>
-          new Promise<string>((resolve) => {
-            const reader = new FileReader();
-            reader.onload = (e) => resolve(e.target?.result as string);
-            reader.readAsDataURL(file);
-          }),
-      ),
+      Array.from(files).map((file) => uploadImageFile(file, 'descriptions')),
     );
     let chain = editor?.chain().focus();
     srcs.forEach((src) => { chain = chain?.setImage({ src }); });

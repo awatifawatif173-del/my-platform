@@ -311,6 +311,34 @@ export async function insertProductDB(p: Omit<Product, 'sales' | 'views'>): Prom
 }
 
 // ──────────────────────────────────────────────────────────────
+// PRODUCT ENGAGEMENT (unique views + real sales, per product)
+// ──────────────────────────────────────────────────────────────
+// Powered by the `get_product_engagement()` SQL function (migration 0006),
+// which returns one pre-aggregated row per product:
+//   uniqueViews = COUNT(DISTINCT visitor_id)
+//   sales       = COUNT(DISTINCT visitor_id) WHERE converted
+// A single indexed aggregate query — no per-row N+1, no table dump — so the
+// Products list can show live reach/sales without lag.
+export interface ProductEngagement { uniqueViews: number; sales: number; }
+
+const ENGAGEMENT_TTL_MS = 60_000;
+let engagementCache: { data: Map<string, ProductEngagement>; ts: number } | undefined;
+
+export async function fetchProductEngagement(force = false): Promise<Map<string, ProductEngagement>> {
+  if (!force && engagementCache && Date.now() - engagementCache.ts < ENGAGEMENT_TTL_MS) {
+    return engagementCache.data;
+  }
+  const { data, error } = await supabase.rpc('get_product_engagement');
+  if (error) { console.error('[db] fetchProductEngagement', error); return engagementCache?.data ?? new Map(); }
+  const map = new Map<string, ProductEngagement>();
+  for (const r of (data ?? []) as { product_id: string; unique_views: number; sales: number }[]) {
+    map.set(r.product_id, { uniqueViews: Number(r.unique_views) || 0, sales: Number(r.sales) || 0 });
+  }
+  engagementCache = { data: map, ts: Date.now() };
+  return map;
+}
+
+// ──────────────────────────────────────────────────────────────
 // LEADS
 // ──────────────────────────────────────────────────────────────
 export async function insertLead(lead: {
