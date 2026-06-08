@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Search, Mail, Phone, Users, Loader2 } from 'lucide-react';
 import { Card } from '../components/ui/Card';
 import { MOCK_CUSTOMERS, type AdminCustomer } from '../data/mock';
@@ -22,6 +23,9 @@ export function CustomersPage() {
   const [query, setQuery] = useState('');
   const [allCustomers, setAllCustomers] = useState(MOCK_CUSTOMERS.slice(0, 5));
   const [loading, setLoading] = useState(true);
+
+  const [searchParams] = useSearchParams();
+  useEffect(() => { const q = searchParams.get('q'); if (q != null) setQuery(q); }, [searchParams]);
 
   useEffect(() => {
     fetchOrders().then((orders) => {

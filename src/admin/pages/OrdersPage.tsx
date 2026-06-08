@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { RefreshCw, Trash2, ChevronDown, Search, ShoppingCart, X, Phone, MapPin, Package, Clock, Check, Loader2, Filter } from 'lucide-react';
 import { Card } from '../components/ui/Card';
@@ -42,6 +43,9 @@ export function OrdersPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [detailOrder, setDetailOrder] = useState<AdminOrder | null>(null);
   const statusRef = useRef<HTMLDivElement>(null);
+
+  const [searchParams] = useSearchParams();
+  useEffect(() => { const q = searchParams.get('q'); if (q != null) setQuery(q); }, [searchParams]);
 
   // Initial fetch
   useEffect(() => {

@@ -1,10 +1,21 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Sun, Moon, ChevronDown, Menu, Bell, Search, LogOut, User, Globe, X, ShoppingCart } from 'lucide-react';
+import { Sun, Moon, ChevronDown, Menu, Bell, Search, LogOut, User, Globe, X, ShoppingCart, Package, Users } from 'lucide-react';
 import { useTheme } from '../contexts/ThemeContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useLocale, LOCALES } from '../contexts/LocaleContext';
 import type { AdminOrder } from '../data/mock';
+import { fetchProducts, fetchOrders, type Product } from '../data/db';
+
+interface SearchResult {
+  type: 'product' | 'order' | 'customer';
+  key: string;
+  title: string;
+  subtitle: string;
+  term: string;
+  to: string;
+  image?: string;
+}
 
 interface Notification {
   id: string;
@@ -50,9 +61,62 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
     },
   ]);
 
+  // Global search
+  const [searchQ, setSearchQ] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [orders, setOrders] = useState<AdminOrder[]>([]);
+
   const profileRef = useRef<HTMLDivElement>(null);
   const localeRef = useRef<HTMLDivElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLDivElement>(null);
+
+  // Load products + orders once (cached) to power the global search.
+  useEffect(() => {
+    void fetchProducts().then(setProducts);
+    void fetchOrders().then(setOrders);
+  }, []);
+
+  const results = useMemo<SearchResult[]>(() => {
+    const q = searchQ.trim().toLowerCase();
+    if (!q) return [];
+    const out: SearchResult[] = [];
+    let pc = 0;
+    for (const p of products) {
+      if (pc >= 5) break;
+      if (p.name.toLowerCase().includes(q) || (p.sku ?? '').toLowerCase().includes(q)) {
+        out.push({ type: 'product', key: `p-${p.id}`, title: p.name, subtitle: p.sku ? `SKU · ${p.sku}` : 'Produit', term: p.name, to: '/admin/products', image: p.image });
+        pc++;
+      }
+    }
+    let oc = 0;
+    for (const o of orders) {
+      if (oc >= 5) break;
+      if (o.id.toLowerCase().includes(q) || o.customerName.toLowerCase().includes(q) || o.customerPhone.includes(q)) {
+        out.push({ type: 'order', key: `o-${o.id}`, title: o.id, subtitle: `${o.customerName} · ${o.total.toLocaleString('fr-FR')} FCFA`, term: o.id, to: '/admin/orders' });
+        oc++;
+      }
+    }
+    const seen = new Set<string>();
+    let cc = 0;
+    for (const o of orders) {
+      if (cc >= 5) break;
+      if (seen.has(o.customerPhone)) continue;
+      if (o.customerName.toLowerCase().includes(q) || o.customerPhone.includes(q)) {
+        seen.add(o.customerPhone);
+        out.push({ type: 'customer', key: `c-${o.customerPhone}`, title: o.customerName, subtitle: o.customerPhone, term: o.customerPhone, to: '/admin/customers' });
+        cc++;
+      }
+    }
+    return out;
+  }, [searchQ, products, orders]);
+
+  function goToResult(r: SearchResult) {
+    setSearchOpen(false);
+    setSearchQ('');
+    navigate(`${r.to}?q=${encodeURIComponent(r.term)}`);
+  }
 
   // Listen for new orders
   useEffect(() => {
@@ -78,6 +142,7 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
       if (profileRef.current && !profileRef.current.contains(e.target as Node)) setProfileOpen(false);
       if (localeRef.current && !localeRef.current.contains(e.target as Node)) setLocaleOpen(false);
       if (notifRef.current && !notifRef.current.contains(e.target as Node)) setNotifOpen(false);
+      if (searchRef.current && !searchRef.current.contains(e.target as Node)) setSearchOpen(false);
     };
     window.addEventListener('mousedown', onClick);
     return () => window.removeEventListener('mousedown', onClick);
@@ -110,15 +175,66 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
         </div>
       </div>
 
-      {/* Center: Search */}
-      <div className="hidden md:flex flex-1 max-w-md mx-4">
+      {/* Center: Global search */}
+      <div ref={searchRef} className="hidden md:flex flex-1 max-w-md mx-4">
         <div className="w-full relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--admin-muted)]" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--admin-muted)] z-10" />
           <input
-            type="search"
+            type="text"
+            value={searchQ}
+            onChange={(e) => { setSearchQ(e.target.value); setSearchOpen(true); }}
+            onFocus={() => setSearchOpen(true)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && results.length > 0) goToResult(results[0]);
+              if (e.key === 'Escape') setSearchOpen(false);
+            }}
             placeholder={t('topbar.search')}
-            className="w-full h-9 pl-9 pr-3 rounded-xl bg-[var(--admin-input)] border border-[var(--admin-border)] text-sm text-[var(--admin-text)] placeholder:text-[var(--admin-muted)] outline-none focus:border-[#FF9800]/50 focus:ring-4 focus:ring-[#FF9800]/10 transition"
+            className="w-full h-9 pl-9 pr-8 rounded-xl bg-[var(--admin-input)] border border-[var(--admin-border)] text-sm text-[var(--admin-text)] placeholder:text-[var(--admin-muted)] outline-none focus:border-[#FF9800]/50 focus:ring-4 focus:ring-[#FF9800]/10 transition"
           />
+          {searchQ && (
+            <button
+              onClick={() => { setSearchQ(''); setSearchOpen(false); }}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--admin-muted)] hover:text-[var(--admin-text)]"
+              aria-label="Effacer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+
+          {searchOpen && searchQ.trim() && (
+            <div className="absolute top-full mt-2 left-0 right-0 z-50 rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] shadow-2xl overflow-hidden">
+              {results.length === 0 ? (
+                <p className="px-4 py-6 text-center text-xs text-[var(--admin-muted)] font-medium">
+                  Aucun résultat pour « {searchQ} »
+                </p>
+              ) : (
+                <ul className="max-h-[70vh] overflow-y-auto py-1.5">
+                  {results.map((r) => (
+                    <li key={r.key}>
+                      <button
+                        onClick={() => goToResult(r)}
+                        className="w-full flex items-center gap-3 px-3 py-2 text-left hover:bg-[var(--admin-hover)] transition-colors"
+                      >
+                        <span className="w-8 h-8 rounded-lg shrink-0 flex items-center justify-center bg-[var(--admin-hover)] overflow-hidden">
+                          {r.type === 'product' && r.image ? <img src={r.image} alt="" className="w-full h-full object-cover" />
+                            : r.type === 'product' ? <Package className="w-4 h-4 text-violet-500" />
+                            : r.type === 'order' ? <ShoppingCart className="w-4 h-4 text-emerald-500" />
+                            : <Users className="w-4 h-4 text-cyan-500" />}
+                        </span>
+                        <span className="flex-1 min-w-0">
+                          <span className="block text-sm font-bold text-[var(--admin-text)] truncate">{r.title}</span>
+                          <span className="block text-[11px] text-[var(--admin-muted)] truncate">{r.subtitle}</span>
+                        </span>
+                        <span className="text-[9px] font-bold uppercase tracking-wider text-[var(--admin-muted)] shrink-0">
+                          {r.type === 'product' ? 'Produit' : r.type === 'order' ? 'Commande' : 'Client'}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
         </div>
       </div>
 

@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef, ReactNode } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Package, Plus, Search, Trash2, Edit2, Star, X, Loader2, Wand2,
@@ -112,6 +113,9 @@ export function ProductsPage() {
       setLoadingEditId(null);
     }
   }
+
+  const [searchParams] = useSearchParams();
+  useEffect(() => { const q = searchParams.get('q'); if (q != null) setQuery(q); }, [searchParams]);
 
   useEffect(() => {
     fetchProducts().then((p) => { setProducts(p); setLoading(false); });
