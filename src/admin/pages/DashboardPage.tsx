@@ -8,6 +8,7 @@ import { WorldMap } from '../components/WorldMap';
 import { ORDER_STATUSES, AdminOrder } from '../data/mock';
 import { fetchOrders, subscribeToOrders } from '../data/db';
 import { fetchLiveSessions, subscribeToSessions } from '../../lib/tracking';
+import { fetchConversionStats, type ConversionStats } from '../../lib/views';
 import { useLocale } from '../contexts/LocaleContext';
 import { flagEmoji, countryFromMarket } from '../../lib/flags';
 
@@ -32,6 +33,7 @@ export function DashboardPage() {
   const [period, setPeriod] = useState<Period>('month');
   const [orders, setOrders] = useState<AdminOrder[]>([]);
   const [liveCount, setLiveCount] = useState(0);
+  const [conv, setConv] = useState<ConversionStats>({ viewers: 0, conversions: 0, rate: 0 });
 
   // Fetch orders
   useEffect(() => {
@@ -51,6 +53,11 @@ export function DashboardPage() {
     return () => { unsub(); clearInterval(poll); };
   }, []);
 
+  // Real conversion rate (unique product-page visitors → orders), per period.
+  useEffect(() => {
+    void fetchConversionStats(periodCutoff(period)).then(setConv);
+  }, [period]);
+
   // Filter orders by period and compute real KPIs
   const cutoff = periodCutoff(period);
   const periodOrders = orders.filter((o) => new Date(o.date) >= cutoff);
@@ -58,8 +65,8 @@ export function DashboardPage() {
   const revenue = periodOrders.reduce((s, o) => s + o.total, 0);
   const aov = orderCount > 0 ? Math.round(revenue / orderCount) : 0;
   const uniqueCustomers = new Set(periodOrders.map((o) => o.customerPhone)).size;
-  // Conversion: orders / unique session visitors (simple proxy when session count > 0)
-  const conversion = liveCount > 0 ? ((orderCount / Math.max(liveCount, 1)) * 100).toFixed(2) + '%' : '0%';
+  // Conversion: converted unique product-page visitors / unique visitors (real).
+  const conversion = conv.rate > 0 ? conv.rate.toFixed(2) + '%' : '0%';
 
   const recentOrders = orders.slice(0, 6);
 
@@ -163,10 +170,10 @@ export function DashboardPage() {
             </div>
             <div>
               <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--admin-muted)]">{t('dashboard.productViews')}</p>
-              <p className="text-xl font-extrabold text-[var(--admin-text)]">{liveCount}</p>
+              <p className="text-xl font-extrabold text-[var(--admin-text)]">{conv.viewers}</p>
             </div>
           </div>
-          <Sparkline data={[0,0,0,0,0,0,liveCount/4,liveCount/3,liveCount/2,liveCount*0.7,liveCount*0.85,liveCount]} color="#6366F1" width={260} height={44} />
+          <Sparkline data={conv.viewers > 0 ? distribute(conv.viewers, 12) : [0,0,0,0,0,0,0,0,0,0,0,0]} color="#6366F1" width={260} height={44} />
         </Card>
         <Card>
           <div className="flex items-center gap-3 mb-3">

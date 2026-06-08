@@ -4,6 +4,7 @@ import { Loader2 } from 'lucide-react';
 import { products } from '../lib/products';
 import { ProductTemplate } from '../components/ProductTemplate';
 import { fetchStorefrontFullProductBySlug, type StorefrontFullProduct } from '../lib/storefront-products';
+import { recordProductView } from '../lib/views';
 
 export function ProductPage() {
   const { slug } = useParams<{ slug: string }>();
@@ -31,6 +32,12 @@ export function ProductPage() {
       cancelled = true;
     };
   }, [slug, advancedProduct]);
+
+  // Record a unique product-page view (per browser) for the conversion rate.
+  useEffect(() => {
+    const pid = advancedProduct?.id ?? dbProduct?.id;
+    if (pid) recordProductView(pid);
+  }, [advancedProduct?.id, dbProduct?.id]);
 
   if (advancedProduct) {
     return <div className="pt-2 pb-8 px-2 sm:px-4"><ProductTemplate product={advancedProduct} /></div>;

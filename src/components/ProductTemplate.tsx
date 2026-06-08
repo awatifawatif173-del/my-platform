@@ -244,6 +244,7 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
   const lineItems: CheckoutLineItem[] = [
     {
       id: `${data.id}-${selectedOffer?.id ?? 'base'}`,
+      productId: data.id || undefined,
       sku: data.sku || undefined,
       country: data.country || undefined,
       seller: data.seller || undefined,

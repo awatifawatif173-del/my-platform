@@ -6,9 +6,12 @@ import { ThankYouOverlay } from './ThankYouOverlay';
 import { insertOrder, insertLead } from '../admin/data/db';
 import { syncOrderToSheet } from '../lib/sheetSync';
 import { fireEvent } from '../lib/pixels';
+import { recordConversion } from '../lib/views';
 
 export interface CheckoutLineItem {
   id: string;
+  /** Raw product id — used to attribute the conversion to its product page. */
+  productId?: string;
   /** Product SKU = carrier/COD PRODUCT ID — used only for the Google Sheet sync. */
   sku?: string;
   /** ISO country code set on the product → order COUNTRY CODE. */
@@ -135,6 +138,8 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA' }: Check
     // Push the order into the merchant's Google Sheet (decoupled, non-blocking,
     // no-op until VITE_SHEET_WEBHOOK_URL is set — never affects order saving).
     syncOrderToSheet({ orderRef, fullName: form.fullName, phone: form.phone, addressCity: form.addressCity, items });
+    // Attribute this purchase to its product page(s) for the conversion rate.
+    recordConversion(items.map((it) => it.productId));
     // Fire pixel events (Lead on submit, Purchase on confirm)
     fireEvent('Lead', { value: total, currency: currency });
     fireEvent('Purchase', { value: total, currency: currency, content_ids: items.map((i) => i.id), num_items: items.length });
