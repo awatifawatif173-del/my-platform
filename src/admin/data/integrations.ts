@@ -17,6 +17,20 @@ export interface IntegrationConfig {
   api_key?: string;
   phone_number?: string;
   spreadsheet_id?: string;
+  /** Multiple pixels (one per ad account). Fans Lead+Purchase out to all. */
+  pixels?: PixelEntry[];
+}
+
+/** A single pixel/ad-account: its ID + (optional) Conversions API token. */
+export interface PixelEntry {
+  /** Pixel ID injected on the storefront. */
+  id: string;
+  /** Conversions API access token (optional — server-side tracking). */
+  token?: string;
+  /** Ad-account name / note, for the admin only. */
+  label?: string;
+  /** Off pixels are kept but not injected. Default on. */
+  enabled?: boolean;
 }
 
 export interface Integration {
@@ -68,4 +82,24 @@ export async function fetchEnabledIntegrations(): Promise<Integration[]> {
     .eq('enabled', true);
   if (error) { console.error('[integrations] fetchEnabled', error); return []; }
   return (data ?? []) as Integration[];
+}
+
+/**
+ * Normalize a pixel integration's config into a list of pixel entries,
+ * migrating the legacy single `pixel_id`/`access_token` shape so older saved
+ * integrations keep working.
+ */
+export function pixelEntries(config: IntegrationConfig): PixelEntry[] {
+  if (Array.isArray(config.pixels) && config.pixels.length > 0) return config.pixels;
+  if (config.pixel_id) {
+    return [{ id: config.pixel_id, token: config.access_token, label: config.ad_account, enabled: true }];
+  }
+  return [];
+}
+
+/** Enabled, non-empty pixel IDs to actually inject on the storefront. */
+export function activePixelIds(config: IntegrationConfig): string[] {
+  return pixelEntries(config)
+    .filter((p) => p.enabled !== false && !!p.id && p.id.trim() !== '')
+    .map((p) => p.id.trim());
 }

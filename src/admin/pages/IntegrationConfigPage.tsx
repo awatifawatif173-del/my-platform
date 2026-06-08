@@ -1,10 +1,10 @@
 import { useEffect, useState, ReactNode } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Loader2, Save, Trash2 } from 'lucide-react';
+import { ArrowLeft, Loader2, Plus, Save, Trash2 } from 'lucide-react';
 import { Card } from '../components/ui/Card';
 import {
-  fetchIntegration, saveIntegration, deleteIntegration,
-  type IntegrationProvider, type IntegrationConfig,
+  fetchIntegration, saveIntegration, deleteIntegration, pixelEntries,
+  type IntegrationProvider, type IntegrationConfig, type PixelEntry,
 } from '../data/integrations';
 import { fetchEnabledMarkets, type Market } from '../data/markets';
 import { useLocale } from '../contexts/LocaleContext';
@@ -36,7 +36,11 @@ export function IntegrationConfigPage() {
     Promise.all([fetchIntegration(provKey), fetchEnabledMarkets()])
       .then(([integ, mkts]) => {
         if (integ) {
-          setConfig(integ.config ?? {});
+          const cfg = integ.config ?? {};
+          // Migrate a legacy single pixel into the multi-pixel array so the
+          // editor always works with one list.
+          if (!Array.isArray(cfg.pixels) && cfg.pixel_id) cfg.pixels = pixelEntries(cfg);
+          setConfig(cfg);
           setEnabled(integ.enabled);
         }
         setMarkets(mkts);
@@ -68,6 +72,19 @@ export function IntegrationConfigPage() {
     const current = config.markets ?? [];
     update('markets', current.includes(code) ? current.filter((c) => c !== code) : [...current, code]);
   }
+
+  // ── Multi-pixel management ──────────────────────────────────
+  const pixels: PixelEntry[] = config.pixels ?? [];
+  function setPixels(next: PixelEntry[]) {
+    // The list is now the single source of truth — drop the legacy single-pixel
+    // fields so the storefront never injects a pixel twice.
+    setConfig((c) => ({ ...c, pixels: next, pixel_id: undefined, access_token: undefined, ad_account: undefined }));
+  }
+  function addPixel() { setPixels([...pixels, { id: '', token: '', label: '', enabled: true }]); }
+  function updatePixel(i: number, patch: Partial<PixelEntry>) {
+    setPixels(pixels.map((p, j) => (j === i ? { ...p, ...patch } : p)));
+  }
+  function removePixel(i: number) { setPixels(pixels.filter((_, j) => j !== i)); }
 
   if (!meta) return null;
 
@@ -120,65 +137,95 @@ export function IntegrationConfigPage() {
         </label>
       </div>
 
-      {/* Pixel-specific fields */}
+      {/* Pixel-specific fields — one entry per ad account, all fire Lead+Purchase */}
       {isPixel && (
         <Card>
-          <h3 className="text-sm font-extrabold text-[var(--admin-text)] mb-1">Configuration Pixel</h3>
-          <p className="text-xs text-[var(--admin-muted)] mb-4">
-            Renseignez votre Pixel ID et l'Access Token (Conversions API serveur).
-          </p>
-
-          <div className="space-y-3">
-            <Field label="Nom du compte publicitaire">
-              <input
-                type="text"
-                value={config.ad_account ?? ''}
-                onChange={(e) => update('ad_account', e.target.value)}
-                placeholder="Mon compte ads"
-                className="admin-input"
-              />
-            </Field>
-
-            <Field label="Pixel ID">
-              <input
-                type="text"
-                value={config.pixel_id ?? ''}
-                onChange={(e) => update('pixel_id', e.target.value)}
-                placeholder="123456789012345"
-                className="admin-input"
-              />
-            </Field>
-
-            <Field label="Access Token (Conversions API)">
-              <input
-                type="password"
-                value={config.access_token ?? ''}
-                onChange={(e) => update('access_token', e.target.value)}
-                placeholder="EAAxxxxx…"
-                className="admin-input"
-              />
-              <p className="text-[10px] text-[var(--admin-muted)] mt-1">Optionnel — uniquement pour le tracking serveur.</p>
-            </Field>
-
-            <Field label="Type d'événement de conversion">
-              <div className="flex flex-wrap gap-2">
-                {(['Lead', 'Purchase', 'AddToCart', 'ViewContent', 'CompleteRegistration'] as const).map((ev) => (
-                  <button
-                    key={ev}
-                    onClick={() => update('event_type', ev)}
-                    className={[
-                      'px-3 py-1.5 rounded-lg text-xs font-bold transition-all border',
-                      config.event_type === ev
-                        ? 'border-[#FF9800] bg-[#FF9800]/10 text-[#FF9800]'
-                        : 'border-[var(--admin-border)] text-[var(--admin-text-soft)] hover:bg-[var(--admin-hover)]',
-                    ].join(' ')}
-                  >
-                    {ev}
-                  </button>
-                ))}
-              </div>
-            </Field>
+          <div className="flex items-start justify-between gap-3 mb-1">
+            <div>
+              <h3 className="text-sm font-extrabold text-[var(--admin-text)]">Pixels & Conversions API</h3>
+              <p className="text-xs text-[var(--admin-muted)] mt-0.5">
+                Ajoutez un pixel par compte publicitaire. Chaque pixel reçoit automatiquement
+                les événements <span className="font-bold">Lead</span> et <span className="font-bold">Purchase</span>.
+              </p>
+            </div>
+            <button
+              onClick={addPixel}
+              className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold bg-[#FF9800]/10 text-[#FF9800] hover:bg-[#FF9800]/20 transition"
+            >
+              <Plus className="w-3.5 h-3.5" /> Ajouter un pixel
+            </button>
           </div>
+
+          {pixels.length === 0 ? (
+            <button
+              onClick={addPixel}
+              className="mt-3 w-full border-2 border-dashed border-[var(--admin-border)] hover:border-[#FF9800]/50 rounded-xl py-6 text-center transition-colors"
+            >
+              <Plus className="w-6 h-6 mx-auto text-[var(--admin-muted)] mb-1" />
+              <span className="text-xs font-bold text-[var(--admin-text-soft)]">Ajouter votre premier pixel</span>
+            </button>
+          ) : (
+            <div className="space-y-3 mt-3">
+              {pixels.map((p, i) => (
+                <div key={i} className="rounded-xl border border-[var(--admin-border)] bg-[var(--admin-input)] p-3 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--admin-muted)]">
+                      Pixel #{i + 1}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                        <span className="text-[10px] font-bold text-[var(--admin-text-soft)]">{p.enabled === false ? 'Off' : 'On'}</span>
+                        <span
+                          onClick={() => updatePixel(i, { enabled: p.enabled === false })}
+                          className={['w-9 h-5 rounded-full relative transition-colors', p.enabled === false ? 'bg-[var(--admin-border)]' : 'bg-[#FF9800]'].join(' ')}
+                        >
+                          <span className={['absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-all', p.enabled === false ? 'left-0.5' : 'left-[18px]'].join(' ')} />
+                        </span>
+                      </label>
+                      <button
+                        onClick={() => removePixel(i)}
+                        className="p-1.5 rounded-lg text-red-500 hover:bg-red-500/10 transition"
+                        title="Retirer ce pixel"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <Field label="Nom du compte publicitaire">
+                    <input
+                      type="text"
+                      value={p.label ?? ''}
+                      onChange={(e) => updatePixel(i, { label: e.target.value })}
+                      placeholder="Compte ads #1"
+                      className="admin-input"
+                    />
+                  </Field>
+
+                  <Field label="Pixel ID">
+                    <input
+                      type="text"
+                      value={p.id}
+                      onChange={(e) => updatePixel(i, { id: e.target.value })}
+                      placeholder="123456789012345"
+                      className="admin-input"
+                    />
+                  </Field>
+
+                  <Field label="Access Token (Conversions API)">
+                    <input
+                      type="password"
+                      value={p.token ?? ''}
+                      onChange={(e) => updatePixel(i, { token: e.target.value })}
+                      placeholder="EAAxxxxx…"
+                      className="admin-input"
+                    />
+                    <p className="text-[10px] text-[var(--admin-muted)] mt-1">Optionnel — pour le tracking serveur (Conversions API).</p>
+                  </Field>
+                </div>
+              ))}
+            </div>
+          )}
         </Card>
       )}
 
