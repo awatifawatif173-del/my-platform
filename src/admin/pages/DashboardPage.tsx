@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import { Activity, ArrowRight, Eye, ShoppingBag, TrendingUp, Users } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -6,21 +6,22 @@ import { Card } from '../components/ui/Card';
 import { Sparkline } from '../components/ui/Sparkline';
 import { WorldMap } from '../components/WorldMap';
 import { ORDER_STATUSES, AdminOrder } from '../data/mock';
-import { fetchOrders, subscribeToOrders } from '../data/db';
+import { fetchDashboardMetrics, fetchRecentOrders, subscribeToOrders, type DashboardMetrics } from '../data/db';
 import { fetchLiveSessions, subscribeToSessions } from '../../lib/tracking';
-import { fetchConversionStats, type ConversionStats } from '../../lib/views';
 import { useLocale } from '../contexts/LocaleContext';
 import { flagEmoji, countryFromMarket } from '../../lib/flags';
 
 type Period = 'today' | '7d' | 'month' | 'year';
 
-function periodCutoff(period: Period): Date {
+/** Half-open [start, end) window for a period; end is "now" for a live view. */
+function periodRange(period: Period): { start: Date; end: Date } {
   const now = new Date();
+  const end = now;
   switch (period) {
-    case 'today':  return new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    case '7d':     return new Date(now.getTime() - 7 * 86400000);
-    case 'month':  return new Date(now.getFullYear(), now.getMonth(), 1);
-    case 'year':   return new Date(now.getFullYear(), 0, 1);
+    case 'today':  return { start: new Date(now.getFullYear(), now.getMonth(), now.getDate()), end };
+    case '7d':     return { start: new Date(now.getTime() - 7 * 86400000), end };
+    case 'month':  return { start: new Date(now.getFullYear(), now.getMonth(), 1), end };
+    case 'year':   return { start: new Date(now.getFullYear(), 0, 1), end };
   }
 }
 
@@ -28,21 +29,31 @@ function formatFCFA(n: number): string {
   return n.toLocaleString('fr-FR') + ' FCFA';
 }
 
+const EMPTY: DashboardMetrics = {
+  total_orders: 0, gross_revenue: 0, net_profit: 0, avg_basket: 0,
+  new_customers: 0, product_views: 0, conversions: 0, conversion_rate: 0, orders_trend: [],
+};
+
 export function DashboardPage() {
   const { t } = useLocale();
   const [period, setPeriod] = useState<Period>('month');
-  const [orders, setOrders] = useState<AdminOrder[]>([]);
+  const [metrics, setMetrics] = useState<DashboardMetrics>(EMPTY);
+  const [recentOrders, setRecentOrders] = useState<AdminOrder[]>([]);
   const [liveCount, setLiveCount] = useState(0);
-  const [conv, setConv] = useState<ConversionStats>({ viewers: 0, conversions: 0, rate: 0 });
 
-  // Fetch orders
+  // Single aggregated metrics payload per period (DB does all the math).
+  // Re-pulled on a new order so the KPIs update within a second.
   useEffect(() => {
-    fetchOrders().then(setOrders);
-    const unsub = subscribeToOrders((newOrder) => {
-      setOrders((prev) => prev.some((o) => o.id === newOrder.id) ? prev : [newOrder, ...prev]);
-    });
-    return unsub;
-  }, []);
+    let cancelled = false;
+    const { start, end } = periodRange(period);
+    const load = () => {
+      void fetchDashboardMetrics(start, end).then((m) => { if (!cancelled) setMetrics(m); });
+      void fetchRecentOrders(6).then((o) => { if (!cancelled) setRecentOrders(o); });
+    };
+    load();
+    const unsub = subscribeToOrders(load);
+    return () => { cancelled = true; unsub(); };
+  }, [period]);
 
   // Track live visitors from sessions
   useEffect(() => {
@@ -53,38 +64,9 @@ export function DashboardPage() {
     return () => { unsub(); clearInterval(poll); };
   }, []);
 
-  // Real conversion rate (unique product-page visitors → orders), per period.
-  useEffect(() => {
-    void fetchConversionStats({ since: periodCutoff(period) }).then(setConv);
-  }, [period]);
-
-  // Filter orders by period and compute real KPIs
-  const cutoff = periodCutoff(period);
-  const periodOrders = orders.filter((o) => new Date(o.date) >= cutoff);
-  const orderCount = periodOrders.length;
-  const revenue = periodOrders.reduce((s, o) => s + o.total, 0);
-  const aov = orderCount > 0 ? Math.round(revenue / orderCount) : 0;
-  const uniqueCustomers = new Set(periodOrders.map((o) => o.customerPhone)).size;
-  // Conversion: converted unique product-page visitors / unique visitors (real).
-  const conversion = conv.rate > 0 ? conv.rate.toFixed(2) + '%' : '0%';
-
-  const recentOrders = orders.slice(0, 6);
-
-  // Real order activity trend over the selected period (12 buckets) for the
-  // decorative sparklines — no more random shapes.
-  const orderTrend = useMemo(() => {
-    const buckets = 12;
-    const arr = Array.from({ length: buckets }, () => 0);
-    const start = cutoff.getTime();
-    const span = Math.max(1, Date.now() - start);
-    for (const o of periodOrders) {
-      let idx = Math.floor(((new Date(o.date).getTime() - start) / span) * buckets);
-      idx = Math.max(0, Math.min(buckets - 1, idx));
-      arr[idx]++;
-    }
-    return arr;
-  }, [periodOrders, cutoff]);
-  const hasTrend = periodOrders.length > 0;
+  const conversion = metrics.conversion_rate > 0 ? metrics.conversion_rate.toFixed(2) + '%' : '0%';
+  const orderTrend = metrics.orders_trend.length > 0 ? metrics.orders_trend : [0,0,0,0,0,0,0,0,0,0,0,0];
+  const hasTrend = metrics.orders_trend.some((n) => n > 0);
 
   const PERIODS: { code: Period; label: string }[] = [
     { code: 'today', label: t('period.today') },
@@ -94,12 +76,13 @@ export function DashboardPage() {
   ];
 
   const KPIS = [
-    { label: t('kpi.visitors'),     value: liveCount.toString(),                       accent: '#FF9800' },
-    { label: t('kpi.orders'),       value: orderCount.toString(),                       accent: '#10B981' },
-    { label: t('kpi.revenue'),      value: formatFCFA(revenue),                         accent: '#6366F1' },
-    { label: t('kpi.conversion'),   value: conversion,                                  accent: '#F59E0B' },
-    { label: t('kpi.basket'),       value: formatFCFA(aov),                             accent: '#EC4899' },
-    { label: t('kpi.newCustomers'), value: uniqueCustomers.toString(),                  accent: '#06B6D4' },
+    { label: t('kpi.visitors'),     value: liveCount.toString(),                  accent: '#FF9800' },
+    { label: t('kpi.orders'),       value: metrics.total_orders.toString(),       accent: '#10B981' },
+    { label: t('kpi.revenue'),      value: formatFCFA(metrics.gross_revenue),     accent: '#6366F1' },
+    { label: t('kpi.netProfit'),    value: formatFCFA(metrics.net_profit),        accent: '#22C55E' },
+    { label: t('kpi.conversion'),   value: conversion,                            accent: '#F59E0B' },
+    { label: t('kpi.basket'),       value: formatFCFA(metrics.avg_basket),        accent: '#EC4899' },
+    { label: t('kpi.newCustomers'), value: metrics.new_customers.toString(),      accent: '#06B6D4' },
   ];
 
   return (
@@ -174,7 +157,7 @@ export function DashboardPage() {
             </div>
             <div>
               <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--admin-muted)]">{t('dashboard.todayOrders')}</p>
-              <p className="text-xl font-extrabold text-[var(--admin-text)]">{orderCount}</p>
+              <p className="text-xl font-extrabold text-[var(--admin-text)]">{metrics.total_orders}</p>
             </div>
           </div>
           <Sparkline data={hasTrend ? orderTrend : [0,0,0,0,0,0,0,0,0,0,0,0]} color="#FF9800" width={260} height={44} />
@@ -186,7 +169,7 @@ export function DashboardPage() {
             </div>
             <div>
               <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--admin-muted)]">{t('dashboard.productViews')}</p>
-              <p className="text-xl font-extrabold text-[var(--admin-text)]">{conv.viewers}</p>
+              <p className="text-xl font-extrabold text-[var(--admin-text)]">{metrics.product_views}</p>
             </div>
           </div>
           <Sparkline data={hasTrend ? orderTrend : [0,0,0,0,0,0,0,0,0,0,0,0]} color="#6366F1" width={260} height={44} />
@@ -198,7 +181,7 @@ export function DashboardPage() {
             </div>
             <div>
               <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--admin-muted)]">{t('dashboard.newCustomers')}</p>
-              <p className="text-xl font-extrabold text-[var(--admin-text)]">{uniqueCustomers}</p>
+              <p className="text-xl font-extrabold text-[var(--admin-text)]">{metrics.new_customers}</p>
             </div>
           </div>
           <Sparkline data={hasTrend ? orderTrend : [0,0,0,0,0,0,0,0,0,0,0,0]} color="#06B6D4" width={260} height={44} />

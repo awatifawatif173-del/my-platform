@@ -68,6 +68,7 @@ const FR = {
   'kpi.conversion': 'Taux de conversion',
   'kpi.basket': 'Panier moyen',
   'kpi.newCustomers': 'Nouveaux clients',
+  'kpi.netProfit': 'Bénéfice net (livré)',
 
   // Products
   'products.count': 'produits',
@@ -351,6 +352,7 @@ const EN: Dict = {
   'kpi.conversion': 'Conversion rate',
   'kpi.basket': 'Avg. basket',
   'kpi.newCustomers': 'New customers',
+  'kpi.netProfit': 'Net profit (delivered)',
 
   'products.count': 'products',
   'products.subtitle': 'Manage your catalog in one click.',
@@ -622,6 +624,7 @@ const AR: Dict = {
   'kpi.conversion': 'معدل التحويل',
   'kpi.basket': 'متوسط السلة',
   'kpi.newCustomers': 'عملاء جدد',
+  'kpi.netProfit': 'صافي الربح (المسلّم)',
 
   'products.count': 'منتجات',
   'products.subtitle': 'إدارة كتالوجك بنقرة واحدة.',

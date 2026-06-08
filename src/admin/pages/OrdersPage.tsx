@@ -1,21 +1,21 @@
 import type { ReactNode } from 'react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
-import { RefreshCw, Trash2, ChevronDown, Search, ShoppingCart, X, Phone, MapPin, Package, Clock, Check, Loader2, Filter } from 'lucide-react';
+import { RefreshCw, Trash2, ChevronDown, ChevronLeft, ChevronRight, Search, ShoppingCart, X, Phone, MapPin, Package, Clock, Check, Loader2, Filter } from 'lucide-react';
 import { Card } from '../components/ui/Card';
 import { ORDER_STATUSES, OrderStatus, AdminOrder } from '../data/mock';
-import { fetchOrders, updateOrderStatusDB, subscribeToOrders, deleteOrderDB, deleteOrdersDB } from '../data/db';
+import {
+  fetchOrdersPage, fetchOrderStatusCounts, fetchProducts,
+  updateOrderStatusDB, subscribeToOrders, deleteOrderDB, deleteOrdersDB,
+} from '../data/db';
 import { useLocale } from '../contexts/LocaleContext';
-import { flagEmoji, countryFromMarket, COUNTRY_NAMES_FR } from '../../lib/flags';
+import { flagEmoji, countryFromMarket, COUNTRY_NAMES_FR, filterableMarketCountries, marketsForCountry } from '../../lib/flags';
 import { ExportButton } from '../components/ExportButton';
 import type { ExportColumn } from '../lib/export';
-import { FilterSelect, DATE_PRESET_OPTIONS, dateMatches, type DatePreset, type FilterOption } from '../components/FilterBar';
+import { FilterSelect, presetRange, DATE_PRESET_OPTIONS, type DatePreset, type FilterOption } from '../components/FilterBar';
 
-/** Base product name without the " — variant · offer" suffix added at checkout. */
-function baseItemName(name: string): string {
-  return name.split(' — ')[0].trim();
-}
+const PAGE_SIZE = 20;
 
 const ORDER_EXPORT_COLUMNS: ExportColumn<AdminOrder>[] = [
   { header: 'Réf', value: (o) => o.id },
@@ -32,94 +32,121 @@ const ORDER_EXPORT_COLUMNS: ExportColumn<AdminOrder>[] = [
 
 export function OrdersPage() {
   const { t } = useLocale();
-  const [orders, setOrders] = useState<AdminOrder[]>([]);
+  // Server-paginated state: `rows` is the current page only — never all orders.
+  const [rows, setRows] = useState<AdminOrder[]>([]);
+  const [total, setTotal] = useState(0);            // matches the active status filter
+  const [scopeTotal, setScopeTotal] = useState(0);  // date/search/product/country scope, all statuses
+  const [statusCounts, setStatusCounts] = useState<Partial<Record<OrderStatus, number>>>({});
+  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [activeStatus, setActiveStatus] = useState<OrderStatus | 'all'>('all');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [query, setQuery] = useState('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
   const [productFilter, setProductFilter] = useState('all');
   const [countryFilter, setCountryFilter] = useState('all');
-  const [datePreset, setDatePreset] = useState<DatePreset>('all');
+  // Default scope is TODAY so the first paint is a tiny, instant query.
+  const [datePreset, setDatePreset] = useState<DatePreset>('today');
+  const [productOptions, setProductOptions] = useState<FilterOption[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const [detailOrder, setDetailOrder] = useState<AdminOrder | null>(null);
-  const statusRef = useRef<HTMLDivElement>(null);
 
   const [searchParams] = useSearchParams();
   useEffect(() => { const q = searchParams.get('q'); if (q != null) setQuery(q); }, [searchParams]);
 
-  // Initial fetch
+  // Debounce the free-text search so we hit the DB at most ~3×/sec, and reset
+  // to page 1 whenever the term changes.
   useEffect(() => {
-    fetchOrders().then((data) => { setOrders(data); setLoading(false); });
+    const id = setTimeout(() => { setDebouncedQuery(query.trim()); setPage(1); }, 350);
+    return () => clearTimeout(id);
+  }, [query]);
+
+  // Product filter options come from the product catalog (not from scanning all
+  // orders, which we no longer load). Country options come from the static map.
+  useEffect(() => {
+    void fetchProducts().then((prods) => {
+      const names = [...new Set(prods.map((p) => p.name).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+      setProductOptions(names.map((n) => ({ value: n, label: n })));
+    });
   }, []);
 
-  // Realtime subscription — new inserts arrive instantly
+  const countryOptions: FilterOption[] = useMemo(
+    () => filterableMarketCountries()
+      .sort((a, b) => (COUNTRY_NAMES_FR[a] ?? a).localeCompare(COUNTRY_NAMES_FR[b] ?? b))
+      .map((cc) => ({ value: cc, label: COUNTRY_NAMES_FR[cc] ?? cc, emoji: flagEmoji(cc) })),
+    [],
+  );
+
+  // The shared server-side filter scope (everything except the status pill).
+  const baseParams = useMemo(() => {
+    const range = presetRange(datePreset);
+    return {
+      start: range?.start,
+      end: range?.end,
+      search: debouncedQuery || undefined,
+      product: productFilter !== 'all' ? productFilter : undefined,
+      markets: countryFilter !== 'all' ? marketsForCountry(countryFilter) : undefined,
+    };
+  }, [datePreset, debouncedQuery, productFilter, countryFilter]);
+
+  // One page of rows + the per-status counts for the current scope, server-side.
+  // `loading` gates only the first paint; later fetches show the lighter
+  // `refreshing` indicator so the table never flips back to a full spinner.
+  const reload = useCallback(async (opts?: { silent?: boolean }) => {
+    if (!opts?.silent) setRefreshing(true);
+    const [pageRes, countsRes] = await Promise.all([
+      fetchOrdersPage({ ...baseParams, status: activeStatus, page, pageSize: PAGE_SIZE }),
+      fetchOrderStatusCounts(baseParams),
+    ]);
+    setRows(pageRes.rows);
+    setTotal(pageRes.total);
+    setStatusCounts(countsRes.counts);
+    setScopeTotal(countsRes.total);
+    setLoading(false);
+    if (!opts?.silent) setRefreshing(false);
+  }, [baseParams, activeStatus, page]);
+
+  useEffect(() => { void reload(); }, [reload]);
+
+  // Keep the latest `reload` in a ref so the realtime subscription below can be
+  // set up ONCE (no channel churn as filters/pagination change).
+  const reloadRef = useRef(reload);
+  reloadRef.current = reload;
+
+  // Realtime: a new order refetches the current view; same-tab status edits
+  // patch the row in place. Order CAPTURE is untouched — this is read-only.
   useEffect(() => {
-    const unsub = subscribeToOrders((newOrder) => {
-      setOrders((prev) => {
-        if (prev.some((o) => o.id === newOrder.id)) return prev;
-        return [newOrder, ...prev];
-      });
-    });
-    // Also handle updates from the detail panel (same tab)
+    const unsub = subscribeToOrders(() => { void reloadRef.current({ silent: true }); });
     const handler = (e: Event) => {
       const updated = (e as CustomEvent<AdminOrder>).detail;
-      setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
+      setRows((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
     };
     window.addEventListener('cauri:order-updated', handler);
-    return () => {
-      unsub();
-      window.removeEventListener('cauri:order-updated', handler);
-    };
+    return () => { unsub(); window.removeEventListener('cauri:order-updated', handler); };
   }, []);
 
-  const counts = useMemo(() => {
-    const c: Partial<Record<OrderStatus, number>> = {};
-    for (const o of orders) c[o.status] = (c[o.status] ?? 0) + 1;
-    return c;
-  }, [orders]);
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const counts = statusCounts;
 
-  // Filter options derived from the orders themselves (only what actually exists).
-  const productOptions: FilterOption[] = useMemo(() => {
-    const set = new Set<string>();
-    for (const o of orders) for (const it of o.items) { const n = baseItemName(it.name); if (n) set.add(n); }
-    return [...set].sort((a, b) => a.localeCompare(b)).map((n) => ({ value: n, label: n }));
-  }, [orders]);
-
-  const countryOptions: FilterOption[] = useMemo(() => {
-    const set = new Set<string>();
-    for (const o of orders) set.add(countryFromMarket(o.market));
-    return [...set].sort().map((cc) => ({ value: cc, label: COUNTRY_NAMES_FR[cc] ?? cc, emoji: flagEmoji(cc) }));
-  }, [orders]);
-
-  const filtered = orders.filter((o) => {
-    if (activeStatus !== 'all' && o.status !== activeStatus) return false;
-    if (datePreset !== 'all' && !dateMatches(o.date, datePreset)) return false;
-    if (countryFilter !== 'all' && countryFromMarket(o.market) !== countryFilter) return false;
-    if (productFilter !== 'all' && !o.items.some((it) => baseItemName(it.name) === productFilter)) return false;
-    if (query) {
-      const q = query.toLowerCase();
-      return (
-        o.customerName.toLowerCase().includes(q) ||
-        o.customerPhone.includes(q) ||
-        o.id.toLowerCase().includes(q) ||
-        o.market.toLowerCase().includes(q)
-      );
-    }
-    return true;
-  });
+  // Filter-change handlers all reset pagination to page 1.
+  function changeStatus(s: OrderStatus | 'all') { setActiveStatus(s); setPage(1); }
+  function changeProduct(v: string) { setProductFilter(v); setPage(1); }
+  function changeCountry(v: string) { setCountryFilter(v); setPage(1); }
+  function changeDate(v: DatePreset) { setDatePreset(v); setPage(1); }
 
   const activeFilterCount =
     (activeStatus !== 'all' ? 1 : 0) + (productFilter !== 'all' ? 1 : 0) +
     (countryFilter !== 'all' ? 1 : 0) + (datePreset !== 'all' ? 1 : 0);
   function clearFilters() {
     setActiveStatus('all'); setProductFilter('all'); setCountryFilter('all'); setDatePreset('all'); setQuery('');
+    setDebouncedQuery(''); setPage(1);
   }
 
-  const allSelected = filtered.length > 0 && filtered.every((o) => selected.has(o.id));
+  const allSelected = rows.length > 0 && rows.every((o) => selected.has(o.id));
 
   function toggleAll() {
     if (allSelected) setSelected(new Set());
-    else setSelected(new Set(filtered.map((o) => o.id)));
+    else setSelected(new Set(rows.map((o) => o.id)));
   }
   function toggle(id: string) {
     const next = new Set(selected);
@@ -130,31 +157,36 @@ export function OrdersPage() {
     const ids: string[] = Array.from(selected);
     if (ids.length === 0) return;
     if (!confirm(`Supprimer ${ids.length} commande(s) définitivement ? Cette action est irréversible.`)) return;
-    setOrders((arr) => arr.filter((o) => !selected.has(o.id)));
+    setRows((arr) => arr.filter((o) => !selected.has(o.id)));
     setSelected(new Set());
-    void deleteOrdersDB(ids);
+    void deleteOrdersDB(ids).then(() => reload({ silent: true }));
   }
   function deleteSingleOrder(id: string) {
     if (!confirm('Supprimer cette commande définitivement ?')) return;
-    setOrders((arr) => arr.filter((o) => o.id !== id));
+    setRows((arr) => arr.filter((o) => o.id !== id));
     if (detailOrder?.id === id) setDetailOrder(null);
-    void deleteOrderDB(id);
+    void deleteOrderDB(id).then(() => reload({ silent: true }));
   }
   function bulkUpdate(status: OrderStatus) {
     const ids: string[] = Array.from(selected);
-    setOrders((arr) => arr.map((o) => (selected.has(o.id) ? { ...o, status } : o)));
+    setRows((arr) => arr.map((o) => (selected.has(o.id) ? { ...o, status } : o)));
     setSelected(new Set());
-    ids.forEach((id) => void updateOrderStatusDB(id, status));
+    Promise.all(ids.map((id) => updateOrderStatusDB(id, status))).then(() => reload({ silent: true }));
   }
   function updateSingleStatus(id: string, status: OrderStatus) {
-    setOrders((arr) => arr.map((o) => (o.id === id ? { ...o, status } : o)));
+    setRows((arr) => arr.map((o) => (o.id === id ? { ...o, status } : o)));
     if (detailOrder?.id === id) setDetailOrder((o) => o ? { ...o, status } : o);
-    void updateOrderStatusDB(id, status);
+    void updateOrderStatusDB(id, status).then(() => reload({ silent: true }));
   }
   function refresh() {
-    setRefreshing(true);
-    fetchOrders(true).then((data) => { setOrders(data); setRefreshing(false); });
+    void reload();
   }
+
+  /** Fetch the FULL matching set (all pages) for an untruncated export. */
+  const resolveExportRows = useCallback(
+    () => fetchOrdersPage({ ...baseParams, status: activeStatus, page: 1, pageSize: 100_000 }).then((r) => r.rows),
+    [baseParams, activeStatus],
+  );
 
   if (loading) {
     return (
@@ -176,13 +208,20 @@ export function OrdersPage() {
             </div>
             <div>
               <h2 className="text-lg sm:text-xl font-extrabold text-[var(--admin-text)] tracking-tight">
-                {orders.length} {t('orders.count')}
+                {scopeTotal} {t('orders.count')}
               </h2>
               <p className="text-xs text-[var(--admin-muted)] font-medium">{t('orders.subtitle')}</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <ExportButton rows={filtered} columns={ORDER_EXPORT_COLUMNS} filename="commandes" title="Commandes" />
+            <ExportButton
+              rows={rows}
+              resolveRows={resolveExportRows}
+              totalRows={total}
+              columns={ORDER_EXPORT_COLUMNS}
+              filename="commandes"
+              title="Commandes"
+            />
             <button
               onClick={refresh}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold bg-[var(--admin-surface)] border border-[var(--admin-border)] text-[var(--admin-text)] hover:bg-[var(--admin-hover)] active:scale-95 transition"
@@ -195,12 +234,12 @@ export function OrdersPage() {
 
         {/* Status pills */}
         <div className="flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          <PillButton active={activeStatus === 'all'} onClick={() => setActiveStatus('all')} count={orders.length} color="#FF9800" label={t('orders.all')} />
+          <PillButton active={activeStatus === 'all'} onClick={() => changeStatus('all')} count={scopeTotal} color="#FF9800" label={t('orders.all')} />
           {ORDER_STATUSES.map((s) => (
             <PillButton
               key={s.code}
               active={activeStatus === s.code}
-              onClick={() => setActiveStatus(s.code)}
+              onClick={() => changeStatus(s.code)}
               count={counts[s.code] ?? 0}
               color={s.color}
               label={s.label}
@@ -215,17 +254,17 @@ export function OrdersPage() {
           </span>
           <FilterSelect
             icon={<Package className="w-3.5 h-3.5 text-[var(--admin-muted)]" />}
-            value={productFilter} onChange={setProductFilter} options={productOptions}
+            value={productFilter} onChange={changeProduct} options={productOptions}
             allLabel="Tous les produits" searchable width="w-64"
           />
           <FilterSelect
             icon={<MapPin className="w-3.5 h-3.5 text-[var(--admin-muted)]" />}
-            value={countryFilter} onChange={setCountryFilter} options={countryOptions}
+            value={countryFilter} onChange={changeCountry} options={countryOptions}
             allLabel="Tous les pays"
           />
           <FilterSelect
             icon={<Clock className="w-3.5 h-3.5 text-[var(--admin-muted)]" />}
-            value={datePreset} onChange={(v) => setDatePreset(v as DatePreset)} options={DATE_PRESET_OPTIONS}
+            value={datePreset === 'all' ? 'all' : datePreset} onChange={(v) => changeDate(v as DatePreset)} options={DATE_PRESET_OPTIONS}
             allLabel="Toutes les dates" width="w-48"
           />
           {activeFilterCount > 0 && (
@@ -264,7 +303,7 @@ export function OrdersPage() {
             )}
           </div>
 
-          <div className="overflow-x-auto">
+          <div className={['overflow-x-auto transition-opacity', refreshing ? 'opacity-60' : ''].join(' ')}>
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-left text-[10px] uppercase tracking-wider text-[var(--admin-muted)] border-b border-[var(--admin-border)]">
@@ -283,7 +322,7 @@ export function OrdersPage() {
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((o) => {
+                {rows.map((o) => {
                   const status = ORDER_STATUSES.find((s) => s.code === o.status)!;
                   const date = new Date(o.date);
                   const isNew = date.getTime() > Date.now() - 5 * 60 * 1000;
@@ -362,7 +401,7 @@ export function OrdersPage() {
                     </tr>
                   );
                 })}
-                {filtered.length === 0 && (
+                {rows.length === 0 && (
                   <tr>
                     <td colSpan={10} className="px-4 py-12 text-center text-sm text-[var(--admin-muted)] font-medium">
                       {t('orders.noOrders')}
@@ -372,6 +411,34 @@ export function OrdersPage() {
               </tbody>
             </table>
           </div>
+
+          {/* Server-side pagination footer */}
+          {total > 0 && (
+            <div className="flex items-center justify-between gap-3 flex-wrap p-3 border-t border-[var(--admin-border)]">
+              <span className="text-xs font-medium text-[var(--admin-muted)] tabular-nums">
+                {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, total)} sur {total}
+              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  disabled={page <= 1}
+                  className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-xs font-bold bg-[var(--admin-surface)] border border-[var(--admin-border)] text-[var(--admin-text)] hover:bg-[var(--admin-hover)] disabled:opacity-40 disabled:cursor-not-allowed transition"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" /> Précédent
+                </button>
+                <span className="text-xs font-bold text-[var(--admin-text)] tabular-nums px-2">
+                  {page} / {pageCount}
+                </span>
+                <button
+                  onClick={() => setPage((p) => Math.min(pageCount, p + 1))}
+                  disabled={page >= pageCount}
+                  className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-xs font-bold bg-[var(--admin-surface)] border border-[var(--admin-border)] text-[var(--admin-text)] hover:bg-[var(--admin-hover)] disabled:opacity-40 disabled:cursor-not-allowed transition"
+                >
+                  Suivant <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
         </Card>
       </div>
 

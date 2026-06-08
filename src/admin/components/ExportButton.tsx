@@ -12,6 +12,13 @@ interface ExportButtonProps<T> {
   title?: string;
   /** Optional extra classes for the trigger button. */
   className?: string;
+  /**
+   * When the visible `rows` are only one server-side page, provide a resolver
+   * that fetches the FULL matching set on demand so the export isn't truncated.
+   */
+  resolveRows?: () => Promise<T[]>;
+  /** Total matching rows (for the footer count when paginated). */
+  totalRows?: number;
 }
 
 const FORMATS: { fmt: ExportFormat; label: string; ext: string; icon: ReactNode; color: string }[] = [
@@ -20,7 +27,7 @@ const FORMATS: { fmt: ExportFormat; label: string; ext: string; icon: ReactNode;
   { fmt: 'pdf', label: 'PDF', ext: '.pdf', icon: <FileText className="w-4 h-4" />, color: '#DC2626' },
 ];
 
-export function ExportButton<T,>({ rows, columns, filename, title, className }: ExportButtonProps<T>) {
+export function ExportButton<T,>({ rows, columns, filename, title, className, resolveRows, totalRows }: ExportButtonProps<T>) {
   const { t } = useLocale();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState<ExportFormat | null>(null);
@@ -31,7 +38,8 @@ export function ExportButton<T,>({ rows, columns, filename, title, className }: 
     if (busy) return;
     setBusy(format);
     try {
-      await exportData(format, { rows, columns, filename, title });
+      const data = resolveRows ? await resolveRows() : rows;
+      await exportData(format, { rows: data, columns, filename, title });
     } catch (e) {
       console.error('[export] failed', e);
     } finally {
@@ -87,7 +95,7 @@ export function ExportButton<T,>({ rows, columns, filename, title, className }: 
             ))}
             <div className="px-3 py-2 border-t border-[var(--admin-border)]">
               <span className="text-[10px] font-medium text-[var(--admin-muted)]">
-                {rows.length} {t('export.rows')}
+                {totalRows ?? rows.length} {t('export.rows')}
               </span>
             </div>
           </div>

@@ -29,9 +29,9 @@ Output is a single JSON bundle with row counts and the three tables.
 ## 2. Prepare the fresh project schema
 
 In the **new** project's SQL editor, run every file in `db/migrations/` in
-order (`0002` → `0006`). This creates the tables, columns, the `product-images`
-storage bucket + policies, and the `get_product_engagement()` function. The
-import only moves data — it does not create schema.
+order (`0002` → `0009`). This creates the tables, columns, the `product-images`
+storage bucket + policies, the engagement/dashboard/orders-search functions,
+and the orders indexes. The import only moves data — it does not create schema.
 
 ## 3. Seed the fresh project
 
