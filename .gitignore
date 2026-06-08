@@ -6,3 +6,7 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# Data dumps from scripts/export-data.mjs — may contain customer PII, never commit.
+data-export.json
+*.export.json

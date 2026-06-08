@@ -7,6 +7,7 @@ import {
 import { Card } from '../components/ui/Card';
 import { supabase } from '../../lib/supabase';
 import { fetchProducts, type Product } from '../data/db';
+import { uploadImageFile } from '../../lib/storage';
 import { useLocale } from '../contexts/LocaleContext';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -41,17 +42,6 @@ const DEFAULT_CONFIG: StoreConfig = {
 
 type Tab = 'general' | 'hero' | 'contact';
 type SliderType = 'desktop' | 'mobile';
-
-// ─── Image upload helper ──────────────────────────────────────────────────────
-
-function readFileAsBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = (e) => resolve(e.target?.result as string);
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
-}
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // StorePage
@@ -107,9 +97,9 @@ export function StorePage() {
   }
 
   async function addSliderImage(type: SliderType, file: File) {
-    const b64 = await readFileAsBase64(file);
+    const url = await uploadImageFile(file, 'store');
     const key = type === 'desktop' ? 'desktop_slider_images' : 'mobile_slider_images';
-    update(key, [...config[key], b64]);
+    update(key, [...config[key], url]);
   }
 
   function removeSliderImage(type: SliderType, idx: number) {
@@ -118,7 +108,7 @@ export function StorePage() {
   }
 
   async function handleLogoUpload(file: File) {
-    update('logo_url', await readFileAsBase64(file));
+    update('logo_url', await uploadImageFile(file, 'store'));
   }
 
   function toggleFeatured(id: string) {

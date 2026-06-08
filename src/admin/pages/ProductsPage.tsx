@@ -9,10 +9,11 @@ import { Card } from '../components/ui/Card';
 import { useLocale } from '../contexts/LocaleContext';
 import {
   fetchProducts, fetchProductById, updateProductDB, deleteProductDB, insertProductDB,
-  type Product,
+  fetchProductEngagement, type Product, type ProductEngagement,
 } from '../data/db';
 import { RichTextEditor } from '../components/RichTextEditor';
 import { supabase } from '../../lib/supabase';
+import { uploadImageFile, persistImage, persistImages, persistHtmlImages } from '../../lib/storage';
 import { generateProductWithAI, type PipelineProgress, type PipelineStage } from '../lib/ai-generator';
 import { ExportButton } from '../components/ExportButton';
 import type { ExportColumn } from '../lib/export';
@@ -91,6 +92,7 @@ const emptyForm = (): ProductFormData => ({
 export function ProductsPage() {
   const { t } = useLocale();
   const [products, setProducts] = useState<Product[]>([]);
+  const [engagement, setEngagement] = useState<Map<string, ProductEngagement>>(new Map());
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -119,6 +121,7 @@ export function ProductsPage() {
 
   useEffect(() => {
     fetchProducts().then((p) => { setProducts(p); setLoading(false); });
+    fetchProductEngagement().then(setEngagement);
     supabase.from('store_config').select('featured_product_ids').maybeSingle()
       .then(({ data }) => setFeaturedIds(data?.featured_product_ids ?? []));
   }, []);
@@ -261,6 +264,7 @@ export function ProductsPage() {
                     />
                   </th>
                   <th className="p-3 text-left text-[11px] font-extrabold uppercase tracking-wider text-[var(--admin-muted)]">{t('products.col.product')}</th>
+                  <th className="p-3 text-left text-[11px] font-extrabold uppercase tracking-wider text-[var(--admin-muted)] hidden sm:table-cell">{t('products.col.views')}</th>
                   <th className="p-3 text-left text-[11px] font-extrabold uppercase tracking-wider text-[var(--admin-muted)] hidden sm:table-cell">{t('products.col.sales')}</th>
                   <th className="p-3 text-left text-[11px] font-extrabold uppercase tracking-wider text-[var(--admin-muted)]">{t('products.col.price')}</th>
                   <th className="p-3 text-left text-[11px] font-extrabold uppercase tracking-wider text-[var(--admin-muted)] hidden md:table-cell">{t('products.col.status')}</th>
@@ -293,7 +297,14 @@ export function ProductsPage() {
                         </div>
                       </td>
                       <td className="p-3 hidden sm:table-cell">
-                        <span className="text-xs font-medium text-[var(--admin-text-soft)]">{p.sales ?? 0}</span>
+                        <span className="text-xs font-medium text-[var(--admin-text-soft)]">
+                          {(engagement.get(p.id)?.uniqueViews ?? p.views ?? 0).toLocaleString('fr-FR')}
+                        </span>
+                      </td>
+                      <td className="p-3 hidden sm:table-cell">
+                        <span className="text-xs font-medium text-[var(--admin-text-soft)]">
+                          {(engagement.get(p.id)?.sales ?? p.sales ?? 0).toLocaleString('fr-FR')}
+                        </span>
                       </td>
                       <td className="p-3">
                         <span className="text-sm font-bold text-[var(--admin-text)]">
@@ -428,6 +439,8 @@ function ProductModal({
   });
   const [tab, setTab] = useState<'info' | 'variants' | 'seo'>('info');
   const [saving, setSaving] = useState(false);
+  const [imageUploading, setImageUploading] = useState(false);
+  const [imageError, setImageError] = useState<string | null>(null);
   const [aiUrl, setAiUrl] = useState('');
   const [aiImage, setAiImage] = useState('');
   const [aiGenerating, setAiGenerating] = useState(false);
@@ -473,11 +486,23 @@ function ProductModal({
     const MAX_IMAGES = 5;
     const fileArr = Array.from(files).slice(0, MAX_IMAGES - form.images.length);
     if (fileArr.length === 0) return;
-    const b64s = await Promise.all(fileArr.map(readFileAsBase64));
-    setForm((f) => {
-      const newImages = [...f.images, ...b64s].slice(0, MAX_IMAGES);
-      return { ...f, images: newImages, image: newImages[0] ?? f.image };
-    });
+    setImageError(null);
+    setImageUploading(true);
+    try {
+      // Upload the raw bytes straight to Supabase Storage and keep only the
+      // public URL — no base64 ever touches the product row (kills the egress
+      // leak at the source).
+      const urls = await Promise.all(fileArr.map((f) => uploadImageFile(f)));
+      setForm((f) => {
+        const newImages = [...f.images, ...urls].slice(0, MAX_IMAGES);
+        return { ...f, images: newImages, image: newImages[0] ?? f.image };
+      });
+    } catch (err) {
+      console.error('[products] image upload failed', err);
+      setImageError("Échec de l'envoi de l'image. Vérifiez votre connexion et réessayez.");
+    } finally {
+      setImageUploading(false);
+    }
   }
 
   async function handleAiImageUpload(file: File) {
@@ -488,12 +513,19 @@ function ProductModal({
     if (!form.name.trim()) return;
     setSaving(true);
     try {
+      // Safety net: anything still carrying base64 at save time — AI-generated
+      // images (returned as data URLs) or images pasted inline into the rich
+      // description — gets lifted into Storage now, so the row we write holds
+      // only lightweight URLs.
+      const images = await persistImages(form.images);
+      const image = images[0] ?? (await persistImage(form.image));
+      const description = await persistHtmlImages(form.description);
       const id = initial?.id ?? `prod_${Date.now()}`;
       const payload = {
         id,
         name: form.name,
-        image: form.image,
-        images: form.images,
+        image,
+        images,
         price: Number(form.price) || 0,
         original_price: Number(form.original_price) || 0,
         status: form.status,
@@ -501,7 +533,7 @@ function ProductModal({
         sku: form.sku,
         country: form.country,
         seller: form.seller,
-        description: form.description,
+        description,
         seo_title: form.seo_title,
         seo_desc: form.seo_desc,
         seo_slug: form.seo_slug || form.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
@@ -744,6 +776,14 @@ function ProductModal({
                     )}
                     <input ref={imageFileRef} type="file" accept="image/*" multiple className="hidden"
                       onChange={async (e) => { if (e.target.files?.length) await handleImagesUpload(e.target.files); e.target.value = ''; }} />
+                    {imageUploading && (
+                      <p className="mt-1.5 inline-flex items-center gap-1.5 text-[11px] font-bold text-[var(--admin-muted)]">
+                        <Loader2 className="w-3 h-3 animate-spin" /> Envoi de l'image…
+                      </p>
+                    )}
+                    {imageError && (
+                      <p className="mt-1.5 text-[11px] font-bold text-red-500">{imageError}</p>
+                    )}
                   </Field>
 
                   <Field label={t('products.modal.name')}>
@@ -920,7 +960,7 @@ function ProductModal({
               </button>
               <button
                 onClick={handleSave}
-                disabled={saving || !form.name.trim()}
+                disabled={saving || imageUploading || !form.name.trim()}
                 className="inline-flex items-center gap-2 px-5 py-2 rounded-xl text-sm font-extrabold bg-gradient-to-br from-[#FF9800] to-[#E07B25] text-white shadow-md shadow-[#FF9800]/30 hover:from-[#E68A00] disabled:opacity-60 active:scale-95 transition"
               >
                 {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
