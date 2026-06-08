@@ -1,21 +1,35 @@
 /**
  * Storefront pixel firing.
- * Reads `integrations` rows from Supabase, injects Meta + TikTok pixels
- * client-side, exposes `fireEvent()` to trigger Lead/Purchase/etc.
+ * Reads `integrations` rows from Supabase and injects EVERY configured pixel
+ * (one per ad account) client-side, then exposes `fireEvent()` to fan a single
+ * Lead/Purchase/etc. out to all of them.
  */
-import { fetchEnabledIntegrations, type Integration } from '../admin/data/integrations';
+import { fetchEnabledIntegrations, activePixelIds, type Integration } from '../admin/data/integrations';
 
 declare global {
   interface Window {
     fbq?: (...args: unknown[]) => void;
-    ttq?: { track: (event: string, data?: Record<string, unknown>) => void; load: (id: string) => void; page: () => void };
+    _fbq?: unknown;
+    ttq?: {
+      track: (event: string, data?: Record<string, unknown>) => void;
+      load: (id: string) => void;
+      page: () => void;
+      instance?: (id: string) => { track: (event: string, data?: Record<string, unknown>) => void };
+    };
   }
 }
 
 let activeIntegrations: Integration[] = [];
 
-function injectMetaPixel(pixelId: string) {
-  if (window.fbq) return;
+// Pixels we have actually injected — used so `fireEvent` fans out to all of them
+// and so re-initialising never double-injects the same pixel.
+let metaBaseLoaded = false;
+const initedMetaPixels = new Set<string>();
+const loadedTikTokPixels = new Set<string>();
+
+/** Load the Meta base library once (idempotent). */
+function loadMetaBase(): void {
+  if (metaBaseLoaded || window.fbq) { metaBaseLoaded = true; return; }
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   (function (f: any, b: any, e: any, v: any) {
     if (f.fbq) return;
@@ -24,17 +38,33 @@ function injectMetaPixel(pixelId: string) {
     const t = b.createElement(e); t.async = true; t.src = v;
     const s = b.getElementsByTagName(e)[0]; s.parentNode.insertBefore(t, s);
   })(window, document, 'script', 'https://connect.facebook.net/en_US/fbevents.js');
-  window.fbq?.('init', pixelId);
-  window.fbq?.('track', 'PageView');
+  metaBaseLoaded = true;
 }
 
-function injectTikTokPixel(pixelId: string) {
+/**
+ * Initialise one or more Meta pixels. Meta fans a plain `fbq('track', …)` out
+ * to EVERY initialised pixel, so multiple ad accounts each receive the event.
+ */
+function initMetaPixels(ids: string[]): void {
+  loadMetaBase();
+  let added = false;
+  for (const id of ids) {
+    if (initedMetaPixels.has(id)) continue;
+    window.fbq?.('init', id);
+    initedMetaPixels.add(id);
+    added = true;
+  }
+  if (added) window.fbq?.('track', 'PageView');
+}
+
+/** Load the TikTok base library once (idempotent). */
+function loadTikTokBase(): void {
   if (window.ttq) return;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   (function (w: any, d: any, t: any) {
     w.TiktokAnalyticsObject = t;
     const ttq: any = w[t] = w[t] || [];
-    ttq.methods = ['page', 'track', 'identify', 'instances', 'debug', 'on', 'off', 'once', 'ready', 'alias', 'group', 'enableCookie', 'disableCookie'];
+    ttq.methods = ['page', 'track', 'identify', 'instances', 'debug', 'on', 'off', 'once', 'ready', 'alias', 'group', 'enableCookie', 'disableCookie', 'instance'];
     ttq.setAndDefer = function (t: any, e: any) { t[e] = function () { t.push([e].concat(Array.prototype.slice.call(arguments, 0))); }; };
     for (let i = 0; i < ttq.methods.length; i++) ttq.setAndDefer(ttq, ttq.methods[i]);
     ttq.instance = function (t: any) { const e = ttq._i[t] || []; for (let n = 0; n < ttq.methods.length; n++) ttq.setAndDefer(e, ttq.methods[n]); return e; };
@@ -45,33 +75,55 @@ function injectTikTokPixel(pixelId: string) {
       const a = document.getElementsByTagName('script')[0]; a.parentNode!.insertBefore(o, a);
     };
   })(window, document, 'ttq');
-  window.ttq?.load(pixelId);
-  window.ttq?.page();
+}
+
+/** Initialise one or more TikTok pixels (each is its own instance). */
+function initTikTokPixels(ids: string[]): void {
+  loadTikTokBase();
+  let added = false;
+  for (const id of ids) {
+    if (loadedTikTokPixels.has(id)) continue;
+    window.ttq?.load(id);
+    loadedTikTokPixels.add(id);
+    added = true;
+  }
+  if (added) window.ttq?.page();
 }
 
 /** Init all enabled pixels on storefront mount. */
 export async function initStorefrontPixels(): Promise<void> {
   try {
     activeIntegrations = await fetchEnabledIntegrations();
+    const metaIds = new Set<string>();
+    const tiktokIds = new Set<string>();
     for (const integ of activeIntegrations) {
-      const pid = integ.config?.pixel_id;
-      if (!pid) continue;
-      if (integ.provider === 'meta_pixel') injectMetaPixel(pid);
-      if (integ.provider === 'tiktok_pixel') injectTikTokPixel(pid);
+      const ids = activePixelIds(integ.config);
+      if (integ.provider === 'meta_pixel') ids.forEach((id) => metaIds.add(id));
+      else if (integ.provider === 'tiktok_pixel') ids.forEach((id) => tiktokIds.add(id));
     }
+    if (metaIds.size > 0) initMetaPixels([...metaIds]);
+    if (tiktokIds.size > 0) initTikTokPixels([...tiktokIds]);
   } catch (e) {
     console.warn('[pixels] init failed', e);
   }
 }
 
-/** Fire a tracking event across all configured pixels. */
+/** Fire a tracking event across EVERY configured pixel (all ad accounts). */
 export function fireEvent(eventType: 'Lead' | 'Purchase' | 'AddToCart' | 'ViewContent', data?: Record<string, unknown>): void {
   try {
-    if (window.fbq) window.fbq('track', eventType, data);
-    if (window.ttq) {
-      // TikTok event names mapping
+    // Meta: one track() call fans out to every initialised pixel.
+    const fbq = window.fbq;
+    if (fbq && initedMetaPixels.size > 0) {
+      fbq('track', eventType, data);
+    }
+    // TikTok: fire per-instance so each loaded pixel receives the event.
+    const ttq = window.ttq;
+    if (ttq && loadedTikTokPixels.size > 0) {
       const tk = eventType === 'Purchase' ? 'CompletePayment' : eventType === 'Lead' ? 'SubmitForm' : eventType;
-      window.ttq.track(tk, data);
+      for (const id of loadedTikTokPixels) {
+        const inst = ttq.instance ? ttq.instance(id) : ttq;
+        inst.track(tk, data);
+      }
     }
   } catch (e) {
     console.warn('[pixels] fireEvent failed', e);

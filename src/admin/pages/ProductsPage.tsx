@@ -7,7 +7,7 @@ import {
 import { Card } from '../components/ui/Card';
 import { useLocale } from '../contexts/LocaleContext';
 import {
-  fetchProducts, updateProductDB, deleteProductDB, insertProductDB,
+  fetchProducts, fetchProductById, updateProductDB, deleteProductDB, insertProductDB,
   type Product,
 } from '../data/db';
 import { RichTextEditor } from '../components/RichTextEditor';
@@ -88,6 +88,19 @@ export function ProductsPage() {
   const [featuredIds, setFeaturedIds] = useState<string[]>([]);
   const [createOpen, setCreateOpen] = useState(false);
   const [editProduct, setEditProduct] = useState<Product | null>(null);
+  const [loadingEditId, setLoadingEditId] = useState<string | null>(null);
+
+  // The list is lightweight (no description/gallery), so pull the full record
+  // before opening the editor. Falls back to the list row if the fetch fails.
+  async function openEditor(p: Product) {
+    setLoadingEditId(p.id);
+    try {
+      const full = await fetchProductById(p.id);
+      setEditProduct(full ?? p);
+    } finally {
+      setLoadingEditId(null);
+    }
+  }
 
   useEffect(() => {
     fetchProducts().then((p) => { setProducts(p); setLoading(false); });
@@ -267,11 +280,14 @@ export function ProductsPage() {
                             <Eye className="w-3.5 h-3.5" />
                           </a>
                           <button
-                            onClick={() => setEditProduct(p)}
-                            className="p-1.5 rounded-lg text-[var(--admin-muted)] hover:text-[var(--admin-text)] transition-all"
+                            onClick={() => openEditor(p)}
+                            disabled={loadingEditId === p.id}
+                            className="p-1.5 rounded-lg text-[var(--admin-muted)] hover:text-[var(--admin-text)] transition-all disabled:opacity-60"
                             title={t('products.edit')}
                           >
-                            <Edit2 className="w-3.5 h-3.5" />
+                            {loadingEditId === p.id
+                              ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              : <Edit2 className="w-3.5 h-3.5" />}
                           </button>
                           <button
                             onClick={() => handleDelete(p.id)}

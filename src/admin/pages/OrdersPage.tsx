@@ -117,7 +117,7 @@ export function OrdersPage() {
   }
   function refresh() {
     setRefreshing(true);
-    fetchOrders().then((data) => { setOrders(data); setRefreshing(false); });
+    fetchOrders(true).then((data) => { setOrders(data); setRefreshing(false); });
   }
 
   if (loading) {
