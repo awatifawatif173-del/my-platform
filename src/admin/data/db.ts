@@ -219,6 +219,127 @@ export function subscribeToOrders(onNew: (order: AdminOrder) => void): () => voi
 }
 
 // ──────────────────────────────────────────────────────────────
+// DASHBOARD METRICS (single aggregated RPC — no raw order logs pulled)
+// ──────────────────────────────────────────────────────────────
+export interface DashboardMetrics {
+  total_orders: number;
+  gross_revenue: number;
+  net_profit: number;
+  avg_basket: number;
+  new_customers: number;
+  product_views: number;
+  conversions: number;
+  conversion_rate: number;
+  orders_trend: number[];
+}
+
+const EMPTY_METRICS: DashboardMetrics = {
+  total_orders: 0, gross_revenue: 0, net_profit: 0, avg_basket: 0,
+  new_customers: 0, product_views: 0, conversions: 0, conversion_rate: 0,
+  orders_trend: [],
+};
+
+/** Every dashboard KPI for [start, end) in one DB round-trip. */
+export async function fetchDashboardMetrics(start: Date, end: Date): Promise<DashboardMetrics> {
+  const { data, error } = await supabase.rpc('get_dashboard_metrics', {
+    start_date: start.toISOString(),
+    end_date: end.toISOString(),
+  });
+  if (error) { console.error('[db] fetchDashboardMetrics', error); return EMPTY_METRICS; }
+  const m = (data ?? {}) as Record<string, unknown>;
+  const num = (v: unknown) => Number(v) || 0;
+  return {
+    total_orders: num(m.total_orders),
+    gross_revenue: num(m.gross_revenue),
+    net_profit: num(m.net_profit),
+    avg_basket: num(m.avg_basket),
+    new_customers: num(m.new_customers),
+    product_views: num(m.product_views),
+    conversions: num(m.conversions),
+    conversion_rate: num(m.conversion_rate),
+    orders_trend: Array.isArray(m.orders_trend) ? m.orders_trend.map(num) : [],
+  };
+}
+
+/** A small, bounded list of the newest orders (for the dashboard preview). */
+export async function fetchRecentOrders(limit = 6): Promise<AdminOrder[]> {
+  const { data, error } = await supabase
+    .from('orders')
+    .select('id,status,payment_status,customer_name,customer_phone,customer_email,market,total,items,created_at')
+    .order('created_at', { ascending: false })
+    .limit(limit);
+  if (error) { console.error('[db] fetchRecentOrders', error); return []; }
+  return (data as OrderRow[]).map(rowToOrder);
+}
+
+// ──────────────────────────────────────────────────────────────
+// ORDERS — server-side search + pagination (never loads all rows)
+// ──────────────────────────────────────────────────────────────
+export interface OrderSearchParams {
+  status?: OrderStatus | 'all';
+  start?: Date;
+  end?: Date;
+  search?: string;
+  product?: string;
+  /** Lowercased city list for a country filter (null/empty = all). */
+  markets?: string[];
+  page?: number;     // 1-based
+  pageSize?: number; // default 20
+}
+
+export interface OrderPage {
+  rows: AdminOrder[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+interface SearchOrderRow extends OrderRow { total_count: number }
+
+/** Shared filter args (everything except status/pagination) — the exact named
+ * params both `search_orders` and `get_order_status_counts` accept. */
+function scopeArgs(p: Omit<OrderSearchParams, 'status' | 'page' | 'pageSize'>) {
+  return {
+    p_start: p.start ? p.start.toISOString() : null,
+    p_end: p.end ? p.end.toISOString() : null,
+    p_search: p.search?.trim() || null,
+    p_product: p.product && p.product !== 'all' ? p.product : null,
+    p_markets: p.markets && p.markets.length > 0 ? p.markets : null,
+  };
+}
+
+/** One server-filtered, server-paginated page of orders + the total match count. */
+export async function fetchOrdersPage(params: OrderSearchParams): Promise<OrderPage> {
+  const page = Math.max(1, params.page ?? 1);
+  const pageSize = Math.max(1, params.pageSize ?? 20);
+  const { data, error } = await supabase.rpc('search_orders', {
+    ...scopeArgs(params),
+    p_status: params.status && params.status !== 'all' ? params.status : null,
+    p_limit: pageSize,
+    p_offset: (page - 1) * pageSize,
+  });
+  if (error) { console.error('[db] fetchOrdersPage', error); return { rows: [], total: 0, page, pageSize }; }
+  const list = (data ?? []) as SearchOrderRow[];
+  return {
+    rows: list.map(rowToOrder),
+    total: list.length > 0 ? Number(list[0].total_count) || 0 : 0,
+    page,
+    pageSize,
+  };
+}
+
+/** Per-status counts for the current filter scope (drives the status pills). */
+export async function fetchOrderStatusCounts(
+  params: Omit<OrderSearchParams, 'status' | 'page' | 'pageSize'>,
+): Promise<{ counts: Partial<Record<OrderStatus, number>>; total: number }> {
+  const { data, error } = await supabase.rpc('get_order_status_counts', scopeArgs(params));
+  if (error) { console.error('[db] fetchOrderStatusCounts', error); return { counts: {}, total: 0 }; }
+  const counts = (data ?? {}) as Partial<Record<OrderStatus, number>>;
+  const total = Object.values(counts).reduce((s, n) => s + (Number(n) || 0), 0);
+  return { counts, total };
+}
+
+// ──────────────────────────────────────────────────────────────
 // PRODUCTS
 // ──────────────────────────────────────────────────────────────
 // Light columns for list/grid views. Deliberately EXCLUDES the heavy fields —

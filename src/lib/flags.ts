@@ -54,6 +54,27 @@ export function countryFromMarket(market: string): string {
   return CITY_TO_COUNTRY[last] ?? 'MA';
 }
 
+/**
+ * Country codes we can actually filter orders by server-side (i.e. countries
+ * that have at least one city in the city→country map). Used to build the
+ * Orders country-filter dropdown.
+ */
+export function filterableMarketCountries(): string[] {
+  return [...new Set(Object.values(CITY_TO_COUNTRY))];
+}
+
+/**
+ * Lowercased city names that map to a given country code — passed to the
+ * `search_orders` RPC so the country filter runs as a server-side
+ * `lower(market) = any(...)` match instead of a client-side scan.
+ */
+export function marketsForCountry(countryCode: string): string[] {
+  const cc = countryCode.toUpperCase();
+  return Object.entries(CITY_TO_COUNTRY)
+    .filter(([, code]) => code === cc)
+    .map(([city]) => city.toLowerCase());
+}
+
 export const COUNTRY_NAMES_FR: Record<string, string> = {
   MA: 'Maroc', SN: 'Sénégal', CI: "Côte d'Ivoire", FR: 'France',
   DZ: 'Algérie', TN: 'Tunisie', CM: 'Cameroun', ML: 'Mali',
