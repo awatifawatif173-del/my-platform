@@ -315,7 +315,7 @@ export function OrdersPage() {
                   <th className="px-3 py-2.5">{t('orders.col.status')}</th>
                   <th className="px-3 py-2.5 hidden xl:table-cell">{t('orders.col.payment')}</th>
                   <th className="px-3 py-2.5 hidden md:table-cell">{t('orders.col.items')}</th>
-                  <th className="px-3 py-2.5">{t('orders.col.customer')}</th>
+                  <th className="px-3 py-2.5 w-full">{t('orders.col.customer')}</th>
                   <th className="px-3 py-2.5 hidden sm:table-cell">{t('orders.col.phone')}</th>
                   <th className="px-3 py-2.5 hidden lg:table-cell">{t('orders.col.market')}</th>
                   <th className="px-3 py-2.5 text-right">{t('orders.col.total')}</th>
@@ -381,8 +381,8 @@ export function OrdersPage() {
                           )}
                         </div>
                       </td>
-                      <td className="px-3 py-3 align-middle">
-                        <div className="font-bold text-[var(--admin-text)] truncate max-w-[160px]">{o.customerName}</div>
+                      <td className="px-3 py-3 align-middle w-full">
+                        <div className="font-bold text-[var(--admin-text)] truncate max-w-[220px]">{o.customerName}</div>
                       </td>
                       <td className="px-3 py-3 align-middle text-[var(--admin-muted)] tabular-nums whitespace-nowrap hidden sm:table-cell">{o.customerPhone}</td>
                       <td className="px-3 py-3 align-middle text-[var(--admin-muted)] hidden lg:table-cell">
