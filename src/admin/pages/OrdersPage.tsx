@@ -304,21 +304,21 @@ export function OrdersPage() {
           </div>
 
           <div className={['overflow-x-auto transition-opacity', refreshing ? 'opacity-60' : ''].join(' ')}>
-            <table className="w-full text-sm">
+            <table className="w-full text-sm border-collapse">
               <thead>
-                <tr className="text-left text-[10px] uppercase tracking-wider text-[var(--admin-muted)] border-b border-[var(--admin-border)]">
-                  <th className="px-3 py-3 w-10">
-                    <input type="checkbox" checked={allSelected} onChange={toggleAll} className="accent-[#FF9800] cursor-pointer" />
+                <tr className="text-left text-[10px] uppercase tracking-wider text-[var(--admin-muted)] border-b border-[var(--admin-border)] bg-[var(--admin-surface)]">
+                  <th className="px-3 py-2.5 w-10">
+                    <input type="checkbox" checked={allSelected} onChange={toggleAll} className="accent-[#FF9800] cursor-pointer align-middle" />
                   </th>
-                  <th className="px-2 py-3">{t('orders.col.order')}</th>
-                  <th className="px-2 py-3">{t('orders.col.date')}</th>
-                  <th className="px-2 py-3">{t('orders.col.status')}</th>
-                  <th className="px-2 py-3">{t('orders.col.payment')}</th>
-                  <th className="px-2 py-3">{t('orders.col.items')}</th>
-                  <th className="px-2 py-3">{t('orders.col.customer')}</th>
-                  <th className="px-2 py-3">{t('orders.col.phone')}</th>
-                  <th className="px-2 py-3">{t('orders.col.market')}</th>
-                  <th className="px-3 py-3 text-right">{t('orders.col.total')}</th>
+                  <th className="px-3 py-2.5">{t('orders.col.order')}</th>
+                  <th className="px-3 py-2.5 hidden lg:table-cell">{t('orders.col.date')}</th>
+                  <th className="px-3 py-2.5">{t('orders.col.status')}</th>
+                  <th className="px-3 py-2.5 hidden xl:table-cell">{t('orders.col.payment')}</th>
+                  <th className="px-3 py-2.5 hidden md:table-cell">{t('orders.col.items')}</th>
+                  <th className="px-3 py-2.5">{t('orders.col.customer')}</th>
+                  <th className="px-3 py-2.5 hidden sm:table-cell">{t('orders.col.phone')}</th>
+                  <th className="px-3 py-2.5 hidden lg:table-cell">{t('orders.col.market')}</th>
+                  <th className="px-3 py-2.5 text-right">{t('orders.col.total')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -335,10 +335,10 @@ export function OrdersPage() {
                         isNew ? 'bg-emerald-500/5' : '',
                       ].join(' ')}
                     >
-                      <td className="px-3 py-3" onClick={(e) => e.stopPropagation()}>
-                        <input type="checkbox" checked={selected.has(o.id)} onChange={() => toggle(o.id)} className="accent-[#FF9800] cursor-pointer" />
+                      <td className="px-3 py-3 align-middle" onClick={(e) => e.stopPropagation()}>
+                        <input type="checkbox" checked={selected.has(o.id)} onChange={() => toggle(o.id)} className="accent-[#FF9800] cursor-pointer align-middle" />
                       </td>
-                      <td className="px-2 py-3">
+                      <td className="px-3 py-3 align-middle">
                         <div className="flex items-center gap-1.5">
                           <span className="font-bold text-[var(--admin-text)] whitespace-nowrap">{o.id}</span>
                           {isNew && (
@@ -348,25 +348,25 @@ export function OrdersPage() {
                           )}
                         </div>
                       </td>
-                      <td className="px-2 py-3 text-[var(--admin-muted)] whitespace-nowrap text-xs">
+                      <td className="px-3 py-3 align-middle text-[var(--admin-muted)] whitespace-nowrap text-xs hidden lg:table-cell">
                         {date.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' })} · {date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
                       </td>
-                      <td className="px-2 py-3">
+                      <td className="px-3 py-3 align-middle">
                         <span
-                          className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full"
+                          className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full whitespace-nowrap"
                           style={{ color: status.color, backgroundColor: status.color + '20' }}
                         >
                           <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: status.color }} />
                           {status.label}
                         </span>
                       </td>
-                      <td className="px-2 py-3">
-                        <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600">
+                      <td className="px-3 py-3 align-middle hidden xl:table-cell">
+                        <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 whitespace-nowrap">
                           {t('orders.cod')}
                         </span>
                       </td>
-                      <td className="px-2 py-3">
-                        <div className="flex items-center -space-x-2 group/items relative">
+                      <td className="px-3 py-3 align-middle hidden md:table-cell">
+                        <div className="flex items-center -space-x-2">
                           {o.items.slice(0, 3).map((it, i) => (
                             it.image ? (
                               <img key={i} src={it.image} alt="" className="w-8 h-8 rounded-lg object-cover border-2 border-[var(--admin-surface)]" />
@@ -374,28 +374,24 @@ export function OrdersPage() {
                               <div key={i} className="w-8 h-8 rounded-lg bg-[var(--admin-hover)] border-2 border-[var(--admin-surface)] flex items-center justify-center text-xs">🛍</div>
                             )
                           ))}
-                          <div className="absolute left-0 top-full mt-2 w-56 z-20 opacity-0 group-hover/items:opacity-100 pointer-events-none transition-opacity">
-                            <div className="rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface)] shadow-2xl p-2 space-y-1">
-                              {o.items.map((it, i) => (
-                                <div key={i} className="flex items-center gap-2">
-                                  {it.image && <img src={it.image} alt="" className="w-8 h-8 rounded object-cover" />}
-                                  <p className="text-xs font-bold text-[var(--admin-text)] truncate">{it.name}</p>
-                                  <span className="ml-auto text-[10px] font-bold text-[var(--admin-muted)]">×{it.qty}</span>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
+                          {o.items.length > 3 && (
+                            <span className="w-8 h-8 rounded-lg bg-[var(--admin-hover)] border-2 border-[var(--admin-surface)] flex items-center justify-center text-[10px] font-bold text-[var(--admin-muted)]">
+                              +{o.items.length - 3}
+                            </span>
+                          )}
                         </div>
                       </td>
-                      <td className="px-2 py-3 font-bold text-[var(--admin-text)] truncate max-w-[160px]">{o.customerName}</td>
-                      <td className="px-2 py-3 text-[var(--admin-muted)] tabular-nums whitespace-nowrap">{o.customerPhone}</td>
-                      <td className="px-2 py-3 text-[var(--admin-muted)]">
-                        <span className="inline-flex items-center gap-1.5">
+                      <td className="px-3 py-3 align-middle">
+                        <div className="font-bold text-[var(--admin-text)] truncate max-w-[160px]">{o.customerName}</div>
+                      </td>
+                      <td className="px-3 py-3 align-middle text-[var(--admin-muted)] tabular-nums whitespace-nowrap hidden sm:table-cell">{o.customerPhone}</td>
+                      <td className="px-3 py-3 align-middle text-[var(--admin-muted)] hidden lg:table-cell">
+                        <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
                           <span className="text-base leading-none">{flagEmoji(countryFromMarket(o.market))}</span>
                           {o.market}
                         </span>
                       </td>
-                      <td className="px-3 py-3 text-right font-extrabold text-[var(--admin-text)] tabular-nums whitespace-nowrap">
+                      <td className="px-3 py-3 align-middle text-right font-extrabold text-[var(--admin-text)] tabular-nums whitespace-nowrap">
                         {o.total.toLocaleString('fr-FR')} <span className="text-[10px] text-[var(--admin-muted)]">FCFA</span>
                       </td>
                     </tr>
