@@ -25,6 +25,10 @@ export interface SheetItem {
   country?: string;
   /** Seller account set on the product (which Codinafrica account fulfils it). */
   seller?: string;
+  /** Chosen color label (e.g. "Blanc" / "Noir") → COLOR column. */
+  color?: string;
+  /** Chosen size (e.g. "M") → SIZE column. */
+  size?: string;
   /** Pack price for the chosen offer. */
   unitPrice: number;
   /** Number of packs. */
@@ -57,6 +61,10 @@ export interface SheetRow {
   countryCode: string;
   /** Seller account that fulfils this line (Codinafrica account id). Default 'us'. */
   seller: string;
+  /** Chosen color label for this line (empty when the product has no colors). */
+  color: string;
+  /** Chosen size for this line (empty when the product has no sizes). */
+  size: string;
 }
 
 /** DD/MM/YYYY HH:mm:ss in a fixed timezone (only used if the sheet has a DATE column). */
@@ -153,6 +161,9 @@ export function buildSheetRows(
       countryCode: it.country || phoneCountry || countryCode,
       // Seller account set on the product (defaults to the primary account).
       seller: it.seller || 'us',
+      // Chosen variant — lets the merchant see/aggregate orders per color & size.
+      color: it.color ?? '',
+      size: it.size ?? '',
     };
   });
 }

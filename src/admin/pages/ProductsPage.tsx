@@ -14,6 +14,7 @@ import {
 import { RichTextEditor } from '../components/RichTextEditor';
 import { supabase } from '../../lib/supabase';
 import { uploadImageFile, persistImage, persistImages, persistHtmlImages } from '../../lib/storage';
+import { colorName } from '../../lib/colorName';
 import { generateProductWithAI, type PipelineProgress, type PipelineStage } from '../lib/ai-generator';
 import { ExportButton } from '../components/ExportButton';
 import type { ExportColumn } from '../lib/export';
@@ -859,14 +860,26 @@ function ProductModal({
                           <input
                             type="color"
                             value={c.hex}
-                            onChange={(e) => { const n = [...form.colors]; n[i] = { ...n[i], hex: e.target.value }; set('colors', n); }}
+                            onChange={(e) => {
+                              const hex = e.target.value;
+                              const n = [...form.colors];
+                              const cur = n[i];
+                              // Auto-name from the hex while the merchant hasn't set a
+                              // custom name (empty, or still the previous auto value),
+                              // so colors are never saved nameless.
+                              const name = !cur.name?.trim() || cur.name === colorName(cur.hex)
+                                ? colorName(hex)
+                                : cur.name;
+                              n[i] = { ...cur, hex, name };
+                              set('colors', n);
+                            }}
                             className="w-8 h-8 rounded-lg border border-[var(--admin-border)] cursor-pointer"
                           />
                           <input
                             type="text"
                             value={c.name}
                             onChange={(e) => { const n = [...form.colors]; n[i] = { ...n[i], name: e.target.value }; set('colors', n); }}
-                            placeholder={t('products.variants.colorPh')} className="admin-input flex-1 text-xs"
+                            placeholder={colorName(c.hex)} className="admin-input flex-1 text-xs"
                           />
                           <button onClick={() => set('colors', form.colors.filter((_, j) => j !== i))}
                             className="p-1.5 text-red-500 hover:bg-red-500/10 rounded-lg transition">

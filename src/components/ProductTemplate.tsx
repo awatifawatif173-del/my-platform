@@ -3,6 +3,7 @@ import { useMemo, useState, useRef, useCallback, useEffect, lazy, Suspense } fro
 import { ShieldCheck, Truck, BadgeCheck, ShoppingCart, Minus, Plus, ChevronLeft, ChevronRight, Sparkles, Flame, Check } from 'lucide-react';
 import type { CheckoutLineItem } from './CheckoutSheet';
 import { formatFcfa } from '../lib/format';
+import { resolveColorLabel } from '../lib/colorName';
 
 // The checkout sheet (and the animation library it pulls in) is only needed
 // once the shopper actually opens it — so it's code-split out of the initial
@@ -213,7 +214,14 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
     const preferred = data.offers.find((o) => o.badge === 'Le plus choisi');
     return preferred?.id ?? data.offers[1]?.id ?? data.offers[0].id;
   });
-  const [selectedColor, setSelectedColor] = useState<string>(() => data.colors[0]?.name ?? '');
+  // Track the color by INDEX (names are optional in the admin and are often
+  // blank or duplicated — keying selection by name made every swatch compare
+  // equal, so nothing was selectable). The label is resolved from the name or,
+  // when blank, the nearest named color to the hex.
+  const [selectedColorIdx, setSelectedColorIdx] = useState(0);
+  const selectedColorLabel = data.colors.length > 0
+    ? resolveColorLabel(data.colors[selectedColorIdx], selectedColorIdx)
+    : '';
   const [selectedSize, setSelectedSize] = useState<string>(() => data.sizes[0] ?? '');
   const [quantity, setQuantity] = useState(1);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
@@ -237,7 +245,7 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
 
   const variantSuffix = [
     selectedOffer?.title,
-    selectedColor && `Couleur: ${selectedColor}`,
+    selectedColorLabel && `Couleur: ${selectedColorLabel}`,
     selectedSize && `Taille: ${selectedSize}`,
   ].filter(Boolean).join(' · ');
 
@@ -253,7 +261,7 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
       quantity,
       packQuantity: selectedOffer?.quantity ?? 1,
       image: data.images[activeImage] ?? '',
-      color: selectedColor || undefined,
+      color: selectedColorLabel || undefined,
       size: selectedSize || undefined,
       offer: selectedOffer?.title || undefined,
     },
@@ -421,24 +429,34 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
                 {data.colors.length > 0 && (
                   <div className="flex flex-col gap-1.5">
                     <span className="text-[11px] sm:text-xs font-medium text-[#3E2723]/70 tracking-wide">
-                      Couleur : <span className="font-bold text-[#3E2723]">{selectedColor}</span>
+                      Couleur : <span className="font-bold text-[#3E2723]">{selectedColorLabel}</span>
                     </span>
                     <div className="flex flex-wrap gap-1.5">
-                      {data.colors.map((c) => {
-                        const active = c.name === selectedColor;
+                      {data.colors.map((c, i) => {
+                        const active = i === selectedColorIdx;
+                        const label = resolveColorLabel(c, i);
                         return (
                           <button
-                            key={c.name}
+                            key={i}
                             type="button"
-                            onClick={() => setSelectedColor(c.name)}
-                            title={c.name}
+                            onClick={() => setSelectedColorIdx(i)}
+                            title={label}
                             aria-pressed={active}
                             className={[
-                              'w-8 h-8 rounded-full border-2 transition-all',
-                              active ? 'border-[#FF9800] ring-2 ring-offset-2 ring-[#FF9800]/60 scale-110 shadow-md shadow-[#FF9800]/20' : 'border-[#3E2723]/15 hover:border-[#FF9800]/50 hover:scale-105',
+                              'inline-flex items-center gap-2 h-9 pl-1.5 pr-3 rounded-full border-2 transition-all',
+                              active
+                                ? 'border-[#FF9800] bg-[#FF9800]/10 shadow-sm shadow-[#FF9800]/20'
+                                : 'border-[#3E2723]/15 hover:border-[#FF9800]/50',
                             ].join(' ')}
-                            style={{ backgroundColor: c.hex }}
-                          />
+                          >
+                            <span
+                              className="w-6 h-6 rounded-full border border-[#3E2723]/20 shrink-0"
+                              style={{ backgroundColor: c.hex }}
+                            />
+                            <span className={['text-xs font-bold', active ? 'text-[#3E2723]' : 'text-[#3E2723]/70'].join(' ')}>
+                              {label}
+                            </span>
+                          </button>
                         );
                       })}
                     </div>
