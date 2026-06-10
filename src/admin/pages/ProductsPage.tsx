@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Package, Plus, Search, Trash2, Edit2, Star, X, Loader2, Wand2,
-  Upload, Link2, Eye, AlertTriangle, Check, Filter,
+  Upload, Link2, Eye, AlertTriangle, Check, Filter, Copy,
 } from 'lucide-react';
 import { Card } from '../components/ui/Card';
 import { useLocale } from '../contexts/LocaleContext';
@@ -19,6 +19,7 @@ import { generateProductWithAI, type PipelineProgress, type PipelineStage } from
 import { ExportButton } from '../components/ExportButton';
 import type { ExportColumn } from '../lib/export';
 import { COUNTRIES } from '../../lib/countries';
+import { flagEmoji } from '../../lib/flags';
 import { SELLERS, DEFAULT_SELLER } from '../../lib/sellers';
 import { FilterSelect, type FilterOption } from '../components/FilterBar';
 
@@ -104,6 +105,7 @@ export function ProductsPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [editProduct, setEditProduct] = useState<Product | null>(null);
   const [loadingEditId, setLoadingEditId] = useState<string | null>(null);
+  const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
 
   // The list is lightweight (no description/gallery), so pull the full record
   // before opening the editor. Falls back to the list row if the fetch fails.
@@ -162,6 +164,31 @@ export function ProductsPage() {
     if (!confirm(t('products.confirmDelete'))) return;
     await deleteProductDB(id);
     setProducts((p) => p.filter((x) => x.id !== id));
+  }
+
+  // Duplicate a product: pull the FULL record (gallery, description, variants…),
+  // clone it under a new id + unique slug as a draft, insert, and show it on top
+  // so the user can tweak the copy (e.g. just the price) and reuse it.
+  async function handleDuplicate(p: Product) {
+    setDuplicatingId(p.id);
+    try {
+      const full = (await fetchProductById(p.id)) ?? p;
+      const stamp = Date.now();
+      const baseSlug = full.seo_slug || full.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+      const copy: Product = {
+        ...full,
+        id: `prod_${stamp}`,
+        name: `${full.name} (copie)`,
+        seo_slug: `${baseSlug}-copie-${stamp.toString(36)}`,
+        status: 'draft',
+        sales: 0,
+        views: 0,
+      };
+      await insertProductDB(copy);
+      setProducts((prev) => [copy, ...prev]);
+    } finally {
+      setDuplicatingId(null);
+    }
   }
 
   return (
@@ -265,6 +292,7 @@ export function ProductsPage() {
                     />
                   </th>
                   <th className="p-3 text-left text-[11px] font-extrabold uppercase tracking-wider text-[var(--admin-muted)]">{t('products.col.product')}</th>
+                  <th className="p-3 text-left text-[11px] font-extrabold uppercase tracking-wider text-[var(--admin-muted)] hidden sm:table-cell">{t('orders.col.market')}</th>
                   <th className="p-3 text-left text-[11px] font-extrabold uppercase tracking-wider text-[var(--admin-muted)] hidden sm:table-cell">{t('products.col.views')}</th>
                   <th className="p-3 text-left text-[11px] font-extrabold uppercase tracking-wider text-[var(--admin-muted)] hidden sm:table-cell">{t('products.col.sales')}</th>
                   <th className="p-3 text-left text-[11px] font-extrabold uppercase tracking-wider text-[var(--admin-muted)]">{t('products.col.price')}</th>
@@ -296,6 +324,19 @@ export function ProductsPage() {
                             <p className="text-[10px] text-[var(--admin-muted)]">{p.sku || '—'}</p>
                           </div>
                         </div>
+                      </td>
+                      <td className="p-3 hidden sm:table-cell">
+                        {p.country ? (
+                          <span
+                            className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--admin-text)] whitespace-nowrap"
+                            title={COUNTRIES.find((c) => c.code === p.country)?.name ?? p.country}
+                          >
+                            <span className="text-base leading-none">{flagEmoji(p.country)}</span>
+                            {p.country.toUpperCase()}
+                          </span>
+                        ) : (
+                          <span className="text-xs text-[var(--admin-muted)]">—</span>
+                        )}
                       </td>
                       <td className="p-3 hidden sm:table-cell">
                         <span className="text-xs font-medium text-[var(--admin-text-soft)]">
@@ -353,6 +394,16 @@ export function ProductsPage() {
                             {loadingEditId === p.id
                               ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
                               : <Edit2 className="w-3.5 h-3.5" />}
+                          </button>
+                          <button
+                            onClick={() => handleDuplicate(p)}
+                            disabled={duplicatingId === p.id}
+                            className="p-1.5 rounded-lg text-[var(--admin-muted)] hover:text-[#FF9800] transition-all disabled:opacity-60"
+                            title={t('products.duplicate')}
+                          >
+                            {duplicatingId === p.id
+                              ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              : <Copy className="w-3.5 h-3.5" />}
                           </button>
                           <button
                             onClick={() => handleDelete(p.id)}

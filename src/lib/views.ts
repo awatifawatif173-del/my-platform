@@ -36,14 +36,46 @@ export function detectDevice(): 'mobile' | 'tablet' | 'desktop' {
   return 'desktop';
 }
 
-// Dedupe within a single page lifecycle so re-renders don't spam the DB
-// (the (product_id, visitor_id) PK already dedupes across sessions).
+// Dedupe within a single page lifecycle so re-renders (incl. React StrictMode's
+// double-invoke) never spam the DB.
 const recordedViews = new Set<string>();
 
-/** Record a unique product-page view (deduped per browser). Fire-and-forget. */
-export function recordProductView(productId: string | undefined | null): void {
-  if (!productId || recordedViews.has(productId)) return;
+// Persistent per-browser memory of which products THIS browser already viewed.
+// Belt-and-suspenders with the (product_id, visitor_id) primary key: even if the
+// PK/unique constraint hasn't been applied on the table yet, the same browser
+// still records each product at most ONCE (reloads included) — so a single
+// visitor is counted once, never twice.
+const VIEWED_KEY = 'cauri_viewed_v1';
+
+function alreadyViewed(productId: string): boolean {
+  if (recordedViews.has(productId)) return true;
+  try {
+    const raw = localStorage.getItem(VIEWED_KEY);
+    const arr = raw ? (JSON.parse(raw) as string[]) : [];
+    return Array.isArray(arr) && arr.includes(productId);
+  } catch {
+    return false;
+  }
+}
+
+function markViewed(productId: string): void {
   recordedViews.add(productId);
+  try {
+    const raw = localStorage.getItem(VIEWED_KEY);
+    const arr = raw ? (JSON.parse(raw) as string[]) : [];
+    if (Array.isArray(arr) && !arr.includes(productId)) {
+      // Cap the list so it can't grow unbounded.
+      localStorage.setItem(VIEWED_KEY, JSON.stringify([...arr, productId].slice(-1000)));
+    }
+  } catch {
+    /* localStorage unavailable — the in-memory Set + DB PK still dedupe */
+  }
+}
+
+/** Record a unique product-page view (once per browser, ever). Fire-and-forget. */
+export function recordProductView(productId: string | undefined | null): void {
+  if (!productId || alreadyViewed(productId)) return;
+  markViewed(productId);
   try {
     void supabase
       .from('product_views')
