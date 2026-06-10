@@ -182,11 +182,16 @@ export function OrdersPage() {
     void reload();
   }
 
-  /** Fetch the FULL matching set (all pages) for an untruncated export. */
-  const resolveExportRows = useCallback(
-    () => fetchOrdersPage({ ...baseParams, status: activeStatus, page: 1, pageSize: 100_000 }).then((r) => r.rows),
-    [baseParams, activeStatus],
-  );
+  /**
+   * Rows to export:
+   *   - if some are selected → ONLY those selected orders
+   *   - otherwise → the FULL set matching the current filters (all pages)
+   * Never the whole table blindly.
+   */
+  const resolveExportRows = useCallback(async () => {
+    const all = await fetchOrdersPage({ ...baseParams, status: activeStatus, page: 1, pageSize: 100_000 }).then((r) => r.rows);
+    return selected.size > 0 ? all.filter((o) => selected.has(o.id)) : all;
+  }, [baseParams, activeStatus, selected]);
 
   if (loading) {
     return (
@@ -217,7 +222,7 @@ export function OrdersPage() {
             <ExportButton
               rows={rows}
               resolveRows={resolveExportRows}
-              totalRows={total}
+              totalRows={selected.size > 0 ? selected.size : total}
               columns={ORDER_EXPORT_COLUMNS}
               filename="commandes"
               title="Commandes"
