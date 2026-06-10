@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Package, Plus, Search, Trash2, Edit2, Star, X, Loader2, Wand2,
-  Upload, Link2, Eye, AlertTriangle, Check, Filter, Copy,
+  Upload, Link2, Eye, AlertTriangle, Check, Filter, Copy, Megaphone,
 } from 'lucide-react';
 import { Card } from '../components/ui/Card';
 import { useLocale } from '../contexts/LocaleContext';
@@ -12,6 +12,7 @@ import {
   fetchProductEngagement, type Product, type ProductEngagement,
 } from '../data/db';
 import { RichTextEditor } from '../components/RichTextEditor';
+import { AdsModal } from '../components/AdsModal';
 import { supabase } from '../../lib/supabase';
 import { uploadImageFile, persistImage, persistImages, persistHtmlImages } from '../../lib/storage';
 import { colorName } from '../../lib/colorName';
@@ -106,6 +107,7 @@ export function ProductsPage() {
   const [editProduct, setEditProduct] = useState<Product | null>(null);
   const [loadingEditId, setLoadingEditId] = useState<string | null>(null);
   const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
+  const [adsProduct, setAdsProduct] = useState<Product | null>(null);
 
   // The list is lightweight (no description/gallery), so pull the full record
   // before opening the editor. Falls back to the list row if the fetch fails.
@@ -297,6 +299,7 @@ export function ProductsPage() {
                   <th className="p-3 text-left text-[11px] font-extrabold uppercase tracking-wider text-[var(--admin-muted)] hidden sm:table-cell">{t('products.col.sales')}</th>
                   <th className="p-3 text-left text-[11px] font-extrabold uppercase tracking-wider text-[var(--admin-muted)]">{t('products.col.price')}</th>
                   <th className="p-3 text-left text-[11px] font-extrabold uppercase tracking-wider text-[var(--admin-muted)] hidden md:table-cell">{t('products.col.status')}</th>
+                  <th className="p-3 text-left text-[11px] font-extrabold uppercase tracking-wider text-[var(--admin-muted)]">Ads</th>
                   <th className="p-3 text-right text-[11px] font-extrabold uppercase tracking-wider text-[var(--admin-muted)]">{t('products.col.actions')}</th>
                 </tr>
               </thead>
@@ -366,6 +369,17 @@ export function ProductsPage() {
                         ].join(' ')}>
                           {p.status === 'active' ? t('products.status.active') : t('products.status.draft')}
                         </span>
+                      </td>
+                      <td className="p-3">
+                        <button
+                          onClick={() => setAdsProduct(p)}
+                          title="Lancer / gérer les Ads"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-[#FF9800]/10 text-[#FF9800] hover:bg-[#FF9800]/20 transition whitespace-nowrap"
+                        >
+                          <span className="w-1.5 h-1.5 rounded-full bg-[var(--admin-muted)]" title="Aucune campagne active" />
+                          <Megaphone className="w-3.5 h-3.5" />
+                          Push
+                        </button>
                       </td>
                       <td className="p-3">
                         <div className="flex items-center justify-end gap-1">
@@ -440,6 +454,22 @@ export function ProductsPage() {
             initial={editProduct}
             onClose={() => setEditProduct(null)}
             onSave={(p) => { setProducts((prev) => prev.map((x) => x.id === p.id ? p : x)); setEditProduct(null); }}
+          />
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {adsProduct && (
+          <AdsModal
+            product={{
+              id: adsProduct.id,
+              name: adsProduct.name,
+              sku: adsProduct.sku,
+              country: adsProduct.country,
+              seo_slug: adsProduct.seo_slug,
+              countryLabel: COUNTRIES.find((c) => c.code === adsProduct.country)?.name,
+            }}
+            onClose={() => setAdsProduct(null)}
           />
         )}
       </AnimatePresence>
