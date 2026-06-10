@@ -323,7 +323,7 @@ export function OrdersPage() {
                   <th className="px-3 py-2.5 w-full">{t('orders.col.customer')}</th>
                   <th className="px-3 py-2.5 hidden sm:table-cell">{t('orders.col.phone')}</th>
                   <th className="px-3 py-2.5 hidden lg:table-cell">{t('orders.col.market')}</th>
-                  <th className="px-3 py-2.5 text-right">{t('orders.col.total')}</th>
+                  <th className="px-3 py-2.5 text-right sticky right-0 z-20 bg-[var(--admin-surface)] shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.18)]">{t('orders.col.total')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -396,7 +396,7 @@ export function OrdersPage() {
                           {o.market}
                         </span>
                       </td>
-                      <td className="px-3 py-3 align-middle text-right font-extrabold text-[var(--admin-text)] tabular-nums whitespace-nowrap">
+                      <td className="px-3 py-3 align-middle text-right font-extrabold text-[var(--admin-text)] tabular-nums whitespace-nowrap sticky right-0 z-10 bg-[var(--admin-surface)] shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.18)]">
                         {o.total.toLocaleString('fr-FR')} <span className="text-[10px] text-[var(--admin-muted)]">FCFA</span>
                       </td>
                     </tr>
