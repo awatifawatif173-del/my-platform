@@ -4,7 +4,6 @@ import { Sun, Moon, ChevronDown, Menu, Bell, Search, LogOut, User, Globe, X, Sho
 import { useTheme } from '../contexts/ThemeContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useLocale, LOCALES } from '../contexts/LocaleContext';
-import { SellerSwitcher } from './SellerSwitcher';
 import type { AdminOrder } from '../data/mock';
 import { fetchProducts, fetchOrders, type Product } from '../data/db';
 
@@ -333,9 +332,6 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
             </div>
           )}
         </div>
-
-        {/* Workspace seller switcher (Ismail / Simo / Younes) */}
-        <SellerSwitcher />
 
         {/* Profile */}
         <div ref={profileRef} className="relative">

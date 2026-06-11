@@ -49,6 +49,12 @@ interface LaunchCampaignBody {
   images?: string[];
   /** Whether the brief already contains manual ad copy. */
   hasManualCopy?: boolean;
+  /** Pipboard ad account chosen by name; ID is the authoritative reference. */
+  adAccountId?: string;
+  adAccountName?: string;
+  /** Pipboard pixel chosen by name; ID is the authoritative reference. */
+  pixelId?: string;
+  pixelName?: string;
 }
 
 const ALLOWED_MODELS = new Set([
@@ -172,6 +178,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       text: `Launch this campaign. Use the Pipboard MCP tools to create it in Meta Ads Manager.\n\n`
         + `Campaign name: ${body.campaignName}\n`
         + `Desired final action: ${body.finalAction}\n`
+        + (body.adAccountId
+            ? `Use AD ACCOUNT id="${body.adAccountId}" (${body.adAccountName ?? 'name unknown'}). Do not use any other ad account.\n`
+            : body.adAccountName ? `Use ad account named "${body.adAccountName}" (resolve its id via Pipboard).\n` : '')
+        + (body.pixelId
+            ? `Use PIXEL id="${body.pixelId}" (${body.pixelName ?? 'name unknown'}). Do not use any other pixel.\n`
+            : body.pixelName ? `Use pixel named "${body.pixelName}" (resolve its id via Pipboard).\n` : '')
         + (body.productLink ? `Supplier product link: ${body.productLink}\n` : '')
         + (body.hasManualCopy ? '' : `\nNo manual ad copy was provided — GENERATE 3 ad copies + video scripts from the image(s)/link per the copywriting engine rules.\n`)
         + `\nFull brief:\n\n${body.brief}\n\nWhen done, reply with a SHORT one-paragraph summary of what you created.`,

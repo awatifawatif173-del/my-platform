@@ -10,7 +10,7 @@ import {
   updateOrderStatusDB, subscribeToOrders, deleteOrderDB, deleteOrdersDB,
 } from '../data/db';
 import { useLocale } from '../contexts/LocaleContext';
-import { useAuth } from '../contexts/AuthContext';
+import { SELLER_ACCOUNTS } from '../contexts/AuthContext';
 import { flagEmoji, countryFromMarket, COUNTRY_NAMES_FR, filterableMarketCountries, marketsForCountry } from '../../lib/flags';
 import { ExportButton } from '../components/ExportButton';
 import type { ExportColumn } from '../lib/export';
@@ -33,7 +33,6 @@ const ORDER_EXPORT_COLUMNS: ExportColumn<AdminOrder>[] = [
 
 export function OrdersPage() {
   const { t } = useLocale();
-  const { user } = useAuth();
   // Server-paginated state: `rows` is the current page only — never all orders.
   const [rows, setRows] = useState<AdminOrder[]>([]);
   const [total, setTotal] = useState(0);            // matches the active status filter
@@ -47,6 +46,8 @@ export function OrdersPage() {
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [productFilter, setProductFilter] = useState('all');
   const [countryFilter, setCountryFilter] = useState('all');
+  // "Tous les vendeurs" by default; click a name to narrow.
+  const [ownerFilter, setOwnerFilter] = useState('all');
   // Default scope is TODAY so the first paint is a tiny, instant query.
   const [datePreset, setDatePreset] = useState<DatePreset>('today');
   const [productOptions, setProductOptions] = useState<FilterOption[]>([]);
@@ -88,8 +89,9 @@ export function OrdersPage() {
       search: debouncedQuery || undefined,
       product: productFilter !== 'all' ? productFilter : undefined,
       markets: countryFilter !== 'all' ? marketsForCountry(countryFilter) : undefined,
+      owner: ownerFilter !== 'all' ? ownerFilter : undefined,
     };
-  }, [datePreset, debouncedQuery, productFilter, countryFilter]);
+  }, [datePreset, debouncedQuery, productFilter, countryFilter, ownerFilter]);
 
   // One page of rows + the per-status counts for the current scope, server-side.
   // `loading` gates only the first paint; later fetches show the lighter
@@ -110,8 +112,9 @@ export function OrdersPage() {
 
   useEffect(() => { void reload(); }, [reload]);
 
-  // Re-fetch on workspace switch so the next seller's orders show.
-  useEffect(() => { setPage(1); void reload(); }, [user?.username]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The Owner filter chip drives owner narrowing now (via baseParams), so we
+  // no longer need to refetch when the logged-in user changes. The effect
+  // above on `reload` (which depends on baseParams.owner) covers it.
 
   // Keep the latest `reload` in a ref so the realtime subscription below can be
   // set up ONCE (no channel churn as filters/pagination change).
@@ -138,13 +141,15 @@ export function OrdersPage() {
   function changeProduct(v: string) { setProductFilter(v); setPage(1); }
   function changeCountry(v: string) { setCountryFilter(v); setPage(1); }
   function changeDate(v: DatePreset) { setDatePreset(v); setPage(1); }
+  function changeOwner(v: string) { setOwnerFilter(v); setPage(1); }
 
   const activeFilterCount =
     (activeStatus !== 'all' ? 1 : 0) + (productFilter !== 'all' ? 1 : 0) +
-    (countryFilter !== 'all' ? 1 : 0) + (datePreset !== 'all' ? 1 : 0);
+    (countryFilter !== 'all' ? 1 : 0) + (datePreset !== 'all' ? 1 : 0) +
+    (ownerFilter !== 'all' ? 1 : 0);
   function clearFilters() {
     setActiveStatus('all'); setProductFilter('all'); setCountryFilter('all'); setDatePreset('all'); setQuery('');
-    setDebouncedQuery(''); setPage(1);
+    setDebouncedQuery(''); setOwnerFilter('all'); setPage(1);
   }
 
   const allSelected = rows.length > 0 && rows.every((o) => selected.has(o.id));
@@ -276,6 +281,12 @@ export function OrdersPage() {
             icon={<Clock className="w-3.5 h-3.5 text-[var(--admin-muted)]" />}
             value={datePreset === 'all' ? 'all' : datePreset} onChange={(v) => changeDate(v as DatePreset)} options={DATE_PRESET_OPTIONS}
             allLabel="Toutes les dates" width="w-48"
+          />
+          <FilterSelect
+            icon={<span className="text-sm leading-none">👤</span>}
+            value={ownerFilter} onChange={changeOwner}
+            options={SELLER_ACCOUNTS.map((u) => ({ value: u.username, label: u.displayName }))}
+            allLabel="Tous les vendeurs" width="w-44"
           />
           {activeFilterCount > 0 && (
             <button
