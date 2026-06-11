@@ -1,18 +1,26 @@
-import { useMemo, useState, type ReactNode } from 'react';
-import { motion } from 'motion/react';
-import { Megaphone, X, Copy, Check, ChevronDown, Rocket, Plus, Trash2, AlertTriangle } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
 import {
-  emptyAdsForm, buildCampaignPrompt, campaignName, structureCounts, missingFields,
-  type AdsCampaignForm, type Objectif, type FinalAction, type CTA, type StructureMode,
+  Megaphone, X, Copy, Check, ChevronDown, Rocket, Plus, Trash2, AlertTriangle,
+  Search, Minus, Globe2, Layers,
+} from 'lucide-react';
+import {
+  emptyAdsForm, buildCampaignPrompt, campaignName, structureCounts, missingFields, targetingLabel,
+  type AdsCampaignForm, type Objectif, type FinalAction, type CTA,
 } from '../lib/adsTemplate';
+import { worldCountries, countryDisplayName } from '../../lib/worldCountries';
+import { flagEmoji } from '../../lib/flags';
 
 interface AdsModalProps {
-  product: { id: string; name?: string; sku?: string; country?: string; seo_slug?: string; countryLabel?: string };
+  product: { id: string; name?: string; sku?: string; country?: string; seo_slug?: string };
   onClose: () => void;
 }
 
+const rid = () => Math.random().toString(36).slice(2, 9);
+
 export function AdsModal({ product, onClose }: AdsModalProps) {
   const [form, setForm] = useState<AdsCampaignForm>(() => emptyAdsForm(product));
+  const [adSetIds, setAdSetIds] = useState<string[]>(() => form.adSets.map(rid));
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -26,58 +34,72 @@ export function AdsModal({ product, onClose }: AdsModalProps) {
   const missing = missingFields(form);
   const name = campaignName(form);
 
+  function addAdSet() {
+    setForm((f) => ({ ...f, adSets: [...f.adSets, { creatives: 1 }] }));
+    setAdSetIds((ids) => [...ids, rid()]);
+  }
+  function removeAdSet(i: number) {
+    setForm((f) => ({ ...f, adSets: f.adSets.filter((_, j) => j !== i) }));
+    setAdSetIds((ids) => ids.filter((_, j) => j !== i));
+  }
+  function setCreatives(i: number, n: number) {
+    setForm((f) => ({ ...f, adSets: f.adSets.map((a, j) => (j === i ? { creatives: Math.max(1, n) } : a)) }));
+  }
+
   async function copyBrief() {
     try {
       await navigator.clipboard.writeText(prompt);
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
     } catch {
-      /* clipboard blocked — the preview is still visible to copy manually */
       setShowPreview(true);
     }
-  }
-
-  function updateAdSet(i: number, creatives: number) {
-    setForm((f) => ({ ...f, adSets: f.adSets.map((a, j) => (j === i ? { creatives } : a)) }));
   }
 
   return (
     <motion.div
       className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      style={{ background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(6px)' }}
+      style={{ background: 'rgba(15,10,5,0.7)', backdropFilter: 'blur(8px)' }}
       initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
       <motion.div
-        className="relative w-full max-w-2xl max-h-[92vh] overflow-hidden rounded-2xl bg-[var(--admin-surface)] border border-[var(--admin-border)] flex flex-col"
-        style={{ boxShadow: '0 25px 70px -15px rgba(0,0,0,0.55)' }}
-        initial={{ opacity: 0, scale: 0.93, y: 24 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.93, y: 24 }}
-        transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+        className="relative w-full max-w-2xl max-h-[92vh] overflow-hidden rounded-3xl bg-[var(--admin-surface)] border border-[var(--admin-border)] flex flex-col"
+        style={{ boxShadow: '0 30px 80px -20px rgba(0,0,0,0.6)' }}
+        initial={{ opacity: 0, scale: 0.94, y: 28 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.94, y: 28 }}
+        transition={{ type: 'spring', stiffness: 340, damping: 30 }}
       >
-        {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--admin-border)] shrink-0">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-[#FF9800]/15 flex items-center justify-center shrink-0">
-              <Megaphone className="w-5 h-5 text-[#FF9800]" />
+        {/* Header — branded gradient */}
+        <div className="relative px-5 py-4 border-b border-[var(--admin-border)] shrink-0 overflow-hidden">
+          <div aria-hidden className="absolute inset-0 bg-gradient-to-r from-[#FF9800]/12 via-transparent to-violet-500/10 pointer-events-none" />
+          <div className="relative flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#FF9800] to-[#E07B25] flex items-center justify-center shadow-lg shadow-[#FF9800]/30 shrink-0">
+                <Megaphone className="w-5 h-5 text-white" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-base font-extrabold text-[var(--admin-text)] leading-tight">Ads Manager</h3>
+                <p className="text-xs text-[var(--admin-muted)] truncate">{product.name ?? product.id}</p>
+              </div>
             </div>
-            <div className="min-w-0">
-              <h3 className="text-base font-extrabold text-[var(--admin-text)] leading-tight">Ads Manager</h3>
-              <p className="text-xs text-[var(--admin-muted)] truncate">{product.name ?? product.id}</p>
-            </div>
+            <button onClick={onClose} className="p-1.5 rounded-xl text-[var(--admin-muted)] hover:text-[var(--admin-text)] hover:bg-[var(--admin-hover)] transition">
+              <X className="w-4 h-4" />
+            </button>
           </div>
-          <button onClick={onClose} className="p-1.5 rounded-lg text-[var(--admin-muted)] hover:text-[var(--admin-text)] hover:bg-[var(--admin-hover)] transition">
-            <X className="w-4 h-4" />
-          </button>
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
+        <div className="flex-1 overflow-y-auto px-5 py-5 space-y-5">
           {/* Campaign name preview */}
-          <div className="rounded-xl bg-gradient-to-br from-[#FF9800]/10 to-violet-500/10 border border-[#FF9800]/20 p-3">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--admin-muted)]">Nom de campagne</p>
-            <p className="text-sm font-extrabold text-[var(--admin-text)] mt-0.5 break-words">{name || '— (remplis Matricule, Pays, Produit)'}</p>
-            <p className="text-[11px] text-[var(--admin-muted)] mt-1">{counts.adSets} Ad Set(s) · {counts.ads} Ad(s)</p>
-          </div>
+          <motion.div layout className="rounded-2xl bg-gradient-to-br from-[#FF9800]/10 to-violet-500/10 border border-[#FF9800]/20 p-4">
+            <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#FF9800]">Nom de campagne</p>
+            <p className="text-base font-extrabold text-[var(--admin-text)] mt-1 break-words">{name || '— (remplis Matricule, Pays, Produit)'}</p>
+            <div className="flex items-center gap-2 mt-2">
+              <Badge>{counts.adSets} Ad Set{counts.adSets > 1 ? 's' : ''}</Badge>
+              <Badge>{counts.ads} Ad{counts.ads > 1 ? 's' : ''}</Badge>
+              <Badge>{form.objectif}</Badge>
+            </div>
+          </motion.div>
 
           {/* Brief */}
           <Section title="Brief">
@@ -86,62 +108,67 @@ export function AdsModal({ product, onClose }: AdsModalProps) {
               <Field label="Nom produit"><input className="admin-input" value={form.productName} onChange={(e) => set('productName', e.target.value)} placeholder="Ensemble Santoni" /></Field>
               <Field label="Lien Drive créatives"><input className="admin-input" value={form.driveLink} onChange={(e) => set('driveLink', e.target.value)} placeholder="https://drive.google.com/…" /></Field>
               <Field label="Website URL"><input className="admin-input" value={form.websiteUrl} onChange={(e) => set('websiteUrl', e.target.value)} placeholder="https://qas.ma/products/…" /></Field>
-              <Field label="Display link (optionnel)"><input className="admin-input" value={form.displayLink} onChange={(e) => set('displayLink', e.target.value)} placeholder="qas.ma" /></Field>
-              <Field label="Ciblage (Pays / Ville)"><input className="admin-input" value={form.targeting} onChange={(e) => set('targeting', e.target.value)} placeholder="Côte d'Ivoire / Abidjan" /></Field>
+              <Field label="Pays de ciblage">
+                <CountryPicker value={form.targetingCountryCode} onChange={(c) => set('targetingCountryCode', c)} />
+              </Field>
+              <Field label="Ville (optionnel)"><input className="admin-input" value={form.targetingCity} onChange={(e) => set('targetingCity', e.target.value)} placeholder="Abidjan" /></Field>
               <Field label="Date de lancement"><input type="date" className="admin-input" value={form.launchDate} onChange={(e) => set('launchDate', e.target.value)} /></Field>
-              <Field label="Objectif">
-                <Segmented<Objectif> value={form.objectif} onChange={(v) => set('objectif', v)} options={[['Lead', 'Lead'], ['Sales', 'Sales']]} />
-              </Field>
-              <Field label="CTA">
-                <Segmented<CTA> value={form.cta} onChange={(v) => set('cta', v)} options={[['Order Now', 'Order Now'], ['Shop Now', 'Shop Now']]} />
-              </Field>
-              <Field label="Action finale">
-                <Segmented<FinalAction> value={form.finalAction} onChange={(v) => set('finalAction', v)} options={[['Draft', 'Brouillon'], ['LIVE', 'LIVE']]} />
-              </Field>
+              <Field label="Display link (optionnel)"><input className="admin-input" value={form.displayLink} onChange={(e) => set('displayLink', e.target.value)} placeholder="qas.ma" /></Field>
+              <Field label="Objectif"><Segmented<Objectif> value={form.objectif} onChange={(v) => set('objectif', v)} options={[['Lead', 'Lead'], ['Sales', 'Sales']]} /></Field>
+              <Field label="CTA"><Segmented<CTA> value={form.cta} onChange={(v) => set('cta', v)} options={[['Order Now', 'Order Now'], ['Shop Now', 'Shop Now']]} /></Field>
+              <Field label="Action finale"><Segmented<FinalAction> value={form.finalAction} onChange={(v) => set('finalAction', v)} options={[['Draft', 'Brouillon'], ['LIVE', 'LIVE']]} /></Field>
             </div>
           </Section>
 
-          {/* Structure */}
+          {/* Structure schema builder */}
           <Section title="Structure de la campagne">
-            <Segmented<StructureMode>
-              value={form.structureMode}
-              onChange={(v) => set('structureMode', v)}
-              options={[['auto', 'Auto (1 Ad / créative)'], ['custom', 'Personnalisée']]}
-            />
-            {form.structureMode === 'auto' ? (
-              <div className="mt-3">
-                <Field label="Nombre de créatives (= nombre d'Ad Sets)">
-                  <input
-                    type="number" min={1} className="admin-input w-32"
-                    value={form.creativesCount}
-                    onChange={(e) => set('creativesCount', Math.max(1, Number(e.target.value) || 1))}
-                  />
-                </Field>
-                <p className="text-[11px] text-[var(--admin-muted)] mt-1.5">{form.creativesCount} Ad Set(s), 1 Ad chacun.</p>
-              </div>
-            ) : (
-              <div className="mt-3 space-y-2">
-                {form.adSets.map((a, i) => (
-                  <div key={i} className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-[var(--admin-text)] w-20">Ad Set {i + 1}</span>
-                    <input
-                      type="number" min={1} className="admin-input w-24"
-                      value={a.creatives}
-                      onChange={(e) => updateAdSet(i, Math.max(1, Number(e.target.value) || 1))}
-                    />
-                    <span className="text-[11px] text-[var(--admin-muted)]">créative(s)</span>
-                    {form.adSets.length > 1 && (
-                      <button onClick={() => set('adSets', form.adSets.filter((_, j) => j !== i))} className="p-1.5 text-red-500 hover:bg-red-500/10 rounded-lg transition">
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
+            <div className="rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-input)] p-4">
+              <div className="flex items-center gap-3 overflow-x-auto pb-2 [scrollbar-width:thin]">
+                {/* Campaign node */}
+                <div className="shrink-0 flex flex-col items-center gap-1.5">
+                  <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#3E2723] to-[#5d4037] text-white flex items-center justify-center shadow-lg">
+                    <Megaphone className="w-6 h-6" />
                   </div>
-                ))}
-                <button onClick={() => set('adSets', [...form.adSets, { creatives: 1 }])} className="inline-flex items-center gap-1 text-xs font-bold text-[#FF9800] hover:underline">
-                  <Plus className="w-3.5 h-3.5" /> Ajouter un Ad Set
-                </button>
+                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-[var(--admin-muted)]">Campagne</span>
+                </div>
+                <Connector />
+                {/* Ad set nodes */}
+                <AnimatePresence initial={false}>
+                  {form.adSets.map((a, i) => (
+                    <motion.div
+                      key={adSetIds[i]}
+                      layout
+                      initial={{ opacity: 0, scale: 0.7, y: 8 }}
+                      animate={{ opacity: 1, scale: 1, y: 0 }}
+                      exit={{ opacity: 0, scale: 0.7, y: 8 }}
+                      transition={{ type: 'spring', stiffness: 420, damping: 30 }}
+                      className="shrink-0"
+                    >
+                      <AdSetNode
+                        index={i}
+                        creatives={a.creatives}
+                        onCreatives={(n) => setCreatives(i, n)}
+                        onRemove={form.adSets.length > 1 ? () => removeAdSet(i) : undefined}
+                      />
+                    </motion.div>
+                  ))}
+                </AnimatePresence>
+                {/* Add button */}
+                <motion.button
+                  layout
+                  whileTap={{ scale: 0.9 }}
+                  onClick={addAdSet}
+                  title="Ajouter un Ad Set"
+                  className="shrink-0 w-12 h-12 rounded-full border-2 border-dashed border-[#FF9800]/50 text-[#FF9800] flex items-center justify-center hover:bg-[#FF9800]/10 transition"
+                >
+                  <Plus className="w-5 h-5" />
+                </motion.button>
               </div>
-            )}
+              <div className="flex items-center gap-2 mt-2 pt-2 border-t border-[var(--admin-border)]">
+                <Layers className="w-3.5 h-3.5 text-[var(--admin-muted)]" />
+                <span className="text-[11px] font-bold text-[var(--admin-muted)]">{counts.adSets} Ad Set(s) · {counts.ads} Ad(s) · 1 Ad par créative</span>
+              </div>
+            </div>
           </Section>
 
           {/* Créatives + Ad Copy */}
@@ -156,22 +183,26 @@ export function AdsModal({ product, onClose }: AdsModalProps) {
           </Section>
 
           {/* Advanced */}
-          <div className="rounded-xl border border-[var(--admin-border)] overflow-hidden">
+          <div className="rounded-2xl border border-[var(--admin-border)] overflow-hidden">
             <button onClick={() => setShowAdvanced((s) => !s)} className="w-full flex items-center justify-between px-4 py-2.5 text-xs font-extrabold text-[var(--admin-text)] hover:bg-[var(--admin-hover)] transition">
               <span>Réglages avancés (valeurs par défaut)</span>
               <ChevronDown className={['w-4 h-4 transition-transform', showAdvanced ? 'rotate-180' : ''].join(' ')} />
             </button>
-            {showAdvanced && (
-              <div className="px-4 pb-4 pt-1 grid grid-cols-1 sm:grid-cols-2 gap-3 border-t border-[var(--admin-border)]">
-                <Field label="Budget / Ad Set"><input className="admin-input" value={form.budgetPerAdSet} onChange={(e) => set('budgetPerAdSet', e.target.value)} /></Field>
-                <Field label="Ad Account"><input className="admin-input" value={form.adAccount} onChange={(e) => set('adAccount', e.target.value)} /></Field>
-                <Field label="Pixel"><input className="admin-input" value={form.pixel} onChange={(e) => set('pixel', e.target.value)} /></Field>
-                <Field label="Page Facebook"><input className="admin-input" value={form.facebookPage} onChange={(e) => set('facebookPage', e.target.value)} /></Field>
-                <div className="sm:col-span-2">
-                  <Field label="Note spéciale (optionnel)"><input className="admin-input" value={form.note} onChange={(e) => set('note', e.target.value)} placeholder="age, exclusion, remarque…" /></Field>
-                </div>
-              </div>
-            )}
+            <AnimatePresence initial={false}>
+              {showAdvanced && (
+                <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
+                  <div className="px-4 pb-4 pt-1 grid grid-cols-1 sm:grid-cols-2 gap-3 border-t border-[var(--admin-border)]">
+                    <Field label="Budget / Ad Set"><input className="admin-input" value={form.budgetPerAdSet} onChange={(e) => set('budgetPerAdSet', e.target.value)} /></Field>
+                    <Field label="Ad Account"><input className="admin-input" value={form.adAccount} onChange={(e) => set('adAccount', e.target.value)} /></Field>
+                    <Field label="Pixel"><input className="admin-input" value={form.pixel} onChange={(e) => set('pixel', e.target.value)} /></Field>
+                    <Field label="Page Facebook"><input className="admin-input" value={form.facebookPage} onChange={(e) => set('facebookPage', e.target.value)} /></Field>
+                    <div className="sm:col-span-2">
+                      <Field label="Note spéciale (optionnel)"><input className="admin-input" value={form.note} onChange={(e) => set('note', e.target.value)} placeholder="age, exclusion, remarque…" /></Field>
+                    </div>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
 
           {/* Checklist */}
@@ -187,7 +218,7 @@ export function AdsModal({ product, onClose }: AdsModalProps) {
           )}
 
           {/* Preview */}
-          <div className="rounded-xl border border-[var(--admin-border)] overflow-hidden">
+          <div className="rounded-2xl border border-[var(--admin-border)] overflow-hidden">
             <button onClick={() => setShowPreview((s) => !s)} className="w-full flex items-center justify-between px-4 py-2.5 text-xs font-extrabold text-[var(--admin-text)] hover:bg-[var(--admin-hover)] transition">
               <span>Aperçu du brief envoyé à Claude</span>
               <ChevronDown className={['w-4 h-4 transition-transform', showPreview ? 'rotate-180' : ''].join(' ')} />
@@ -220,10 +251,127 @@ export function AdsModal({ product, onClose }: AdsModalProps) {
   );
 }
 
+// ── Ad Set node (animated card in the structure schema) ──
+function AdSetNode({ index, creatives, onCreatives, onRemove }: {
+  index: number; creatives: number; onCreatives: (n: number) => void; onRemove?: () => void;
+}) {
+  return (
+    <div className="relative w-32 rounded-2xl border-2 border-[#FF9800]/30 bg-[var(--admin-surface)] p-3 shadow-sm">
+      {onRemove && (
+        <button onClick={onRemove} className="absolute -top-2 -right-2 w-5 h-5 rounded-full bg-red-500 text-white flex items-center justify-center shadow hover:bg-red-600 transition">
+          <Trash2 className="w-3 h-3" />
+        </button>
+      )}
+      <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#FF9800] text-center">Ad Set {index + 1}</p>
+      <div className="flex items-center justify-center gap-2 mt-2">
+        <button onClick={() => onCreatives(creatives - 1)} className="w-7 h-7 rounded-lg bg-[var(--admin-hover)] text-[var(--admin-text)] flex items-center justify-center hover:bg-[#FF9800]/15 transition">
+          <Minus className="w-3.5 h-3.5" />
+        </button>
+        <motion.span key={creatives} initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="text-xl font-extrabold tabular-nums text-[var(--admin-text)] w-6 text-center">
+          {creatives}
+        </motion.span>
+        <button onClick={() => onCreatives(creatives + 1)} className="w-7 h-7 rounded-lg bg-[var(--admin-hover)] text-[var(--admin-text)] flex items-center justify-center hover:bg-[#FF9800]/15 transition">
+          <Plus className="w-3.5 h-3.5" />
+        </button>
+      </div>
+      <p className="text-[10px] text-[var(--admin-muted)] text-center mt-1.5">créative(s) / ad(s)</p>
+    </div>
+  );
+}
+
+function Connector() {
+  return (
+    <div className="shrink-0 flex items-center" aria-hidden>
+      <span className="w-6 border-t-2 border-dashed border-[#FF9800]/40" />
+      <span className="w-1.5 h-1.5 rounded-full bg-[#FF9800]/60" />
+    </div>
+  );
+}
+
+// ── Premium searchable country picker (all world countries) ──
+function CountryPicker({ value, onChange }: { value: string; onChange: (code: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const ref = useRef<HTMLDivElement>(null);
+  const all = useMemo(() => worldCountries(), []);
+  const list = useMemo(() => {
+    const query = q.trim().toLowerCase();
+    if (!query) return all;
+    return all.filter((c) => c.name.toLowerCase().includes(query) || c.code.toLowerCase().startsWith(query));
+  }, [all, q]);
+
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
+    window.addEventListener('mousedown', onClick);
+    return () => window.removeEventListener('mousedown', onClick);
+  }, []);
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button" onClick={() => setOpen((o) => !o)}
+        className="admin-input flex items-center gap-2 text-left w-full"
+      >
+        {value ? (
+          <>
+            <span className="text-base leading-none">{flagEmoji(value)}</span>
+            <span className="truncate flex-1">{countryDisplayName(value)}</span>
+          </>
+        ) : (
+          <>
+            <Globe2 className="w-4 h-4 text-[var(--admin-muted)]" />
+            <span className="truncate flex-1 text-[var(--admin-muted)]">Choisir un pays…</span>
+          </>
+        )}
+        <ChevronDown className={['w-4 h-4 text-[var(--admin-muted)] transition-transform', open ? 'rotate-180' : ''].join(' ')} />
+      </button>
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            initial={{ opacity: 0, y: -6, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -6, scale: 0.97 }}
+            transition={{ duration: 0.14 }}
+            className="absolute z-50 left-0 right-0 mt-1.5 rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] shadow-2xl overflow-hidden"
+          >
+            <div className="p-2 border-b border-[var(--admin-border)]">
+              <div className="relative">
+                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--admin-muted)]" />
+                <input
+                  autoFocus value={q} onChange={(e) => setQ(e.target.value)}
+                  placeholder="Tape la première lettre…"
+                  className="w-full h-9 pl-8 pr-3 rounded-lg bg-[var(--admin-input)] border border-[var(--admin-border)] text-sm text-[var(--admin-text)] outline-none focus:border-[#FF9800]/50"
+                />
+              </div>
+            </div>
+            <div className="max-h-64 overflow-y-auto py-1">
+              {list.map((c) => (
+                <button
+                  key={c.code} type="button"
+                  onClick={() => { onChange(c.code); setOpen(false); setQ(''); }}
+                  className={[
+                    'w-full flex items-center gap-2.5 px-3 py-2 text-sm font-medium transition-colors text-left',
+                    value === c.code ? 'bg-[#FF9800]/10 text-[#FF9800] font-bold' : 'text-[var(--admin-text)] hover:bg-[var(--admin-hover)]',
+                  ].join(' ')}
+                >
+                  <span className="text-base leading-none w-6 text-center">{c.flag}</span>
+                  <span className="flex-1 truncate">{c.name}</span>
+                  <span className="text-[10px] font-bold text-[var(--admin-muted)] tabular-nums">{c.code}</span>
+                  {value === c.code && <Check className="w-3.5 h-3.5" />}
+                </button>
+              ))}
+              {list.length === 0 && <p className="text-xs text-center py-5 text-[var(--admin-muted)]">Aucun pays trouvé</p>}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+// ── small UI helpers ──
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div>
-      <p className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--admin-muted)] mb-2">{title}</p>
+      <p className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-[var(--admin-muted)] mb-2">{title}</p>
       {children}
     </div>
   );
@@ -236,6 +384,10 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
       {children}
     </label>
   );
+}
+
+function Badge({ children }: { children: ReactNode }) {
+  return <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[var(--admin-surface)] border border-[var(--admin-border)] text-[var(--admin-text-soft)]">{children}</span>;
 }
 
 function Segmented<T extends string>({ value, onChange, options }: {

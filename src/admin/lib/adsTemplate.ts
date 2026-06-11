@@ -8,11 +8,11 @@
  * the campaign in Meta). Keeping the fixed rules here also lets Step 2 cache them as a
  * stable system prompt for token efficiency.
  */
+import { countryDisplayName } from '../../lib/worldCountries';
 
 export type Objectif = 'Lead' | 'Sales';
 export type FinalAction = 'Draft' | 'LIVE';
 export type CTA = 'Order Now' | 'Shop Now';
-export type StructureMode = 'auto' | 'custom';
 
 export interface AdSetSpec {
   /** Number of creatives (= ads) inside this ad set. */
@@ -27,16 +27,14 @@ export interface AdsCampaignForm {
   websiteUrl: string;
   displayLink: string;
   objectif: Objectif;
-  targeting: string;      // "Pays / Ville", e.g. "Côte d'Ivoire / Abidjan"
-  launchDate: string;     // YYYY-MM-DD
+  targetingCountryCode: string; // ISO alpha-2 of the targeted country
+  targetingCity: string;        // optional city
+  launchDate: string;           // YYYY-MM-DD
   finalAction: FinalAction;
   cta: CTA;
 
-  // ── Structure ──
-  structureMode: StructureMode;
-  /** auto: number of creatives in Drive = number of ad sets (1 ad each). */
-  creativesCount: number;
-  /** custom: explicit ad sets, each with its own creative count. */
+  // ── Structure (visual builder) ──
+  /** One entry per Ad Set, with its creative (= ad) count. */
   adSets: AdSetSpec[];
 
   // ── Rare overrides (defaults applied otherwise) ──
@@ -81,7 +79,6 @@ export function emptyAdsForm(p: {
   sku?: string;
   country?: string;
   seo_slug?: string;
-  countryLabel?: string;
 }): AdsCampaignForm {
   return {
     matricule: p.sku ?? '',
@@ -90,12 +87,11 @@ export function emptyAdsForm(p: {
     websiteUrl: p.seo_slug ? `${STORE_BASE}/products/${p.seo_slug}` : '',
     displayLink: '',
     objectif: 'Lead',
-    targeting: p.countryLabel ?? '',
+    targetingCountryCode: p.country ?? '',
+    targetingCity: '',
     launchDate: '',
     finalAction: 'Draft',
     cta: 'Order Now',
-    structureMode: 'auto',
-    creativesCount: 3,
     adSets: [{ creatives: 1 }, { creatives: 1 }, { creatives: 1 }],
     budgetPerAdSet: ADS_DEFAULTS.budgetPerAdSet,
     adAccount: ADS_DEFAULTS.adAccount,
@@ -106,30 +102,32 @@ export function emptyAdsForm(p: {
   };
 }
 
+/** "Pays / Ville" label for the prompt and UI. */
+export function targetingLabel(f: AdsCampaignForm): string {
+  const country = f.targetingCountryCode ? countryDisplayName(f.targetingCountryCode) : '';
+  const city = f.targetingCity.trim();
+  return [country, city].filter(Boolean).join(' / ');
+}
+
 /** "B123 Côte Ensemble Santoni" — matricule + first word of the country + product. */
 export function campaignName(f: AdsCampaignForm): string {
-  const firstCountryWord = (f.targeting.split('/')[0] ?? '').trim().split(/\s+/)[0] ?? '';
+  const country = f.targetingCountryCode ? countryDisplayName(f.targetingCountryCode) : '';
+  const firstCountryWord = country.split(/\s+/)[0] ?? '';
   return [f.matricule, firstCountryWord, f.productName].map((s) => s.trim()).filter(Boolean).join(' ');
 }
 
-/** Total ad sets / ads implied by the chosen structure. */
+/** Total ad sets / ads implied by the structure. */
 export function structureCounts(f: AdsCampaignForm): { adSets: number; ads: number } {
-  if (f.structureMode === 'custom') {
-    const adSets = f.adSets.length;
-    const ads = f.adSets.reduce((s, a) => s + Math.max(0, a.creatives || 0), 0);
-    return { adSets, ads };
-  }
-  const n = Math.max(0, f.creativesCount || 0);
-  return { adSets: n, ads: n }; // 1 ad per ad set
+  return {
+    adSets: f.adSets.length,
+    ads: f.adSets.reduce((s, a) => s + Math.max(0, a.creatives || 0), 0),
+  };
 }
 
 function structureText(f: AdsCampaignForm): string {
   const { adSets, ads } = structureCounts(f);
-  if (f.structureMode === 'custom') {
-    const lines = f.adSets.map((a, i) => `   - Ad Set ${i + 1} : ${a.creatives} créative(s) / ad(s)`);
-    return `Structure (personnalisée) : ${adSets} Ad Set(s), ${ads} Ad(s) au total.\n${lines.join('\n')}`;
-  }
-  return `Structure (auto) : ${adSets} Ad Set(s) = ${f.creativesCount} créative(s), 1 Ad par Ad Set.`;
+  const lines = f.adSets.map((a, i) => `   - Ad Set ${i + 1} : ${a.creatives} créative(s) / ad(s)`);
+  return `Structure : ${adSets} Ad Set(s), ${ads} Ad(s) au total.\n${lines.join('\n')}`;
 }
 
 /** Which Brief fields are still missing (drives the pre-send checklist). */
@@ -139,7 +137,7 @@ export function missingFields(f: AdsCampaignForm): string[] {
   if (!f.productName.trim()) miss.push('Nom produit');
   if (!f.driveLink.trim()) miss.push('Lien Drive créatives');
   if (!f.websiteUrl.trim()) miss.push('Website URL');
-  if (!f.targeting.trim()) miss.push('Pays / Ville ciblage');
+  if (!f.targetingCountryCode) miss.push('Pays de ciblage');
   if (!f.launchDate.trim()) miss.push('Date de lancement');
   if (structureCounts(f).ads < 1) miss.push('Au moins 1 créative');
   if (!f.creativesBlock.trim()) miss.push('Bloc créatives + Ad Copy');
@@ -160,7 +158,7 @@ Matricule : ${f.matricule || '—'}
 Produit : ${f.productName || '—'}
 Objectif : ${f.objectif} (event : ${event})
 CTA : ${f.cta}
-Ciblage (Pays / Ville) : ${f.targeting || '—'}
+Ciblage (Pays / Ville) : ${targetingLabel(f) || '—'}
 Date de lancement : ${f.launchDate || '—'} (début 00:00)
 Action finale : ${f.finalAction === 'LIVE' ? 'Publier LIVE' : 'Brouillon (Draft)'}
 Website URL : ${f.websiteUrl || '—'}

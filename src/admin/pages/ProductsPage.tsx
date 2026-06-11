@@ -467,7 +467,6 @@ export function ProductsPage() {
               sku: adsProduct.sku,
               country: adsProduct.country,
               seo_slug: adsProduct.seo_slug,
-              countryLabel: COUNTRIES.find((c) => c.code === adsProduct.country)?.name,
             }}
             onClose={() => setAdsProduct(null)}
           />
