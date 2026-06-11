@@ -195,6 +195,8 @@ function valueForHeader(header, d) {
   // "TAILLE") headers to a tab to capture the chosen variant per order line.
   if (k.indexOf('COLOR') >= 0 || k.indexOf('COULEUR') >= 0) return blank(d.color);
   if (k.indexOf('SIZE') >= 0 || k.indexOf('TAILLE') >= 0 || k.indexOf('POINTURE') >= 0) return blank(d.size);
+  // Optional CURRENCY column — ISO 4217 of the market the order belongs to.
+  if (k === 'CURRENCY' || k === 'CURRENCYCODE' || k === 'DEVISE') return blank(d.currency);
   if (k.indexOf('CITY') >= 0 || k.indexOf('ADRESSE') >= 0 || k.indexOf('ADDRESS') >= 0 || k.indexOf('VILLE') >= 0) return blank(d.cityAddress);
   if (k.indexOf('DATE') >= 0) return blank(d.date);
   return '';

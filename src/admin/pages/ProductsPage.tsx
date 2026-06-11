@@ -13,9 +13,12 @@ import {
 } from '../data/db';
 import { RichTextEditor } from '../components/RichTextEditor';
 import { AdsModal } from '../components/AdsModal';
+import { DuplicateToSellerModal } from '../components/DuplicateToSellerModal';
+import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../../lib/supabase';
 import { uploadImageFile, persistImage, persistImages, persistHtmlImages } from '../../lib/storage';
 import { colorName } from '../../lib/colorName';
+import { currencyForCountry } from '../../lib/currency';
 import { generateProductWithAI, type PipelineProgress, type PipelineStage } from '../lib/ai-generator';
 import { ExportButton } from '../components/ExportButton';
 import type { ExportColumn } from '../lib/export';
@@ -94,6 +97,7 @@ const emptyForm = (): ProductFormData => ({
 
 export function ProductsPage() {
   const { t } = useLocale();
+  const { user } = useAuth();
   const [products, setProducts] = useState<Product[]>([]);
   const [engagement, setEngagement] = useState<Map<string, ProductEngagement>>(new Map());
   const [loading, setLoading] = useState(true);
@@ -125,11 +129,13 @@ export function ProductsPage() {
   useEffect(() => { const q = searchParams.get('q'); if (q != null) setQuery(q); }, [searchParams]);
 
   useEffect(() => {
-    fetchProducts().then((p) => { setProducts(p); setLoading(false); });
+    // Re-fetch on workspace switch so the active seller's products show.
+    setLoading(true);
+    fetchProducts(true).then((p) => { setProducts(p); setLoading(false); });
     fetchProductEngagement().then(setEngagement);
     supabase.from('store_config').select('featured_product_ids').maybeSingle()
       .then(({ data }) => setFeaturedIds(data?.featured_product_ids ?? []));
-  }, []);
+  }, [user?.username]);
 
   const filtered = products.filter((p) => {
     if (query && !p.name.toLowerCase().includes(query.toLowerCase())) return false;
@@ -168,10 +174,19 @@ export function ProductsPage() {
     setProducts((p) => p.filter((x) => x.id !== id));
   }
 
-  // Duplicate a product: pull the FULL record (gallery, description, variants…),
-  // clone it under a new id + unique slug as a draft, insert, and show it on top
-  // so the user can tweak the copy (e.g. just the price) and reuse it.
+  // Smart duplicate: open the seller-picker modal. Confirming clones the full
+  // product (gallery, description, variants…) into the chosen seller's
+  // workspace. When duplicating to YOURSELF, it appears immediately in the
+  // current list; when to another seller, it moves out of view (correctly).
+  const [duplicateTarget, setDuplicateTarget] = useState<Product | null>(null);
+
   async function handleDuplicate(p: Product) {
+    setDuplicateTarget(p);
+  }
+
+  async function confirmDuplicate(ownerUsername: string) {
+    const p = duplicateTarget;
+    if (!p) return;
     setDuplicatingId(p.id);
     try {
       const full = (await fetchProductById(p.id)) ?? p;
@@ -186,10 +201,14 @@ export function ProductsPage() {
         sales: 0,
         views: 0,
       };
-      await insertProductDB(copy);
-      setProducts((prev) => [copy, ...prev]);
+      await insertProductDB(copy, ownerUsername);
+      // Only show on the current page if we duplicated into the active workspace.
+      if (ownerUsername === (user?.username ?? '').toLowerCase()) {
+        setProducts((prev) => [copy, ...prev]);
+      }
     } finally {
       setDuplicatingId(null);
+      setDuplicateTarget(null);
     }
   }
 
@@ -352,12 +371,12 @@ export function ProductsPage() {
                         </span>
                       </td>
                       <td className="p-3">
-                        <span className="text-sm font-bold text-[var(--admin-text)]">
+                        <span className="text-sm font-bold text-[var(--admin-text)] whitespace-nowrap">
                           {Number(
                             (p as any).upsells?.length > 0
                               ? (p as any).upsells[0].price
                               : p.price,
-                          ).toLocaleString('fr-FR')} {t('common.fcfa')}
+                          ).toLocaleString('fr-FR')} {currencyForCountry(p.country).symbol}
                         </span>
                       </td>
                       <td className="p-3 hidden md:table-cell">
@@ -454,6 +473,18 @@ export function ProductsPage() {
             initial={editProduct}
             onClose={() => setEditProduct(null)}
             onSave={(p) => { setProducts((prev) => prev.map((x) => x.id === p.id ? p : x)); setEditProduct(null); }}
+          />
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {duplicateTarget && (
+          <DuplicateToSellerModal
+            productName={duplicateTarget.name}
+            defaultOwner={(user?.username ?? 'ismail').toLowerCase()}
+            busy={!!duplicatingId}
+            onClose={() => setDuplicateTarget(null)}
+            onConfirm={confirmDuplicate}
           />
         )}
       </AnimatePresence>
@@ -896,18 +927,27 @@ function ProductModal({
                     />
                   </Field>
 
-                  {!form.has_upsells && (
-                    <div className="grid grid-cols-2 gap-3">
-                      <Field label={t('products.price')}>
-                        <input type="number" value={form.price} onChange={(e) => set('price', e.target.value)}
-                          placeholder="24900" className="admin-input" />
-                      </Field>
-                      <Field label={t('products.originalPrice')}>
-                        <input type="number" value={form.original_price} onChange={(e) => set('original_price', e.target.value)}
-                          placeholder="35000" className="admin-input" />
-                      </Field>
-                    </div>
-                  )}
+                  {!form.has_upsells && (() => {
+                    const cur = currencyForCountry(form.country);
+                    return (
+                      <div className="grid grid-cols-2 gap-3">
+                        <Field label={`${t('products.price')} (${cur.symbol})`}>
+                          <div className="relative">
+                            <input type="number" value={form.price} onChange={(e) => set('price', e.target.value)}
+                              placeholder="24900" className="admin-input pr-14" />
+                            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-extrabold text-[var(--admin-muted)] uppercase tracking-wider pointer-events-none">{cur.symbol}</span>
+                          </div>
+                        </Field>
+                        <Field label={`${t('products.originalPrice')} (${cur.symbol})`}>
+                          <div className="relative">
+                            <input type="number" value={form.original_price} onChange={(e) => set('original_price', e.target.value)}
+                              placeholder="35000" className="admin-input pr-14" />
+                            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-extrabold text-[var(--admin-muted)] uppercase tracking-wider pointer-events-none">{cur.symbol}</span>
+                          </div>
+                        </Field>
+                      </div>
+                    );
+                  })()}
 
                   <div className="grid grid-cols-2 gap-3">
                     <Field label={t('products.sku')}>
@@ -1005,7 +1045,7 @@ function ProductModal({
                           <input
                             type="number" value={u.price}
                             onChange={(e) => { const n = [...form.upsells]; n[i] = { ...n[i], price: Number(e.target.value) }; set('upsells', n); }}
-                            placeholder={t('common.fcfa')} className="admin-input w-24 text-xs"
+                            placeholder={currencyForCountry(form.country).symbol} className="admin-input w-24 text-xs"
                           />
                           <button onClick={() => set('upsells', form.upsells.filter((_, j) => j !== i))}
                             className="p-1.5 text-red-500 hover:bg-red-500/10 rounded-lg transition">

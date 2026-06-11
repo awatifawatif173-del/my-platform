@@ -22,6 +22,8 @@ export interface AdminOrder {
   market: string;
   total: number;
   items: { name: string; image: string; qty: number; color?: string; size?: string; offer?: string }[];
+  /** Admin workspace owner (ismail/simo/younes) — drives which seller sees the order. */
+  owner?: string;
 }
 
 export type OrderStatus =

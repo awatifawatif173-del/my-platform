@@ -4,6 +4,7 @@ import { Activity, ArrowRight, Eye, ShoppingBag, TrendingUp, Users } from 'lucid
 import { Link } from 'react-router-dom';
 import { Card } from '../components/ui/Card';
 import { Sparkline } from '../components/ui/Sparkline';
+import { SellerPerformanceWidget } from '../components/SellerPerformanceWidget';
 import { WorldMap } from '../components/WorldMap';
 import { ORDER_STATUSES, AdminOrder } from '../data/mock';
 import { fetchDashboardMetrics, fetchRecentOrders, subscribeToOrders, type DashboardMetrics } from '../data/db';
@@ -148,8 +149,8 @@ export function DashboardPage() {
         </Card>
       </div>
 
-      {/* Daily revenue / quick stats strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      {/* Daily revenue / quick stats strip + seller performance widget */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
         <Card>
           <div className="flex items-center gap-3 mb-3">
             <div className="w-9 h-9 rounded-xl bg-[#FF9800]/15 flex items-center justify-center">
@@ -186,6 +187,8 @@ export function DashboardPage() {
           </div>
           <Sparkline data={hasTrend ? orderTrend : [0,0,0,0,0,0,0,0,0,0,0,0]} color="#06B6D4" width={260} height={44} />
         </Card>
+        {/* Seller performance — branded bars per seller with hover tooltips. */}
+        <SellerPerformanceWidget start={periodRange(period).start} end={periodRange(period).end} versionKey={period} />
       </div>
 
       {/* Recent orders */}

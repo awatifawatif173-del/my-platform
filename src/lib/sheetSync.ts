@@ -45,6 +45,8 @@ export interface SheetOrderInput {
   addressCity: string;
   items: SheetItem[];
   date?: Date;
+  /** ISO 4217 code of the market currency (XOF/XAF/GNF/MAD…). */
+  currency?: string;
 }
 
 /** Canonical row sent to the Apps Script (it maps these onto the sheet headers). */
@@ -65,6 +67,8 @@ export interface SheetRow {
   color: string;
   /** Chosen size for this line (empty when the product has no sizes). */
   size: string;
+  /** ISO 4217 code of the market currency (empty if not set). */
+  currency: string;
 }
 
 /** DD/MM/YYYY HH:mm:ss in a fixed timezone (only used if the sheet has a DATE column). */
@@ -164,6 +168,9 @@ export function buildSheetRows(
       // Chosen variant — lets the merchant see/aggregate orders per color & size.
       color: it.color ?? '',
       size: it.size ?? '',
+      // Market currency (ISO 4217). Lets the merchant aggregate revenue per
+      // currency on the same sheet across multi-country stores.
+      currency: o.currency ?? '',
     };
   });
 }
