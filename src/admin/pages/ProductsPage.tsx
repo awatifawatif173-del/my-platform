@@ -15,6 +15,7 @@ import { RichTextEditor } from '../components/RichTextEditor';
 import { AdsModal } from '../components/AdsModal';
 import { DuplicateToSellerModal } from '../components/DuplicateToSellerModal';
 import { useAuth } from '../contexts/AuthContext';
+import { activeCampaignIds, isCampaignActive, onCampaignStatusChange } from '../lib/adsStatus';
 import { supabase } from '../../lib/supabase';
 import { uploadImageFile, persistImage, persistImages, persistHtmlImages } from '../../lib/storage';
 import { colorName } from '../../lib/colorName';
@@ -112,6 +113,7 @@ export function ProductsPage() {
   const [loadingEditId, setLoadingEditId] = useState<string | null>(null);
   const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
   const [adsProduct, setAdsProduct] = useState<Product | null>(null);
+  const [activeCampaigns, setActiveCampaigns] = useState<Set<string>>(() => activeCampaignIds());
 
   // The list is lightweight (no description/gallery), so pull the full record
   // before opening the editor. Falls back to the list row if the fetch fails.
@@ -124,6 +126,24 @@ export function ProductsPage() {
       setLoadingEditId(null);
     }
   }
+
+  // Open the Ads modal with the FULL product (so its image gallery is available
+  // as creative assets). Shows the list row instantly, then upgrades to the
+  // full record when it arrives.
+  const [adsLoadingId, setAdsLoadingId] = useState<string | null>(null);
+  async function openAds(p: Product) {
+    setAdsProduct(p);
+    setAdsLoadingId(p.id);
+    try {
+      const full = await fetchProductById(p.id);
+      if (full) setAdsProduct(full);
+    } finally {
+      setAdsLoadingId(null);
+    }
+  }
+
+  // Keep the Push badges in sync with launches (same tab + across tabs).
+  useEffect(() => onCampaignStatusChange(() => setActiveCampaigns(activeCampaignIds())), []);
 
   const [searchParams] = useSearchParams();
   useEffect(() => { const q = searchParams.get('q'); if (q != null) setQuery(q); }, [searchParams]);
@@ -390,15 +410,29 @@ export function ProductsPage() {
                         </span>
                       </td>
                       <td className="p-3">
-                        <button
-                          onClick={() => setAdsProduct(p)}
-                          title="Lancer / gérer les Ads"
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-[#FF9800]/10 text-[#FF9800] hover:bg-[#FF9800]/20 transition whitespace-nowrap"
-                        >
-                          <span className="w-1.5 h-1.5 rounded-full bg-[var(--admin-muted)]" title="Aucune campagne active" />
-                          <Megaphone className="w-3.5 h-3.5" />
-                          Push
-                        </button>
+                        {(() => {
+                          const live = activeCampaigns.has(p.id);
+                          return (
+                            <button
+                              onClick={() => openAds(p)}
+                              disabled={adsLoadingId === p.id}
+                              title={live ? 'Campagne active — gérer les Ads' : 'Lancer / gérer les Ads'}
+                              className={[
+                                'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition whitespace-nowrap disabled:opacity-60',
+                                live
+                                  ? 'bg-emerald-500/15 text-emerald-600 hover:bg-emerald-500/25'
+                                  : 'bg-[#FF9800]/10 text-[#FF9800] hover:bg-[#FF9800]/20',
+                              ].join(' ')}
+                            >
+                              <span className={[
+                                'w-1.5 h-1.5 rounded-full',
+                                live ? 'bg-emerald-500 animate-pulse' : 'bg-[var(--admin-muted)]',
+                              ].join(' ')} />
+                              {adsLoadingId === p.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Megaphone className="w-3.5 h-3.5" />}
+                              {live ? 'Active' : 'Push'}
+                            </button>
+                          );
+                        })()}
                       </td>
                       <td className="p-3">
                         <div className="flex items-center justify-end gap-1">
@@ -498,7 +532,10 @@ export function ProductsPage() {
               sku: adsProduct.sku,
               country: adsProduct.country,
               seo_slug: adsProduct.seo_slug,
+              image: adsProduct.image,
+              images: adsProduct.images,
             }}
+            onLaunched={(id) => setActiveCampaigns((prev) => new Set(prev).add(id))}
             onClose={() => setAdsProduct(null)}
           />
         )}

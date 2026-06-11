@@ -2,29 +2,57 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Megaphone, X, Copy, Check, ChevronDown, Rocket, Plus, Trash2, AlertTriangle,
-  Search, Minus, Globe2, Layers, Loader2, AlertCircle, CheckCircle2,
+  Search, Minus, Globe2, Layers, Loader2, AlertCircle, CheckCircle2, Link2, ImagePlus, Cpu,
 } from 'lucide-react';
 import {
   emptyAdsForm, buildCampaignPrompt, campaignName, structureCounts, missingFields, targetingLabel,
+  ADS_MODELS,
   type AdsCampaignForm, type Objectif, type FinalAction, type CTA,
 } from '../lib/adsTemplate';
 import { worldCountries, countryDisplayName } from '../../lib/worldCountries';
 import { flagEmoji } from '../../lib/flags';
+import { uploadImageFile } from '../../lib/storage';
+import { markCampaignActive } from '../lib/adsStatus';
 
 interface AdsModalProps {
-  product: { id: string; name?: string; sku?: string; country?: string; seo_slug?: string };
+  product: { id: string; name?: string; sku?: string; country?: string; seo_slug?: string; image?: string; images?: string[] };
   onClose: () => void;
+  /** Called after a successful launch so the list can flip the Push badge green. */
+  onLaunched?: (productId: string) => void;
 }
 
 const rid = () => Math.random().toString(36).slice(2, 9);
 
-export function AdsModal({ product, onClose }: AdsModalProps) {
+/** Tiny success chime via the Web Audio API (no asset, guarded). */
+function playDing() {
+  try {
+    const Ctx = (window as unknown as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext });
+    const AC = Ctx.AudioContext ?? Ctx.webkitAudioContext;
+    if (!AC) return;
+    const ctx = new AC();
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(880, ctx.currentTime);
+    o.frequency.setValueAtTime(1320, ctx.currentTime + 0.1);
+    g.gain.setValueAtTime(0.0001, ctx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.2, ctx.currentTime + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.35);
+    o.connect(g); g.connect(ctx.destination);
+    o.start(); o.stop(ctx.currentTime + 0.36);
+  } catch { /* audio blocked — silent */ }
+}
+
+export function AdsModal({ product, onClose, onLaunched }: AdsModalProps) {
   const [form, setForm] = useState<AdsCampaignForm>(() => emptyAdsForm(product));
   const [adSetIds, setAdSetIds] = useState<string[]>(() => form.adSets.map(rid));
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [launching, setLaunching] = useState(false);
+  const [launchPhase, setLaunchPhase] = useState<'idle' | 'checking' | 'sending' | 'done'>('idle');
+  const fileRef = useRef<HTMLInputElement>(null);
   const [launchResult, setLaunchResult] = useState<
     | { ok: true; summary: string }
     | { ok: false; message: string }
@@ -52,10 +80,35 @@ export function AdsModal({ product, onClose }: AdsModalProps) {
     setForm((f) => ({ ...f, adSets: f.adSets.map((a, j) => (j === i ? { creatives: Math.max(1, n) } : a)) }));
   }
 
+  function toggleAsset(url: string) {
+    setForm((f) => ({
+      ...f,
+      assetImages: f.assetImages.includes(url) ? f.assetImages.filter((u) => u !== url) : [...f.assetImages, url],
+    }));
+  }
+  async function uploadAssets(files: FileList | File[]) {
+    const arr = Array.from(files).slice(0, 6);
+    if (arr.length === 0) return;
+    setUploading(true);
+    try {
+      const urls = await Promise.all(arr.map((file) => uploadImageFile(file, 'ads-assets')));
+      setForm((f) => ({ ...f, assetImages: [...new Set([...f.assetImages, ...urls])] }));
+    } catch (e) {
+      console.error('[ads] asset upload', e);
+    } finally {
+      setUploading(false);
+    }
+  }
+
   async function launchViaClaude() {
     if (missing.length > 0 || launching) return;
     setLaunching(true);
     setLaunchResult(null);
+    // Pre-flight: brief "vérification du modèle" beat so the UI reads as a real
+    // readiness check before the (longer) send.
+    setLaunchPhase('checking');
+    await new Promise((r) => setTimeout(r, 650));
+    setLaunchPhase('sending');
     try {
       const res = await fetch('/api/launch-campaign', {
         method: 'POST',
@@ -64,15 +117,27 @@ export function AdsModal({ product, onClose }: AdsModalProps) {
           brief: prompt,
           campaignName: name,
           finalAction: form.finalAction,
+          model: form.model,
+          productLink: form.productLink.trim() || undefined,
+          images: form.assetImages,
+          hasManualCopy: !!form.creativesBlock.trim(),
         }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data?.ok) {
-        setLaunchResult({ ok: true, summary: data.summary ?? 'Campagne créée avec succès.' });
+        setLaunchPhase('done');
+        playDing();
+        setLaunchResult({ ok: true, summary: data.summary ?? 'Campagne créée en brouillon avec succès.' });
+        markCampaignActive(product.id);
+        onLaunched?.(product.id);
+        // Flash "Done", then route back to the catalog (close the modal).
+        setTimeout(() => { onClose(); }, 1400);
       } else {
+        setLaunchPhase('idle');
         setLaunchResult({ ok: false, message: data?.message ?? `Erreur ${res.status}` });
       }
     } catch (err) {
+      setLaunchPhase('idle');
       const msg = err instanceof Error ? err.message : String(err);
       setLaunchResult({ ok: false, message: `Erreur réseau : ${msg}` });
     } finally {
@@ -205,15 +270,77 @@ export function AdsModal({ product, onClose }: AdsModalProps) {
             </div>
           </Section>
 
-          {/* Créatives + Ad Copy */}
-          <Section title="Créatives + Ad Copy">
+          {/* Source créative — link + images Claude uses to write the copy */}
+          <Section title="Source créative (pour génération auto)">
+            <div className="space-y-3">
+              <Field label="Lien produit (fournisseur — AliExpress / Alibaba / Amazon…)">
+                <div className="relative">
+                  <Link2 className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--admin-muted)]" />
+                  <input className="admin-input pl-9" value={form.productLink} onChange={(e) => set('productLink', e.target.value)} placeholder="https://www.aliexpress.com/item/…" />
+                </div>
+              </Field>
+
+              <div>
+                <span className="block text-[11px] font-bold text-[var(--admin-muted)] mb-1.5">
+                  Visuels {form.assetImages.length > 0 ? `(${form.assetImages.length} sélectionné${form.assetImages.length > 1 ? 's' : ''})` : ''}
+                </span>
+                <div className="grid grid-cols-5 gap-2">
+                  {form.assetImages.map((url) => (
+                    <button
+                      key={url} type="button" onClick={() => toggleAsset(url)}
+                      className="relative aspect-square rounded-xl overflow-hidden border-2 border-[#FF9800] group"
+                      title="Retirer ce visuel"
+                    >
+                      <img src={url} alt="" className="w-full h-full object-cover" />
+                      <span className="absolute inset-0 bg-[#FF9800]/10 flex items-center justify-center opacity-0 group-hover:opacity-100 transition">
+                        <Trash2 className="w-4 h-4 text-white drop-shadow" />
+                      </span>
+                      <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-[#FF9800] text-white flex items-center justify-center">
+                        <Check className="w-2.5 h-2.5" />
+                      </span>
+                    </button>
+                  ))}
+                  <button
+                    type="button" onClick={() => fileRef.current?.click()}
+                    className="aspect-square rounded-xl border-2 border-dashed border-[var(--admin-border)] hover:border-[#FF9800]/50 flex flex-col items-center justify-center gap-1 text-[var(--admin-muted)] transition"
+                  >
+                    {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImagePlus className="w-4 h-4" />}
+                    <span className="text-[9px] font-bold">Ajouter</span>
+                  </button>
+                </div>
+                <input ref={fileRef} type="file" accept="image/*" multiple className="hidden"
+                  onChange={async (e) => { if (e.target.files?.length) await uploadAssets(e.target.files); e.target.value = ''; }} />
+                <p className="text-[11px] text-[var(--admin-muted)] mt-1.5">Claude analyse ces images (vision) + le lien pour écrire 3 ad copies + scripts vidéo.</p>
+              </div>
+            </div>
+          </Section>
+
+          {/* Manual ad copy — optional override */}
+          <Section title="Ad Copy manuel (optionnel — sinon généré par Claude)">
             <textarea
-              className="admin-input min-h-[120px] font-mono text-xs leading-relaxed"
+              className="admin-input min-h-[100px] font-mono text-xs leading-relaxed"
               value={form.creativesBlock}
               onChange={(e) => set('creativesBlock', e.target.value)}
-              placeholder={'Creative 1 — nom_fichier.mp4\nPrimary Text : …\nHeadline : …\nDescription : …\n\nCreative 2 — …'}
+              placeholder={'Laisse vide pour génération auto, ou colle :\nCreative 1 — nom_fichier.mp4\nPrimary Text : …\nHeadline : …\nDescription : …'}
             />
             <p className="text-[11px] text-[var(--admin-muted)] mt-1">⚠️ Pas de nom de pays, ville, ni monnaie dans les textes.</p>
+          </Section>
+
+          {/* Model selector */}
+          <Section title="Modèle Claude (contrôle du coût en tokens)">
+            <div className="relative">
+              <Cpu className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--admin-muted)] z-10" />
+              <select
+                value={form.model}
+                onChange={(e) => set('model', e.target.value)}
+                className="admin-input pl-9 appearance-none cursor-pointer"
+              >
+                {ADS_MODELS.map((m) => (
+                  <option key={m.id} value={m.id}>{m.label} — {m.hint}</option>
+                ))}
+              </select>
+              <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--admin-muted)] pointer-events-none" />
+            </div>
           </Section>
 
           {/* Advanced */}
@@ -279,10 +406,17 @@ export function AdsModal({ product, onClose }: AdsModalProps) {
             onClick={launchViaClaude}
             disabled={missing.length > 0 || launching}
             title={missing.length > 0 ? 'Complète le brief avant de lancer' : 'Envoyer le brief à Claude pour création directe sur Meta'}
-            className="ml-auto inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-extrabold text-white bg-gradient-to-br from-[#FF9800] to-[#E07B25] shadow-md shadow-[#FF9800]/30 hover:from-[#E68A00] disabled:opacity-60 disabled:cursor-not-allowed active:scale-95 transition"
+            className={[
+              'ml-auto inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-extrabold text-white shadow-md active:scale-95 transition disabled:opacity-60 disabled:cursor-not-allowed',
+              launchPhase === 'done'
+                ? 'bg-gradient-to-br from-emerald-500 to-emerald-600 shadow-emerald-500/30'
+                : 'bg-gradient-to-br from-[#FF9800] to-[#E07B25] shadow-[#FF9800]/30 hover:from-[#E68A00]',
+            ].join(' ')}
           >
-            {launching ? <Loader2 className="w-4 h-4 animate-spin" /> : <Rocket className="w-4 h-4" />}
-            {launching ? 'Lancement…' : `Lancer via Claude${form.finalAction === 'LIVE' ? ' (LIVE)' : ' (Draft)'}`}
+            {launchPhase === 'checking' ? <><Loader2 className="w-4 h-4 animate-spin" /> Vérification…</>
+              : launchPhase === 'sending' ? <><Loader2 className="w-4 h-4 animate-spin" /> Envoi à Claude…</>
+              : launchPhase === 'done' ? <><CheckCircle2 className="w-4 h-4" /> Done !</>
+              : <><Rocket className="w-4 h-4" /> {`Lancer via Claude${form.finalAction === 'LIVE' ? ' (LIVE)' : ' (Draft)'}`}</>}
           </button>
         </div>
       </motion.div>

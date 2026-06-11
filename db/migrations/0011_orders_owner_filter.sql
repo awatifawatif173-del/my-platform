@@ -52,7 +52,7 @@ as $$
       and (p_product is null or p_product = ''
            or lower(o.items::text) like '%' || lower(p_product) || '%')
       and (p_markets is null or lower(o.market) = any(p_markets))
-      and (p_owner   is null or o.owner = p_owner)
+      and (p_owner   is null or o.owner = p_owner or (p_owner = 'ismail' and o.owner is null))
   )
   select
     f.id, f.status, f.payment_status, f.customer_name, f.customer_phone,
@@ -95,7 +95,7 @@ as $$
       and (p_product is null or p_product = ''
            or lower(o.items::text) like '%' || lower(p_product) || '%')
       and (p_markets is null or lower(o.market) = any(p_markets))
-      and (p_owner   is null or o.owner = p_owner)
+      and (p_owner   is null or o.owner = p_owner or (p_owner = 'ismail' and o.owner is null))
   )
   select coalesce(json_object_agg(status, c), '{}'::json)
   from (select status, count(*) as c from filtered group by status) s;
