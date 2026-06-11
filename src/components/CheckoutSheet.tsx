@@ -18,6 +18,9 @@ export interface CheckoutLineItem {
   country?: string;
   /** Seller account set on the product → forwarded in the Google Sheet sync. */
   seller?: string;
+  /** Admin workspace owner — written on the order so it lands in the right
+   *  seller's dashboard. */
+  owner?: string;
   name: string;
   unitPrice: number;
   quantity: number;
@@ -38,7 +41,10 @@ interface CheckoutSheetProps {
   open: boolean;
   onClose: () => void;
   items: CheckoutLineItem[];
+  /** Display symbol ("FCFA", "FG", "MAD"…). */
   currency?: string;
+  /** ISO 4217 code used for decimals + pixel/event reporting (e.g. "XOF"). */
+  currencyCode?: string;
 }
 
 interface FormState {
@@ -53,7 +59,7 @@ const initialForm: FormState = {
   addressCity: '',
 };
 
-export function CheckoutSheet({ open, onClose, items, currency = 'FCFA' }: CheckoutSheetProps) {
+export function CheckoutSheet({ open, onClose, items, currency = 'FCFA', currencyCode = 'XOF' }: CheckoutSheetProps) {
   const [form, setForm] = useState<FormState>(initialForm);
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState<{ orderRef: string; total: number } | null>(null);
@@ -115,6 +121,10 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA' }: Check
     const orderRef = generateOrderRef();
     const city = form.addressCity.split(',').pop()?.trim() ?? form.addressCity;
     // Persist order + lead to Supabase (fire-and-forget; UX not blocked)
+    // Resolve the workspace owner from the first item (all items in one cart
+    // belong to the same seller in this UX). Defaults to ismail so legacy
+    // products without an explicit owner don't end up orphaned.
+    const orderOwner = items.find((it) => it.owner)?.owner ?? 'ismail';
     void insertOrder({
       id: orderRef,
       date: new Date().toISOString(),
@@ -125,6 +135,7 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA' }: Check
       customerEmail: '',
       market: city,
       total,
+      owner: orderOwner,
       items: items.map((it) => ({
         name: it.name,
         image: it.image ?? '',
@@ -137,12 +148,14 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA' }: Check
     void insertLead({ name: form.fullName, phone: form.phone, city, source: 'checkout' });
     // Push the order into the merchant's Google Sheet (decoupled, non-blocking,
     // no-op until VITE_SHEET_WEBHOOK_URL is set — never affects order saving).
-    syncOrderToSheet({ orderRef, fullName: form.fullName, phone: form.phone, addressCity: form.addressCity, items });
+    syncOrderToSheet({ orderRef, fullName: form.fullName, phone: form.phone, addressCity: form.addressCity, items, currency: currencyCode });
     // Attribute this purchase to its product page(s) for the conversion rate.
     recordConversion(items.map((it) => it.productId));
     // Fire pixel events (Lead on submit, Purchase on confirm)
-    fireEvent('Lead', { value: total, currency: currency });
-    fireEvent('Purchase', { value: total, currency: currency, content_ids: items.map((i) => i.id), num_items: items.length });
+    // Pixel events report `currency` as the ISO code (Meta/TikTok expect that),
+    // not the display symbol — keeps Ads Manager value/CPL accurate per market.
+    fireEvent('Lead', { value: total, currency: currencyCode });
+    fireEvent('Purchase', { value: total, currency: currencyCode, content_ids: items.map((i) => i.id), num_items: items.length });
     await new Promise((r) => setTimeout(r, 700));
     setSubmitting(false);
     setSuccess({ orderRef, total });
@@ -244,7 +257,7 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA' }: Check
                         <p className="text-[11px] text-[#7A5C40] font-medium">Qté · {it.quantity * (it.packQuantity ?? 1)}</p>
                       </div>
                       <p className="text-sm font-extrabold text-[#2C1A0E] whitespace-nowrap">
-                        {formatFcfa(it.unitPrice * it.quantity)} <span className="text-[10px] text-[#7A5C40] font-bold">{currency}</span>
+                        {formatFcfa(it.unitPrice * it.quantity, currencyCode)} <span className="text-[10px] text-[#7A5C40] font-bold">{currency}</span>
                       </p>
                     </li>
                   ))}
@@ -257,7 +270,7 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA' }: Check
                     animate={{ scale: 1, opacity: 1 }}
                     className="text-lg font-extrabold text-[#2C1A0E]"
                   >
-                    {formatFcfa(total)} <span className="text-[11px] text-[#7A5C40]">{currency}</span>
+                    {formatFcfa(total, currencyCode)} <span className="text-[11px] text-[#7A5C40]">{currency}</span>
                   </motion.span>
                 </div>
               </div>
@@ -328,7 +341,7 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA' }: Check
                     </>
                   ) : (
                     <>
-                      Confirmer la commande · {formatFcfa(total)} {currency}
+                      Confirmer la commande · {formatFcfa(total, currencyCode)} {currency}
                     </>
                   )}
                 </button>

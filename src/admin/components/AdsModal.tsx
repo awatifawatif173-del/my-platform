@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Megaphone, X, Copy, Check, ChevronDown, Rocket, Plus, Trash2, AlertTriangle,
-  Search, Minus, Globe2, Layers,
+  Search, Minus, Globe2, Layers, Loader2, AlertCircle, CheckCircle2,
 } from 'lucide-react';
 import {
   emptyAdsForm, buildCampaignPrompt, campaignName, structureCounts, missingFields, targetingLabel,
@@ -24,6 +24,12 @@ export function AdsModal({ product, onClose }: AdsModalProps) {
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [launching, setLaunching] = useState(false);
+  const [launchResult, setLaunchResult] = useState<
+    | { ok: true; summary: string }
+    | { ok: false; message: string }
+    | null
+  >(null);
 
   function set<K extends keyof AdsCampaignForm>(key: K, value: AdsCampaignForm[K]) {
     setForm((f) => ({ ...f, [key]: value }));
@@ -44,6 +50,34 @@ export function AdsModal({ product, onClose }: AdsModalProps) {
   }
   function setCreatives(i: number, n: number) {
     setForm((f) => ({ ...f, adSets: f.adSets.map((a, j) => (j === i ? { creatives: Math.max(1, n) } : a)) }));
+  }
+
+  async function launchViaClaude() {
+    if (missing.length > 0 || launching) return;
+    setLaunching(true);
+    setLaunchResult(null);
+    try {
+      const res = await fetch('/api/launch-campaign', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          brief: prompt,
+          campaignName: name,
+          finalAction: form.finalAction,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.ok) {
+        setLaunchResult({ ok: true, summary: data.summary ?? 'Campagne créée avec succès.' });
+      } else {
+        setLaunchResult({ ok: false, message: data?.message ?? `Erreur ${res.status}` });
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setLaunchResult({ ok: false, message: `Erreur réseau : ${msg}` });
+    } finally {
+      setLaunching(false);
+    }
   }
 
   async function copyBrief() {
@@ -205,6 +239,9 @@ export function AdsModal({ product, onClose }: AdsModalProps) {
             </AnimatePresence>
           </div>
 
+          {/* Launch result banner */}
+          {launchResult && <LaunchResultBanner result={launchResult} />}
+
           {/* Checklist */}
           {missing.length === 0 ? (
             <div className="flex items-center gap-2 text-xs font-bold text-emerald-600 bg-emerald-500/10 border border-emerald-500/20 rounded-xl px-3 py-2">
@@ -239,11 +276,13 @@ export function AdsModal({ product, onClose }: AdsModalProps) {
             {copied ? 'Copié !' : 'Copier le brief'}
           </button>
           <button
-            disabled
-            title="Le lancement automatique via Claude arrive à l'étape 2 (connexion API + Pipeboard MCP)."
-            className="ml-auto inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-extrabold text-white bg-gradient-to-br from-[#FF9800] to-[#E07B25] opacity-60 cursor-not-allowed"
+            onClick={launchViaClaude}
+            disabled={missing.length > 0 || launching}
+            title={missing.length > 0 ? 'Complète le brief avant de lancer' : 'Envoyer le brief à Claude pour création directe sur Meta'}
+            className="ml-auto inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-extrabold text-white bg-gradient-to-br from-[#FF9800] to-[#E07B25] shadow-md shadow-[#FF9800]/30 hover:from-[#E68A00] disabled:opacity-60 disabled:cursor-not-allowed active:scale-95 transition"
           >
-            <Rocket className="w-4 h-4" /> Lancer via Claude (Étape 2)
+            {launching ? <Loader2 className="w-4 h-4 animate-spin" /> : <Rocket className="w-4 h-4" />}
+            {launching ? 'Lancement…' : `Lancer via Claude${form.finalAction === 'LIVE' ? ' (LIVE)' : ' (Draft)'}`}
           </button>
         </div>
       </motion.div>
@@ -368,6 +407,38 @@ function CountryPicker({ value, onChange }: { value: string; onChange: (code: st
 }
 
 // ── small UI helpers ──
+interface LaunchResultState {
+  ok: boolean;
+  /** Populated on success. */
+  summary?: string;
+  /** Populated on failure. */
+  message?: string;
+}
+
+function LaunchResultBanner({ result }: { result: LaunchResultState }) {
+  const text = result.ok ? (result.summary ?? '') : (result.message ?? '');
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: -6 }}
+      animate={{ opacity: 1, y: 0 }}
+      className={[
+        'text-xs font-bold border rounded-xl px-3 py-2.5 flex items-start gap-2',
+        result.ok
+          ? 'text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 border-emerald-500/30'
+          : 'text-red-700 dark:text-red-300 bg-red-500/10 border-red-500/30',
+      ].join(' ')}
+    >
+      {result.ok
+        ? <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+        : <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />}
+      <div className="flex-1 min-w-0">
+        <p className="font-extrabold mb-0.5">{result.ok ? 'Campagne créée' : 'Échec'}</p>
+        <p className="font-medium leading-snug whitespace-pre-wrap">{text}</p>
+      </div>
+    </motion.div>
+  );
+}
+
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div>

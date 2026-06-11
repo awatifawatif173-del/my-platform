@@ -3,6 +3,7 @@ import { useMemo, useState, useRef, useCallback, useEffect, lazy, Suspense } fro
 import { ShieldCheck, Truck, BadgeCheck, ShoppingCart, Minus, Plus, ChevronLeft, ChevronRight, Sparkles, Flame, Check } from 'lucide-react';
 import type { CheckoutLineItem } from './CheckoutSheet';
 import { formatFcfa } from '../lib/format';
+import { currencyForCountry } from '../lib/currency';
 import { resolveColorLabel } from '../lib/colorName';
 
 // The checkout sheet (and the animation library it pulls in) is only needed
@@ -57,6 +58,7 @@ interface NormalizedProduct {
   sku: string;
   country: string;
   seller: string;
+  owner: string;
   name: string;
   subtitle: string;
   reviewCount: number;
@@ -137,6 +139,7 @@ function normalize(product: AnyProduct | undefined): NormalizedProduct {
     sku: (product as { sku?: string } | undefined)?.sku ?? '',
     country: (product as { country?: string } | undefined)?.country ?? '',
     seller: (product as { seller?: string } | undefined)?.seller ?? 'us',
+    owner: (product as { owner?: string } | undefined)?.owner ?? 'ismail',
     name,
     subtitle,
     reviewCount,
@@ -224,6 +227,12 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
     : '';
   const [selectedSize, setSelectedSize] = useState<string>(() => data.sizes[0] ?? '');
   const [quantity, setQuantity] = useState(1);
+
+  // The product's market drives the displayed currency end-to-end (hero price,
+  // offer cards, sticky CTA, and the checkout sheet). FCFA stays the default
+  // when no market is set, so legacy products read identically.
+  const currency = currencyForCountry(data.country);
+  const CURRENCY_SYMBOL = currency.symbol;
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   // Once opened, keep it mounted so the close animation can play.
   const [checkoutMounted, setCheckoutMounted] = useState(false);
@@ -256,6 +265,7 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
       sku: data.sku || undefined,
       country: data.country || undefined,
       seller: data.seller || undefined,
+      owner: (data as { owner?: string }).owner || undefined,
       name: variantSuffix ? `${data.name} — ${variantSuffix}` : data.name,
       unitPrice,
       quantity,
@@ -537,11 +547,11 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
                         </span>
                         <span className="text-right">
                           <span className="block text-[14px] sm:text-[15px] font-medium text-[#3E2723] leading-none mb-1">
-                            {formatFcfa(offer.price)} <span className="text-[10px] sm:text-[11px] text-[#3E2723]/60">FCFA</span>
+                            {formatFcfa(offer.price, currency.code)} <span className="text-[10px] sm:text-[11px] text-[#3E2723]/60">{CURRENCY_SYMBOL}</span>
                           </span>
                           {offer.savings > 0 && (
                             <span className="block text-[11px] sm:text-xs font-medium text-[#2E7D32] leading-none">
-                              Économisez {formatFcfa(offer.savings)}
+                              Économisez {formatFcfa(offer.savings, currency.code)} {CURRENCY_SYMBOL}
                             </span>
                           )}
                         </span>
@@ -553,11 +563,11 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
             ) : (
               <div className="flex items-baseline gap-2 mt-1">
                 <span className="text-2xl sm:text-3xl font-extrabold text-[#3E2723]">
-                  {formatFcfa(data.basePrice)} <span className="text-sm font-medium text-[#3E2723]/60">FCFA</span>
+                  {formatFcfa(data.basePrice, currency.code)} <span className="text-sm font-medium text-[#3E2723]/60">{CURRENCY_SYMBOL}</span>
                 </span>
                 {data.baseOriginalPrice && data.baseOriginalPrice > data.basePrice && (
                   <span className="text-sm text-[#3E2723]/50 line-through">
-                    {formatFcfa(data.baseOriginalPrice)} FCFA
+                    {formatFcfa(data.baseOriginalPrice, currency.code)} {CURRENCY_SYMBOL}
                   </span>
                 )}
               </div>
@@ -593,7 +603,7 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
                 className="flex-1 bg-[#FF9800] text-white border-none rounded-xl py-2.5 px-3 text-[13px] sm:text-sm font-medium cursor-pointer flex items-center justify-center gap-1.5 hover:bg-[#E68A00] active:scale-[0.99] transition shadow-sm shadow-[#FF9800]/30"
               >
                 <ShoppingCart className="w-3.5 h-3.5" />
-                Commander · {formatFcfa(lineTotal)} FCFA
+                Commander · {formatFcfa(lineTotal, currency.code)} {CURRENCY_SYMBOL}
               </button>
             </div>
 
@@ -746,6 +756,8 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
             open={checkoutOpen}
             onClose={() => setCheckoutOpen(false)}
             items={lineItems}
+            currency={CURRENCY_SYMBOL}
+            currencyCode={currency.code}
           />
         </Suspense>
       )}

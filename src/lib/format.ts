@@ -1,8 +1,13 @@
+import { formatPrice } from './currency';
+
 /**
- * Format a number as FCFA (West African CFA franc) with French locale.
+ * Legacy formatter — still callable as `formatFcfa(amount)` to keep the older
+ * call sites working, now currency-aware via an optional country/currency code.
+ * Prefer `formatPrice(amount, code)` directly in new code.
  */
-export function formatFcfa(amount: number): string {
-  return amount.toLocaleString('fr-FR');
+export function formatFcfa(amount: number, hint?: string): string {
+  if (!hint) return amount.toLocaleString('fr-FR');
+  return formatPrice(amount, hint);
 }
 
 /**

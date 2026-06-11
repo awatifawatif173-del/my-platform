@@ -10,6 +10,7 @@ import {
   updateOrderStatusDB, subscribeToOrders, deleteOrderDB, deleteOrdersDB,
 } from '../data/db';
 import { useLocale } from '../contexts/LocaleContext';
+import { useAuth } from '../contexts/AuthContext';
 import { flagEmoji, countryFromMarket, COUNTRY_NAMES_FR, filterableMarketCountries, marketsForCountry } from '../../lib/flags';
 import { ExportButton } from '../components/ExportButton';
 import type { ExportColumn } from '../lib/export';
@@ -32,6 +33,7 @@ const ORDER_EXPORT_COLUMNS: ExportColumn<AdminOrder>[] = [
 
 export function OrdersPage() {
   const { t } = useLocale();
+  const { user } = useAuth();
   // Server-paginated state: `rows` is the current page only — never all orders.
   const [rows, setRows] = useState<AdminOrder[]>([]);
   const [total, setTotal] = useState(0);            // matches the active status filter
@@ -107,6 +109,9 @@ export function OrdersPage() {
   }, [baseParams, activeStatus, page]);
 
   useEffect(() => { void reload(); }, [reload]);
+
+  // Re-fetch on workspace switch so the next seller's orders show.
+  useEffect(() => { setPage(1); void reload(); }, [user?.username]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Keep the latest `reload` in a ref so the realtime subscription below can be
   // set up ONCE (no channel churn as filters/pagination change).

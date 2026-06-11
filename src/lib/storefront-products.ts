@@ -21,6 +21,7 @@ interface ProductRow {
   download_url: string | null;
   country: string | null;
   seller: string | null;
+  owner: string | null;
 }
 
 export interface StoreConfigRow {
@@ -59,6 +60,9 @@ export interface StorefrontFullProduct {
   country: string;
   /** Seller account set on the product → forwarded in the order payload. Default 'us'. */
   seller: string;
+  /** Admin workspace owner (ismail/simo/younes) — written on the order so
+   *  the right seller sees it in their dashboard. */
+  owner: string;
 }
 
 /**
@@ -107,6 +111,7 @@ function rowToFullProduct(r: ProductRow): StorefrontFullProduct {
     download_url: r.download_url ?? '',
     country: r.country ?? '',
     seller: r.seller ?? 'us',
+    owner: r.owner ?? 'ismail',
   };
 }
 

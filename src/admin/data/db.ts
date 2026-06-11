@@ -4,6 +4,7 @@
  */
 import { supabase } from '../../lib/supabase';
 import type { AdminOrder, OrderStatus } from './mock';
+import { getActiveOwner } from './activeOwner';
 
 // ──────────────────────────────────────────────────────────────
 // Row types (snake_case as stored in Postgres)
@@ -128,8 +129,11 @@ let ordersCache: { data: AdminOrder[]; ts: number } | undefined;
 function invalidateOrdersCache() { ordersCache = undefined; }
 
 const PRODUCTS_TTL_MS = 60_000;
-let productsCache: { data: Product[]; ts: number } | undefined;
-function invalidateProductsCache() { productsCache = undefined; }
+// Per-owner cache key — switching seller in the topbar must NOT show the
+// previous seller's products from the cache. `null` = shared/unscoped read.
+const productsCache: Map<string, { data: Product[]; ts: number }> = new Map();
+function invalidateProductsCache() { productsCache.clear(); }
+function productsCacheKey(): string { return getActiveOwner() ?? '__shared__'; }
 
 // ──────────────────────────────────────────────────────────────
 // ORDERS
@@ -151,7 +155,7 @@ export async function fetchOrders(force = false): Promise<AdminOrder[]> {
 }
 
 export async function insertOrder(order: AdminOrder): Promise<void> {
-  const { error } = await supabase.from('orders').insert({
+  const payload: Record<string, unknown> = {
     id: order.id,
     status: order.status,
     payment_status: order.paymentStatus,
@@ -161,7 +165,15 @@ export async function insertOrder(order: AdminOrder): Promise<void> {
     market: order.market,
     total: order.total,
     items: order.items,
-  });
+  };
+  if (order.owner) payload.owner = order.owner;
+  let { error } = await supabase.from('orders').insert(payload);
+  if (error && isUndefinedColumnError(error) && 'owner' in payload) {
+    // Migration 0010 not applied yet — degrade gracefully.
+    delete payload.owner;
+    const retry = await supabase.from('orders').insert(payload);
+    error = retry.error;
+  }
   if (error) console.error('[db] insertOrder', error);
   else {
     invalidateOrdersCache();
@@ -305,6 +317,9 @@ function scopeArgs(p: Omit<OrderSearchParams, 'status' | 'page' | 'pageSize'>) {
     p_search: p.search?.trim() || null,
     p_product: p.product && p.product !== 'all' ? p.product : null,
     p_markets: p.markets && p.markets.length > 0 ? p.markets : null,
+    // Restrict to the active workspace's seller. Shared dashboards pass null
+    // explicitly via fetchDashboardMetrics, which doesn't go through here.
+    p_owner: getActiveOwner(),
   };
 }
 
@@ -350,17 +365,39 @@ const PRODUCT_LIST_COLUMNS =
   'id,name,image,price,original_price,status,type,sales,views,sku,seo_slug,country,seller,upsells,created_at';
 
 export async function fetchProducts(force = false): Promise<Product[]> {
-  if (!force && productsCache && Date.now() - productsCache.ts < PRODUCTS_TTL_MS) {
-    return productsCache.data;
+  const key = productsCacheKey();
+  const owner = getActiveOwner();
+  const cached = productsCache.get(key);
+  if (!force && cached && Date.now() - cached.ts < PRODUCTS_TTL_MS) {
+    return cached.data;
   }
-  const { data, error } = await supabase
+  let q = supabase
     .from('products')
     .select(PRODUCT_LIST_COLUMNS)
     .order('created_at', { ascending: false });
+  if (owner) q = q.eq('owner', owner);
+  const { data, error } = await q;
 
-  if (error) { console.error('[db] fetchProducts', error); return productsCache?.data ?? []; }
+  if (error) {
+    // The `owner` column may not exist yet (migration 0010 not applied).
+    // Degrade gracefully to an unfiltered read so the admin keeps working.
+    if (isUndefinedColumnError(error) && owner) {
+      console.warn('[db] fetchProducts: owner column missing, falling back to unfiltered read');
+      const fallback = await supabase
+        .from('products')
+        .select(PRODUCT_LIST_COLUMNS)
+        .order('created_at', { ascending: false });
+      if (!fallback.error) {
+        const mappedFb = (fallback.data as ProductRow[]).map(rowToProduct);
+        productsCache.set(key, { data: mappedFb, ts: Date.now() });
+        return mappedFb;
+      }
+    }
+    console.error('[db] fetchProducts', error);
+    return cached?.data ?? [];
+  }
   const mapped = (data as ProductRow[]).map(rowToProduct);
-  productsCache = { data: mapped, ts: Date.now() };
+  productsCache.set(key, { data: mapped, ts: Date.now() });
   return mapped;
 }
 
@@ -408,7 +445,7 @@ async function writeProduct(payload: Record<string, unknown>, id?: string): Prom
     if (col && col in body) { delete body[col]; continue; }
     // Column name not parseable — drop known-optional new columns and retry.
     let dropped = false;
-    for (const c of ['country', 'seller', 'images']) if (c in body) { delete body[c]; dropped = true; }
+    for (const c of ['country', 'seller', 'images', 'owner']) if (c in body) { delete body[c]; dropped = true; }
     if (!dropped) { console.error('[db] writeProduct (unresolved column)', error); return; }
   }
   console.error('[db] writeProduct: too many missing columns');
@@ -427,8 +464,46 @@ export async function deleteProductDB(id: string): Promise<void> {
   else invalidateProductsCache();
 }
 
-export async function insertProductDB(p: Omit<Product, 'sales' | 'views'>): Promise<void> {
-  await writeProduct({ ...p, sales: 0, views: 0 });
+export async function insertProductDB(
+  p: Omit<Product, 'sales' | 'views'>,
+  /** Override the active workspace (used by "Duplicate to seller"). */
+  ownerOverride?: string,
+): Promise<void> {
+  const owner = (ownerOverride ?? getActiveOwner() ?? 'ismail').toLowerCase();
+  await writeProduct({ ...p, sales: 0, views: 0, owner });
+}
+
+// ──────────────────────────────────────────────────────────────
+// SELLER PERFORMANCE (per-seller orders, for the dashboard widget)
+// ──────────────────────────────────────────────────────────────
+export interface SellerPerformanceRow {
+  owner: string;
+  orders: number;
+  revenue: number;
+  leads: number;
+  conversions: number;
+  conversionRate: number;
+}
+
+/** Per-seller orders + revenue + leads + conversions for [start, end). */
+export async function fetchSellerPerformance(start: Date, end: Date): Promise<SellerPerformanceRow[]> {
+  const { data, error } = await supabase.rpc('get_seller_orders_for_range', {
+    p_start: start.toISOString(),
+    p_end: end.toISOString(),
+  });
+  if (error) { console.error('[db] fetchSellerPerformance', error); return []; }
+  return (data ?? []).map((r: { owner: string; orders_count: number; revenue: number; leads: number; conversions: number }) => {
+    const orders = Number(r.orders_count) || 0;
+    const conversions = Number(r.conversions) || 0;
+    return {
+      owner: r.owner,
+      orders,
+      revenue: Number(r.revenue) || 0,
+      leads: Number(r.leads) || 0,
+      conversions,
+      conversionRate: orders > 0 ? (conversions / orders) * 100 : 0,
+    };
+  });
 }
 
 // ──────────────────────────────────────────────────────────────
