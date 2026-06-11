@@ -14,15 +14,15 @@ export type Objectif = 'Lead' | 'Sales';
 export type FinalAction = 'Draft' | 'LIVE';
 export type CTA = 'Order Now' | 'Shop Now';
 
-/** Claude models the merchant can pick to control token spend. Default is the
- *  cheaper Opus 4.6 — enough for ad-copy generation per the team's preference. */
-export interface AdsModelOption { id: string; label: string; hint: string; }
+/** Claude models the merchant can pick to control token spend. Bare labels
+ *  (no recommendations) — the merchant chooses. Default = Opus 4.6. */
+export interface AdsModelOption { id: string; label: string; }
 export const ADS_MODELS: AdsModelOption[] = [
-  { id: 'claude-opus-4-6', label: 'Opus 4.6', hint: 'Recommandé · bon rapport coût/qualité' },
-  { id: 'claude-opus-4-8', label: 'Opus 4.8', hint: 'Le plus intelligent · plus de tokens' },
-  { id: 'claude-opus-4-7', label: 'Opus 4.7', hint: 'Très performant' },
-  { id: 'claude-sonnet-4-6', label: 'Sonnet 4.6', hint: 'Rapide · économique' },
-  { id: 'claude-haiku-4-5', label: 'Haiku 4.5', hint: 'Le moins cher · simple' },
+  { id: 'claude-opus-4-8', label: 'Opus 4.8' },
+  { id: 'claude-opus-4-7', label: 'Opus 4.7' },
+  { id: 'claude-opus-4-6', label: 'Opus 4.6' },
+  { id: 'claude-sonnet-4-6', label: 'Sonnet 4.6' },
+  { id: 'claude-haiku-4-5', label: 'Haiku 4.5' },
 ];
 export const DEFAULT_ADS_MODEL = 'claude-opus-4-6';
 
@@ -56,6 +56,16 @@ export interface AdsCampaignForm {
   // ── Structure (visual builder) ──
   /** One entry per Ad Set, with its creative (= ad) count. */
   adSets: AdSetSpec[];
+
+  // ── Pipboard selection (raw IDs resolved from friendly names) ──
+  /** Selected ad account ID (resolved from the friendly-name dropdown). */
+  adAccountId: string;
+  /** Friendly name shown in the prompt for context. */
+  adAccountName: string;
+  /** Selected pixel ID. */
+  pixelId: string;
+  /** Friendly name shown in the prompt for context. */
+  pixelName: string;
 
   // ── Rare overrides (defaults applied otherwise) ──
   budgetPerAdSet: string;
@@ -124,6 +134,10 @@ export function emptyAdsForm(p: {
     assetImages: uniqueAssets,
     model: DEFAULT_ADS_MODEL,
     adSets: [{ creatives: 1 }, { creatives: 1 }, { creatives: 1 }],
+    adAccountId: '',
+    adAccountName: '',
+    pixelId: '',
+    pixelName: '',
     budgetPerAdSet: ADS_DEFAULTS.budgetPerAdSet,
     adAccount: ADS_DEFAULTS.adAccount,
     pixel: ADS_DEFAULTS.pixel,
@@ -203,8 +217,8 @@ Lien Drive créatives : ${f.driveLink || '—'}
 
 == RÉGLAGES COMPTE ==
 Budget / Ad Set : ${f.budgetPerAdSet}
-Ad Account : ${f.adAccount}
-Pixel : ${f.pixel}
+Ad Account : ${f.adAccountName || f.adAccount} ${f.adAccountId ? `(id: ${f.adAccountId})` : ''}
+Pixel : ${f.pixelName || f.pixel} ${f.pixelId ? `(id: ${f.pixelId})` : ''}
 Page Facebook : ${f.facebookPage}
 ${f.note.trim() ? `Note spéciale : ${f.note.trim()}` : ''}
 

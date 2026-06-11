@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Megaphone, X, Copy, Check, ChevronDown, Rocket, Plus, Trash2, AlertTriangle,
-  Search, Minus, Globe2, Layers, Loader2, AlertCircle, CheckCircle2, Link2, ImagePlus, Cpu,
+  Search, Minus, Globe2, Layers, Loader2, AlertCircle, CheckCircle2, Link2, ImagePlus, Cpu, RefreshCw,
 } from 'lucide-react';
 import {
   emptyAdsForm, buildCampaignPrompt, campaignName, structureCounts, missingFields, targetingLabel,
@@ -13,6 +13,7 @@ import { worldCountries, countryDisplayName } from '../../lib/worldCountries';
 import { flagEmoji } from '../../lib/flags';
 import { uploadImageFile } from '../../lib/storage';
 import { markCampaignActive } from '../lib/adsStatus';
+import { ClaudeStatusBadge } from './ClaudeStatusBadge';
 
 interface AdsModalProps {
   product: { id: string; name?: string; sku?: string; country?: string; seo_slug?: string; image?: string; images?: string[] };
@@ -22,6 +23,21 @@ interface AdsModalProps {
 }
 
 const rid = () => Math.random().toString(36).slice(2, 9);
+
+// High-contrast Ads-modal input — empty/placeholder vs filled is instantly
+// readable: empty = dim border, filled = bright brand border + bold text.
+function adsInput(value: unknown, extra = ''): string {
+  const isFilled = typeof value === 'string' ? value.trim().length > 0 : !!value;
+  return [
+    'w-full h-10 px-3 rounded-xl bg-[var(--admin-input)] text-sm text-[var(--admin-text)]',
+    'placeholder:text-[var(--admin-muted)] outline-none border-2 transition',
+    'focus:border-[#FF9800] focus:ring-2 focus:ring-[#FF9800]/15',
+    isFilled
+      ? 'border-[#FF9800]/55 bg-[var(--admin-surface)] font-semibold text-[var(--admin-text)]'
+      : 'border-[var(--admin-border)]',
+    extra,
+  ].filter(Boolean).join(' ');
+}
 
 /** Tiny success chime via the Web Audio API (no asset, guarded). */
 function playDing() {
@@ -51,7 +67,7 @@ export function AdsModal({ product, onClose, onLaunched }: AdsModalProps) {
   const [copied, setCopied] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [launching, setLaunching] = useState(false);
-  const [launchPhase, setLaunchPhase] = useState<'idle' | 'checking' | 'sending' | 'done'>('idle');
+  const [launchPhase, setLaunchPhase] = useState<'idle' | 'sending' | 'done'>('idle');
   const fileRef = useRef<HTMLInputElement>(null);
   const [launchResult, setLaunchResult] = useState<
     | { ok: true; summary: string }
@@ -104,10 +120,8 @@ export function AdsModal({ product, onClose, onLaunched }: AdsModalProps) {
     if (missing.length > 0 || launching) return;
     setLaunching(true);
     setLaunchResult(null);
-    // Pre-flight: brief "vérification du modèle" beat so the UI reads as a real
-    // readiness check before the (longer) send.
-    setLaunchPhase('checking');
-    await new Promise((r) => setTimeout(r, 650));
+    // No blocking pre-flight — the ClaudeStatusBadge already shows live
+    // capacity; we go straight to sending and report whatever the API returns.
     setLaunchPhase('sending');
     try {
       const res = await fetch('/api/launch-campaign', {
@@ -121,6 +135,10 @@ export function AdsModal({ product, onClose, onLaunched }: AdsModalProps) {
           productLink: form.productLink.trim() || undefined,
           images: form.assetImages,
           hasManualCopy: !!form.creativesBlock.trim(),
+          adAccountId: form.adAccountId || undefined,
+          adAccountName: form.adAccountName || undefined,
+          pixelId: form.pixelId || undefined,
+          pixelName: form.pixelName || undefined,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -181,6 +199,8 @@ export function AdsModal({ product, onClose, onLaunched }: AdsModalProps) {
                 <p className="text-xs text-[var(--admin-muted)] truncate">{product.name ?? product.id}</p>
               </div>
             </div>
+            {/* Live Claude capacity (rate-limit window ÷ avg tokens per campaign) */}
+            <div className="hidden sm:flex items-center"><ClaudeStatusBadge /></div>
             <button onClick={onClose} className="p-1.5 rounded-xl text-[var(--admin-muted)] hover:text-[var(--admin-text)] hover:bg-[var(--admin-hover)] transition">
               <X className="w-4 h-4" />
             </button>
@@ -201,18 +221,23 @@ export function AdsModal({ product, onClose, onLaunched }: AdsModalProps) {
           </motion.div>
 
           {/* Brief */}
+          {/* Pipboard resources (friendly names) — at the very top of the form */}
+          <Section title="Compte publicitaire & Pixel">
+            <PipboardResourcePickers form={form} set={set} adsInput={adsInput} />
+          </Section>
+
           <Section title="Brief">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Field label="Matricule produit"><input className="admin-input" value={form.matricule} onChange={(e) => set('matricule', e.target.value)} placeholder="B123" /></Field>
-              <Field label="Nom produit"><input className="admin-input" value={form.productName} onChange={(e) => set('productName', e.target.value)} placeholder="Ensemble Santoni" /></Field>
-              <Field label="Lien Drive créatives"><input className="admin-input" value={form.driveLink} onChange={(e) => set('driveLink', e.target.value)} placeholder="https://drive.google.com/…" /></Field>
-              <Field label="Website URL"><input className="admin-input" value={form.websiteUrl} onChange={(e) => set('websiteUrl', e.target.value)} placeholder="https://qas.ma/products/…" /></Field>
+              <Field label="Matricule produit"><input className={adsInput(form.matricule)} value={form.matricule} onChange={(e) => set('matricule', e.target.value)} placeholder="B123" /></Field>
+              <Field label="Nom produit"><input className={adsInput(form.productName)} value={form.productName} onChange={(e) => set('productName', e.target.value)} placeholder="Ensemble Santoni" /></Field>
+              <Field label="Lien Drive créatives"><input className={adsInput(form.driveLink)} value={form.driveLink} onChange={(e) => set('driveLink', e.target.value)} placeholder="https://drive.google.com/…" /></Field>
+              <Field label="Website URL"><input className={adsInput(form.websiteUrl)} value={form.websiteUrl} onChange={(e) => set('websiteUrl', e.target.value)} placeholder="https://qas.ma/products/…" /></Field>
               <Field label="Pays de ciblage">
                 <CountryPicker value={form.targetingCountryCode} onChange={(c) => set('targetingCountryCode', c)} />
               </Field>
-              <Field label="Ville (optionnel)"><input className="admin-input" value={form.targetingCity} onChange={(e) => set('targetingCity', e.target.value)} placeholder="Abidjan" /></Field>
-              <Field label="Date de lancement"><input type="date" className="admin-input" value={form.launchDate} onChange={(e) => set('launchDate', e.target.value)} /></Field>
-              <Field label="Display link (optionnel)"><input className="admin-input" value={form.displayLink} onChange={(e) => set('displayLink', e.target.value)} placeholder="qas.ma" /></Field>
+              <Field label="Ville (optionnel)"><input className={adsInput(form.targetingCity)} value={form.targetingCity} onChange={(e) => set('targetingCity', e.target.value)} placeholder="Abidjan" /></Field>
+              <Field label="Date & heure de lancement"><input type="datetime-local" className={adsInput(form.launchDate)} value={form.launchDate} onChange={(e) => set('launchDate', e.target.value)} /></Field>
+              <Field label="Display link (optionnel)"><input className={adsInput(form.displayLink)} value={form.displayLink} onChange={(e) => set('displayLink', e.target.value)} placeholder="qas.ma" /></Field>
               <Field label="Objectif"><Segmented<Objectif> value={form.objectif} onChange={(v) => set('objectif', v)} options={[['Lead', 'Lead'], ['Sales', 'Sales']]} /></Field>
               <Field label="CTA"><Segmented<CTA> value={form.cta} onChange={(v) => set('cta', v)} options={[['Order Now', 'Order Now'], ['Shop Now', 'Shop Now']]} /></Field>
               <Field label="Action finale"><Segmented<FinalAction> value={form.finalAction} onChange={(v) => set('finalAction', v)} options={[['Draft', 'Brouillon'], ['LIVE', 'LIVE']]} /></Field>
@@ -221,8 +246,11 @@ export function AdsModal({ product, onClose, onLaunched }: AdsModalProps) {
 
           {/* Structure schema builder */}
           <Section title="Structure de la campagne">
-            <div className="rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-input)] p-4">
-              <div className="flex items-center gap-3 overflow-x-auto pb-2 [scrollbar-width:thin]">
+            <div className="rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-input)] px-4 pb-4 pt-6">
+              {/* px-1 + scroll-px so the absolute delete badges aren't clipped at the edge,
+                  and pt-6 above so the badge above the first card has room. justify-center
+                  centers small structures; long ones still scroll horizontally. */}
+              <div className="flex items-center justify-center gap-3 overflow-x-auto overflow-y-visible pb-2 scroll-px-3 [scrollbar-width:thin]">
                 {/* Campaign node */}
                 <div className="shrink-0 flex flex-col items-center gap-1.5">
                   <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#3E2723] to-[#5d4037] text-white flex items-center justify-center shadow-lg">
@@ -336,7 +364,7 @@ export function AdsModal({ product, onClose, onLaunched }: AdsModalProps) {
                 className="admin-input pl-9 appearance-none cursor-pointer"
               >
                 {ADS_MODELS.map((m) => (
-                  <option key={m.id} value={m.id}>{m.label} — {m.hint}</option>
+                  <option key={m.id} value={m.id}>{m.label}</option>
                 ))}
               </select>
               <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--admin-muted)] pointer-events-none" />
@@ -413,8 +441,7 @@ export function AdsModal({ product, onClose, onLaunched }: AdsModalProps) {
                 : 'bg-gradient-to-br from-[#FF9800] to-[#E07B25] shadow-[#FF9800]/30 hover:from-[#E68A00]',
             ].join(' ')}
           >
-            {launchPhase === 'checking' ? <><Loader2 className="w-4 h-4 animate-spin" /> Vérification…</>
-              : launchPhase === 'sending' ? <><Loader2 className="w-4 h-4 animate-spin" /> Envoi à Claude…</>
+            {launchPhase === 'sending' ? <><Loader2 className="w-4 h-4 animate-spin" /> Envoi à Claude…</>
               : launchPhase === 'done' ? <><CheckCircle2 className="w-4 h-4" /> Done !</>
               : <><Rocket className="w-4 h-4" /> {`Lancer via Claude${form.finalAction === 'LIVE' ? ' (LIVE)' : ' (Draft)'}`}</>}
           </button>
@@ -578,6 +605,124 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
     <div>
       <p className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-[var(--admin-muted)] mb-2">{title}</p>
       {children}
+    </div>
+  );
+}
+
+// Pipboard friendly-name pickers (Ad Account + Pixel). Fetches the list from
+// /api/pipboard-resources, falls back to text inputs if Pipboard isn't reachable
+// so the merchant can still paste an ID manually and launch.
+interface PipboardResource { id: string; name: string }
+interface PipboardResources {
+  ad_accounts: PipboardResource[];
+  pixels: PipboardResource[];
+  cached: boolean;
+  message?: string;
+}
+function PipboardResourcePickers({
+  form, set, adsInput,
+}: {
+  form: AdsCampaignForm;
+  set: <K extends keyof AdsCampaignForm>(k: K, v: AdsCampaignForm[K]) => void;
+  adsInput: (value: unknown, extra?: string) => string;
+}) {
+  const [data, setData] = useState<PipboardResources | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  async function load(force = false) {
+    if (force) setRefreshing(true);
+    else setLoading(true);
+    try {
+      const res = await fetch(`/api/pipboard-resources${force ? '?refresh=1' : ''}`);
+      const json = (await res.json()) as PipboardResources;
+      setData(json);
+    } catch (e) {
+      setData({ ad_accounts: [], pixels: [], cached: false, message: e instanceof Error ? e.message : 'Erreur réseau' });
+    } finally {
+      setLoading(false); setRefreshing(false);
+    }
+  }
+  useEffect(() => { void load(); }, []);
+
+  const hasAccounts = (data?.ad_accounts.length ?? 0) > 0;
+  const hasPixels = (data?.pixels.length ?? 0) > 0;
+  const showFallback = !loading && !hasAccounts && !hasPixels;
+
+  return (
+    <div className="space-y-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <Field label="Ad Account (par nom)">
+          {hasAccounts ? (
+            <select
+              className={adsInput(form.adAccountName)}
+              value={form.adAccountId}
+              onChange={(e) => {
+                const id = e.target.value;
+                const acc = data!.ad_accounts.find((a) => a.id === id);
+                set('adAccountId', id);
+                set('adAccountName', acc?.name ?? '');
+              }}
+            >
+              <option value="">— Choisir un compte —</option>
+              {data!.ad_accounts.map((a) => (
+                <option key={a.id} value={a.id}>{a.name}</option>
+              ))}
+            </select>
+          ) : (
+            <input
+              className={adsInput(form.adAccountName)}
+              value={form.adAccountName}
+              onChange={(e) => { set('adAccountName', e.target.value); set('adAccountId', ''); }}
+              placeholder={loading ? 'Chargement…' : 'Aucun compte renvoyé — saisir le nom'}
+              disabled={loading}
+            />
+          )}
+        </Field>
+        <Field label="Pixel (par nom)">
+          {hasPixels ? (
+            <select
+              className={adsInput(form.pixelName)}
+              value={form.pixelId}
+              onChange={(e) => {
+                const id = e.target.value;
+                const px = data!.pixels.find((p) => p.id === id);
+                set('pixelId', id);
+                set('pixelName', px?.name ?? '');
+              }}
+            >
+              <option value="">— Choisir un pixel —</option>
+              {data!.pixels.map((p) => (
+                <option key={p.id} value={p.id}>{p.name}</option>
+              ))}
+            </select>
+          ) : (
+            <input
+              className={adsInput(form.pixelName)}
+              value={form.pixelName}
+              onChange={(e) => { set('pixelName', e.target.value); set('pixelId', ''); }}
+              placeholder={loading ? 'Chargement…' : 'Aucun pixel renvoyé — saisir le nom'}
+              disabled={loading}
+            />
+          )}
+        </Field>
+      </div>
+      <div className="flex items-center gap-2 text-[11px] text-[var(--admin-muted)] font-medium">
+        <button
+          type="button"
+          onClick={() => void load(true)}
+          disabled={refreshing}
+          className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-[var(--admin-hover)] hover:bg-[var(--admin-surface)] text-[var(--admin-text)] disabled:opacity-50 transition"
+        >
+          {refreshing ? <Loader2 className="w-3 h-3 animate-spin" /> : <RefreshCw className="w-3 h-3" />}
+          Resynchroniser
+        </button>
+        {showFallback && data?.message ? (
+          <span className="text-amber-600 dark:text-amber-400">{data.message}</span>
+        ) : data?.cached ? (
+          <span>Liste mise en cache (10 min) — pense à resynchroniser après une modif côté Pipboard.</span>
+        ) : null}
+      </div>
     </div>
   );
 }

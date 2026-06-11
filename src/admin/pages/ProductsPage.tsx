@@ -14,7 +14,7 @@ import {
 import { RichTextEditor } from '../components/RichTextEditor';
 import { AdsModal } from '../components/AdsModal';
 import { DuplicateToSellerModal } from '../components/DuplicateToSellerModal';
-import { useAuth } from '../contexts/AuthContext';
+import { useAuth, SELLER_ACCOUNTS } from '../contexts/AuthContext';
 import { activeCampaignIds, isCampaignActive, onCampaignStatusChange } from '../lib/adsStatus';
 import { supabase } from '../../lib/supabase';
 import { uploadImageFile, persistImage, persistImages, persistHtmlImages } from '../../lib/storage';
@@ -47,6 +47,11 @@ const STATUS_FILTER_OPTIONS: FilterOption[] = [
 ];
 const COUNTRY_FILTER_OPTIONS: FilterOption[] = COUNTRIES.map((c) => ({ value: c.code, label: c.name, emoji: c.flag }));
 const SELLER_FILTER_OPTIONS: FilterOption[] = SELLERS.map((s) => ({ value: s.id, label: s.label, emoji: s.emoji }));
+// Workspace owner filter — drives "Tous les vendeurs" + Ismail/Simo/Younes.
+const OWNER_FILTER_OPTIONS: FilterOption[] = SELLER_ACCOUNTS.map((u) => ({
+  value: u.username,
+  label: u.displayName,
+}));
 
 interface Color { name: string; hex: string; }
 interface Upsell { label: string; quantity: number; price: number; }
@@ -59,6 +64,8 @@ interface ProductFormData {
   sku: string;
   country: string;
   seller: string;
+  /** Workspace owner (ismail/simo/younes). Default = currently-logged-in user. */
+  owner: string;
   status: 'active' | 'draft';
   type: 'physical' | 'digital';
   image: string;
@@ -86,8 +93,9 @@ function readFileAsBase64(file: File): Promise<string> {
   });
 }
 
-const emptyForm = (): ProductFormData => ({
+const emptyForm = (defaultOwner = 'ismail'): ProductFormData => ({
   name: '', description: '', price: '', original_price: '', sku: '', country: '', seller: DEFAULT_SELLER,
+  owner: defaultOwner,
   status: 'active', type: 'physical', image: '', images: [],
   seo_title: '', seo_desc: '', seo_slug: '',
   has_colors: false, colors: [],
@@ -106,6 +114,8 @@ export function ProductsPage() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [countryFilter, setCountryFilter] = useState('all');
   const [sellerFilter, setSellerFilter] = useState('all');
+  // "Tous les vendeurs" by default — clicking a name narrows to that owner.
+  const [ownerFilter, setOwnerFilter] = useState('all');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [featuredIds, setFeaturedIds] = useState<string[]>([]);
   const [createOpen, setCreateOpen] = useState(false);
@@ -149,25 +159,27 @@ export function ProductsPage() {
   useEffect(() => { const q = searchParams.get('q'); if (q != null) setQuery(q); }, [searchParams]);
 
   useEffect(() => {
-    // Re-fetch on workspace switch so the active seller's products show.
-    setLoading(true);
-    fetchProducts(true).then((p) => { setProducts(p); setLoading(false); });
+    // The product list is now global — every user sees everything and the
+    // "Vendeur" chip narrows it client-side. One fetch on mount is enough.
+    fetchProducts().then((p) => { setProducts(p); setLoading(false); });
     fetchProductEngagement().then(setEngagement);
     supabase.from('store_config').select('featured_product_ids').maybeSingle()
       .then(({ data }) => setFeaturedIds(data?.featured_product_ids ?? []));
-  }, [user?.username]);
+  }, []);
 
   const filtered = products.filter((p) => {
     if (query && !p.name.toLowerCase().includes(query.toLowerCase())) return false;
     if (statusFilter !== 'all' && p.status !== statusFilter) return false;
     if (countryFilter !== 'all' && (p.country || '') !== countryFilter) return false;
     if (sellerFilter !== 'all' && (p.seller || DEFAULT_SELLER) !== sellerFilter) return false;
+    if (ownerFilter !== 'all' && (p.owner || 'ismail').toLowerCase() !== ownerFilter.toLowerCase()) return false;
     return true;
   });
 
   const activeFilterCount =
-    (statusFilter !== 'all' ? 1 : 0) + (countryFilter !== 'all' ? 1 : 0) + (sellerFilter !== 'all' ? 1 : 0);
-  function clearFilters() { setStatusFilter('all'); setCountryFilter('all'); setSellerFilter('all'); }
+    (statusFilter !== 'all' ? 1 : 0) + (countryFilter !== 'all' ? 1 : 0) +
+    (sellerFilter !== 'all' ? 1 : 0) + (ownerFilter !== 'all' ? 1 : 0);
+  function clearFilters() { setStatusFilter('all'); setCountryFilter('all'); setSellerFilter('all'); setOwnerFilter('all'); }
 
   function toggleSelect(id: string) {
     setSelected((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
@@ -294,7 +306,12 @@ export function ProductsPage() {
         <FilterSelect
           icon={<span className="text-sm leading-none">🧾</span>}
           value={sellerFilter} onChange={setSellerFilter} options={SELLER_FILTER_OPTIONS}
-          allLabel="Tous les vendeurs" width="w-48"
+          allLabel="Tous les comptes" width="w-48"
+        />
+        <FilterSelect
+          icon={<span className="text-sm leading-none">👤</span>}
+          value={ownerFilter} onChange={setOwnerFilter} options={OWNER_FILTER_OPTIONS}
+          allLabel="Tous les vendeurs" width="w-44"
         />
         {activeFilterCount > 0 && (
           <button
@@ -494,6 +511,7 @@ export function ProductsPage() {
         {createOpen && (
           <ProductModal
             title={t('products.modal.newTitle')}
+            defaultOwner={(user?.username ?? 'ismail').toLowerCase()}
             onClose={() => setCreateOpen(false)}
             onSave={(p) => { setProducts((prev) => [p, ...prev]); setCreateOpen(false); }}
           />
@@ -545,10 +563,12 @@ export function ProductsPage() {
 }
 
 function ProductModal({
-  title, initial, onClose, onSave,
+  title, initial, defaultOwner, onClose, onSave,
 }: {
   title: string;
   initial?: Product;
+  /** Username pre-selected in the Owner dropdown for new products. */
+  defaultOwner?: string;
   onClose: () => void;
   onSave: (p: Product) => void;
 }) {
@@ -565,6 +585,7 @@ function ProductModal({
         sku: i.sku ?? '',
         country: i.country ?? '',
         seller: i.seller ?? DEFAULT_SELLER,
+        owner: (i.owner ?? 'ismail').toLowerCase(),
         status: i.status ?? 'active',
         type: i.type ?? 'physical',
         image: i.image ?? '',
@@ -584,7 +605,7 @@ function ProductModal({
         download_url: i.download_url ?? '',
       };
     }
-    return emptyForm();
+    return emptyForm(defaultOwner ?? 'ismail');
   });
   const [tab, setTab] = useState<'info' | 'variants' | 'seo'>('info');
   const [saving, setSaving] = useState(false);
@@ -682,6 +703,7 @@ function ProductModal({
         sku: form.sku,
         country: form.country,
         seller: form.seller,
+        owner: form.owner,
         description,
         seo_title: form.seo_title,
         seo_desc: form.seo_desc,
@@ -848,21 +870,37 @@ function ProductModal({
             <div className="flex-1 overflow-y-auto px-5 py-4 bg-[var(--admin-surface)]">
               {tab === 'info' && (
                 <div className="space-y-4">
-                  <Field label="🌍 Marché (pays de vente)">
-                    <select
-                      value={form.country}
-                      onChange={(e) => set('country', e.target.value)}
-                      className="admin-input"
-                    >
-                      <option value="">— Choisir le pays —</option>
-                      {COUNTRIES.map((c) => (
-                        <option key={c.code} value={c.code}>{c.flag} {c.name} ({c.code})</option>
-                      ))}
-                    </select>
-                    <p className="text-[10px] text-[var(--admin-muted)] mt-1">
-                      Le code pays envoyé au transporteur (COUNTRY CODE) pour chaque commande de ce produit.
-                    </p>
-                  </Field>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <Field label="🌍 Marché (pays de vente)">
+                      <select
+                        value={form.country}
+                        onChange={(e) => set('country', e.target.value)}
+                        className="admin-input"
+                      >
+                        <option value="">— Choisir le pays —</option>
+                        {COUNTRIES.map((c) => (
+                          <option key={c.code} value={c.code}>{c.flag} {c.name} ({c.code})</option>
+                        ))}
+                      </select>
+                      <p className="text-[10px] text-[var(--admin-muted)] mt-1">
+                        Le code pays envoyé au transporteur (COUNTRY CODE).
+                      </p>
+                    </Field>
+                    <Field label="👤 Vendeur (propriétaire)">
+                      <select
+                        value={form.owner}
+                        onChange={(e) => set('owner', e.target.value)}
+                        className="admin-input"
+                      >
+                        {SELLER_ACCOUNTS.map((u) => (
+                          <option key={u.username} value={u.username}>{u.displayName}</option>
+                        ))}
+                      </select>
+                      <p className="text-[10px] text-[var(--admin-muted)] mt-1">
+                        Vendeur sur lequel ce produit apparaîtra dans le filtre.
+                      </p>
+                    </Field>
+                  </div>
 
                   <Field label="🧾 Compte Vendeur">
                     <select

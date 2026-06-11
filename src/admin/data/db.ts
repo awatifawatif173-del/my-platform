@@ -134,11 +134,10 @@ let ordersCache: { data: AdminOrder[]; ts: number } | undefined;
 function invalidateOrdersCache() { ordersCache = undefined; }
 
 const PRODUCTS_TTL_MS = 60_000;
-// Per-owner cache key — switching seller in the topbar must NOT show the
-// previous seller's products from the cache. `null` = shared/unscoped read.
-const productsCache: Map<string, { data: Product[]; ts: number }> = new Map();
-function invalidateProductsCache() { productsCache.clear(); }
-function productsCacheKey(): string { return getActiveOwner() ?? '__shared__'; }
+// Single global cache — the workspace filter is applied client-side in the
+// Products list now, not at fetch time, so one cache is enough for everyone.
+let productsCache: { data: Product[]; ts: number } | undefined;
+function invalidateProductsCache() { productsCache = undefined; }
 
 // ──────────────────────────────────────────────────────────────
 // ORDERS
@@ -300,6 +299,8 @@ export interface OrderSearchParams {
   product?: string;
   /** Lowercased city list for a country filter (null/empty = all). */
   markets?: string[];
+  /** Workspace owner filter (ismail/simo/younes), or 'all'/undefined for all. */
+  owner?: string;
   page?: number;     // 1-based
   pageSize?: number; // default 20
 }
@@ -338,10 +339,10 @@ function isMissingFunctionOrArg(err: { code?: string; message?: string } | null)
 /**
  * One server-filtered, server-paginated page of orders + the total match count.
  *
- * Tries the owner-scoped RPC first; if the deployed `search_orders` doesn't yet
- * accept `p_owner` (migration 0011 not applied), it retries WITHOUT the owner
- * arg so orders are at least visible (unscoped) instead of returning 0. This is
- * what fixes the "0 orders" bug before the migrations are run.
+ * The owner argument is now an *explicit* OrderSearchParams.owner field (driven
+ * by the "Vendeur" filter chip on the Orders page) instead of a hidden active
+ * workspace. When the deployed RPC has no `p_owner` yet (migration 0011 not
+ * applied), the call retries without it so orders stay visible.
  */
 export async function fetchOrdersPage(params: OrderSearchParams): Promise<OrderPage> {
   const page = Math.max(1, params.page ?? 1);
@@ -352,7 +353,7 @@ export async function fetchOrdersPage(params: OrderSearchParams): Promise<OrderP
     p_limit: pageSize,
     p_offset: (page - 1) * pageSize,
   };
-  const owner = getActiveOwner();
+  const owner = params.owner && params.owner !== 'all' ? params.owner.toLowerCase() : null;
 
   let res = await supabase.rpc('search_orders', owner ? { ...base, p_owner: owner } : base);
   if (res.error && owner && isMissingFunctionOrArg(res.error)) {
@@ -369,13 +370,12 @@ export async function fetchOrdersPage(params: OrderSearchParams): Promise<OrderP
   };
 }
 
-/** Per-status counts for the current filter scope (drives the status pills).
- *  Same owner-aware → unscoped fallback as fetchOrdersPage. */
+/** Per-status counts for the current filter scope (drives the status pills). */
 export async function fetchOrderStatusCounts(
   params: Omit<OrderSearchParams, 'status' | 'page' | 'pageSize'>,
 ): Promise<{ counts: Partial<Record<OrderStatus, number>>; total: number }> {
   const base = scopeArgsBase(params);
-  const owner = getActiveOwner();
+  const owner = params.owner && params.owner !== 'all' ? params.owner.toLowerCase() : null;
 
   let res = await supabase.rpc('get_order_status_counts', owner ? { ...base, p_owner: owner } : base);
   if (res.error && owner && isMissingFunctionOrArg(res.error)) {
@@ -401,25 +401,13 @@ const PRODUCT_LIST_COLUMNS =
 const PRODUCT_LIST_COLUMNS_NO_OWNER =
   'id,name,image,price,original_price,status,type,sales,views,sku,seo_slug,country,seller,upsells,created_at';
 
-/** Keep only the products that belong to the active workspace. Legacy rows
- *  (owner null/missing) resolve to 'ismail' via rowToProduct, so before any
- *  migration: Ismail sees all historical products, Simo/Younes see none. */
-function scopeProductsToOwner(all: Product[], owner: string | null): Product[] {
-  if (!owner) return all;
-  const o = owner.toLowerCase();
-  return all.filter((p) => (p.owner || 'ismail').toLowerCase() === o);
-}
-
 export async function fetchProducts(force = false): Promise<Product[]> {
-  const key = productsCacheKey();
-  const owner = getActiveOwner();
-  const cached = productsCache.get(key);
-  if (!force && cached && Date.now() - cached.ts < PRODUCTS_TTL_MS) {
-    return cached.data;
+  if (!force && productsCache && Date.now() - productsCache.ts < PRODUCTS_TTL_MS) {
+    return productsCache.data;
   }
-  // Fetch ALL products (no server-side owner filter) and scope client-side —
-  // robust whether or not the owner column exists / is backfilled. Products
-  // aren't paginated, so this is cheap and never returns a spurious 0.
+  // Pull ALL products. The owner-filter is now a *display* filter applied in
+  // ProductsPage, so every user sees the same global catalog and can narrow it
+  // with the "Vendeur" chip.
   let data: unknown;
   let error: { code?: string; message?: string } | null;
   {
@@ -441,11 +429,10 @@ export async function fetchProducts(force = false): Promise<Product[]> {
 
   if (error) {
     console.error('[db] fetchProducts', error);
-    return cached?.data ?? [];
+    return productsCache?.data ?? [];
   }
-  const allMapped = (data as ProductRow[]).map(rowToProduct);
-  const mapped = scopeProductsToOwner(allMapped, owner);
-  productsCache.set(key, { data: mapped, ts: Date.now() });
+  const mapped = (data as ProductRow[]).map(rowToProduct);
+  productsCache = { data: mapped, ts: Date.now() };
   return mapped;
 }
 
