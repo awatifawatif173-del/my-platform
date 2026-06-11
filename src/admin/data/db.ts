@@ -44,6 +44,7 @@ interface ProductRow {
   download_url: string;
   country: string | null;
   seller: string | null;
+  owner: string | null;
   created_at: string;
 }
 
@@ -72,6 +73,8 @@ export interface Product {
   country: string;
   /** Seller account that fulfils the order (Codinafrica account id). Default 'us'. */
   seller: string;
+  /** Workspace owner login (ismail/simo/younes). Default 'ismail' for legacy rows. */
+  owner: string;
 }
 
 // ──────────────────────────────────────────────────────────────
@@ -115,6 +118,8 @@ function rowToProduct(r: ProductRow): Product {
     download_url: r.download_url ?? '',
     country: r.country ?? '',
     seller: r.seller ?? 'us',
+    // Legacy rows (owner null/missing) belong to the default workspace 'ismail'.
+    owner: r.owner ?? 'ismail',
   };
 }
 
@@ -308,33 +313,54 @@ export interface OrderPage {
 
 interface SearchOrderRow extends OrderRow { total_count: number }
 
-/** Shared filter args (everything except status/pagination) — the exact named
- * params both `search_orders` and `get_order_status_counts` accept. */
-function scopeArgs(p: Omit<OrderSearchParams, 'status' | 'page' | 'pageSize'>) {
+/** Shared filter args WITHOUT the owner scope. */
+function scopeArgsBase(p: Omit<OrderSearchParams, 'status' | 'page' | 'pageSize'>) {
   return {
     p_start: p.start ? p.start.toISOString() : null,
     p_end: p.end ? p.end.toISOString() : null,
     p_search: p.search?.trim() || null,
     p_product: p.product && p.product !== 'all' ? p.product : null,
     p_markets: p.markets && p.markets.length > 0 ? p.markets : null,
-    // Restrict to the active workspace's seller. Shared dashboards pass null
-    // explicitly via fetchDashboardMetrics, which doesn't go through here.
-    p_owner: getActiveOwner(),
   };
 }
 
-/** One server-filtered, server-paginated page of orders + the total match count. */
+/** True when the RPC rejected the call because it doesn't know `p_owner` yet
+ *  (migration 0011 not applied) — PostgREST can't find a matching overload. */
+function isMissingFunctionOrArg(err: { code?: string; message?: string } | null): boolean {
+  if (!err) return false;
+  const msg = err.message ?? '';
+  return err.code === 'PGRST202'
+    || /could not find the function/i.test(msg)
+    || /function .* does not exist/i.test(msg)
+    || /p_owner/i.test(msg);
+}
+
+/**
+ * One server-filtered, server-paginated page of orders + the total match count.
+ *
+ * Tries the owner-scoped RPC first; if the deployed `search_orders` doesn't yet
+ * accept `p_owner` (migration 0011 not applied), it retries WITHOUT the owner
+ * arg so orders are at least visible (unscoped) instead of returning 0. This is
+ * what fixes the "0 orders" bug before the migrations are run.
+ */
 export async function fetchOrdersPage(params: OrderSearchParams): Promise<OrderPage> {
   const page = Math.max(1, params.page ?? 1);
   const pageSize = Math.max(1, params.pageSize ?? 20);
-  const { data, error } = await supabase.rpc('search_orders', {
-    ...scopeArgs(params),
+  const base = {
+    ...scopeArgsBase(params),
     p_status: params.status && params.status !== 'all' ? params.status : null,
     p_limit: pageSize,
     p_offset: (page - 1) * pageSize,
-  });
-  if (error) { console.error('[db] fetchOrdersPage', error); return { rows: [], total: 0, page, pageSize }; }
-  const list = (data ?? []) as SearchOrderRow[];
+  };
+  const owner = getActiveOwner();
+
+  let res = await supabase.rpc('search_orders', owner ? { ...base, p_owner: owner } : base);
+  if (res.error && owner && isMissingFunctionOrArg(res.error)) {
+    console.warn('[db] search_orders has no p_owner yet (apply migration 0011) — showing unscoped orders.');
+    res = await supabase.rpc('search_orders', base);
+  }
+  if (res.error) { console.error('[db] fetchOrdersPage', res.error); return { rows: [], total: 0, page, pageSize }; }
+  const list = (res.data ?? []) as SearchOrderRow[];
   return {
     rows: list.map(rowToOrder),
     total: list.length > 0 ? Number(list[0].total_count) || 0 : 0,
@@ -343,13 +369,20 @@ export async function fetchOrdersPage(params: OrderSearchParams): Promise<OrderP
   };
 }
 
-/** Per-status counts for the current filter scope (drives the status pills). */
+/** Per-status counts for the current filter scope (drives the status pills).
+ *  Same owner-aware → unscoped fallback as fetchOrdersPage. */
 export async function fetchOrderStatusCounts(
   params: Omit<OrderSearchParams, 'status' | 'page' | 'pageSize'>,
 ): Promise<{ counts: Partial<Record<OrderStatus, number>>; total: number }> {
-  const { data, error } = await supabase.rpc('get_order_status_counts', scopeArgs(params));
-  if (error) { console.error('[db] fetchOrderStatusCounts', error); return { counts: {}, total: 0 }; }
-  const counts = (data ?? {}) as Partial<Record<OrderStatus, number>>;
+  const base = scopeArgsBase(params);
+  const owner = getActiveOwner();
+
+  let res = await supabase.rpc('get_order_status_counts', owner ? { ...base, p_owner: owner } : base);
+  if (res.error && owner && isMissingFunctionOrArg(res.error)) {
+    res = await supabase.rpc('get_order_status_counts', base);
+  }
+  if (res.error) { console.error('[db] fetchOrderStatusCounts', res.error); return { counts: {}, total: 0 }; }
+  const counts = (res.data ?? {}) as Partial<Record<OrderStatus, number>>;
   const total = Object.values(counts).reduce((s, n) => s + (Number(n) || 0), 0);
   return { counts, total };
 }
@@ -362,7 +395,20 @@ export async function fetchOrderStatusCounts(
 // `images` gallery, SEO text, colors and sizes — so the admin list downloads
 // kilobytes instead of megabytes. The full record is fetched lazily on edit.
 const PRODUCT_LIST_COLUMNS =
+  'id,name,image,price,original_price,status,type,sales,views,sku,seo_slug,country,seller,owner,upsells,created_at';
+// Same set WITHOUT `owner` — used when the owner column hasn't been added yet
+// (migration 0010 not applied), so the query never hard-fails.
+const PRODUCT_LIST_COLUMNS_NO_OWNER =
   'id,name,image,price,original_price,status,type,sales,views,sku,seo_slug,country,seller,upsells,created_at';
+
+/** Keep only the products that belong to the active workspace. Legacy rows
+ *  (owner null/missing) resolve to 'ismail' via rowToProduct, so before any
+ *  migration: Ismail sees all historical products, Simo/Younes see none. */
+function scopeProductsToOwner(all: Product[], owner: string | null): Product[] {
+  if (!owner) return all;
+  const o = owner.toLowerCase();
+  return all.filter((p) => (p.owner || 'ismail').toLowerCase() === o);
+}
 
 export async function fetchProducts(force = false): Promise<Product[]> {
   const key = productsCacheKey();
@@ -371,32 +417,34 @@ export async function fetchProducts(force = false): Promise<Product[]> {
   if (!force && cached && Date.now() - cached.ts < PRODUCTS_TTL_MS) {
     return cached.data;
   }
-  let q = supabase
-    .from('products')
-    .select(PRODUCT_LIST_COLUMNS)
-    .order('created_at', { ascending: false });
-  if (owner) q = q.eq('owner', owner);
-  const { data, error } = await q;
+  // Fetch ALL products (no server-side owner filter) and scope client-side —
+  // robust whether or not the owner column exists / is backfilled. Products
+  // aren't paginated, so this is cheap and never returns a spurious 0.
+  let data: unknown;
+  let error: { code?: string; message?: string } | null;
+  {
+    const first = await supabase
+      .from('products')
+      .select(PRODUCT_LIST_COLUMNS)
+      .order('created_at', { ascending: false });
+    data = first.data; error = first.error;
+    if (error && isUndefinedColumnError(error)) {
+      // owner column missing → fetch the legacy column set; everything resolves
+      // to owner 'ismail' in the mapper.
+      const fb = await supabase
+        .from('products')
+        .select(PRODUCT_LIST_COLUMNS_NO_OWNER)
+        .order('created_at', { ascending: false });
+      data = fb.data; error = fb.error;
+    }
+  }
 
   if (error) {
-    // The `owner` column may not exist yet (migration 0010 not applied).
-    // Degrade gracefully to an unfiltered read so the admin keeps working.
-    if (isUndefinedColumnError(error) && owner) {
-      console.warn('[db] fetchProducts: owner column missing, falling back to unfiltered read');
-      const fallback = await supabase
-        .from('products')
-        .select(PRODUCT_LIST_COLUMNS)
-        .order('created_at', { ascending: false });
-      if (!fallback.error) {
-        const mappedFb = (fallback.data as ProductRow[]).map(rowToProduct);
-        productsCache.set(key, { data: mappedFb, ts: Date.now() });
-        return mappedFb;
-      }
-    }
     console.error('[db] fetchProducts', error);
     return cached?.data ?? [];
   }
-  const mapped = (data as ProductRow[]).map(rowToProduct);
+  const allMapped = (data as ProductRow[]).map(rowToProduct);
+  const mapped = scopeProductsToOwner(allMapped, owner);
   productsCache.set(key, { data: mapped, ts: Date.now() });
   return mapped;
 }

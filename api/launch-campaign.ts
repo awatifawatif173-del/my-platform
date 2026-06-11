@@ -41,7 +41,21 @@ interface LaunchCampaignBody {
   brief: string;
   campaignName: string;
   finalAction: 'Draft' | 'LIVE';
+  /** Claude model id (validated against ALLOWED_MODELS). */
+  model?: string;
+  /** Supplier reference link (AliExpress / Alibaba / Amazon…). */
+  productLink?: string;
+  /** Product image URLs Claude analyses (vision) to write the copy. */
+  images?: string[];
+  /** Whether the brief already contains manual ad copy. */
+  hasManualCopy?: boolean;
 }
+
+const ALLOWED_MODELS = new Set([
+  'claude-opus-4-8', 'claude-opus-4-7', 'claude-opus-4-6',
+  'claude-sonnet-4-6', 'claude-haiku-4-5',
+]);
+const DEFAULT_MODEL = 'claude-opus-4-6';
 
 interface LaunchResult {
   ok: boolean;
@@ -68,14 +82,20 @@ OPERATIONAL LAW — never override:
 8. Page: use the exact Facebook Page from the brief.
 9. Texts: never include country, city, or currency placeholders in any ad copy.
 
-Direct-response copy principles to apply when generating any text the brief leaves to you:
-strong problem-aware hook → grand-slam offer framing → urgency anchor → explicit CTA. Hormozi-style.
+COPYWRITING ENGINE — when the brief asks you to generate the ad copy (no manual copy provided):
+You are an elite direct-response copywriter in the Alex Hormozi school. From the attached product
+image(s) and the supplier link, autonomously:
+  • Extract the product's concrete features and translate them into benefits.
+  • Find 3 distinct, unique selling angles.
+  • Write 3 high-converting ad copies, each with: Primary Text (strong problem-aware hook → grand-slam
+    offer → urgency/scarcity anchor → explicit CTA), a punchy Headline, and a short Description.
+  • Write a short video script (hook → demonstration → offer → CTA) for each.
+  • One creative per Ad Set; the Ad name equals the matching creative filename if provided.
+  • NEVER include a country name, city name, or currency token in any generated text.
 
 After all tools succeed, return a SHORT one-paragraph summary describing what you created so the
 admin UI can surface it. Do not include private IDs or tokens. Never publish LIVE unless the brief
 explicitly says so.`;
-
-const MODEL = 'claude-opus-4-8';
 
 function isLaunchBody(b: unknown): b is LaunchCampaignBody {
   if (!b || typeof b !== 'object') return false;
@@ -142,6 +162,26 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   const body = parsed;
 
   const client = new Anthropic({ apiKey: ANTHROPIC_API_KEY });
+  const model = body.model && ALLOWED_MODELS.has(body.model) ? body.model : DEFAULT_MODEL;
+
+  // Build the user content: text brief + (optionally) the supplier link and the
+  // product images as vision blocks so Claude can write copy from them.
+  const userContent: Array<Record<string, unknown>> = [
+    {
+      type: 'text',
+      text: `Launch this campaign. Use the Pipboard MCP tools to create it in Meta Ads Manager.\n\n`
+        + `Campaign name: ${body.campaignName}\n`
+        + `Desired final action: ${body.finalAction}\n`
+        + (body.productLink ? `Supplier product link: ${body.productLink}\n` : '')
+        + (body.hasManualCopy ? '' : `\nNo manual ad copy was provided — GENERATE 3 ad copies + video scripts from the image(s)/link per the copywriting engine rules.\n`)
+        + `\nFull brief:\n\n${body.brief}\n\nWhen done, reply with a SHORT one-paragraph summary of what you created.`,
+    },
+  ];
+  for (const url of (Array.isArray(body.images) ? body.images : []).slice(0, 8)) {
+    if (typeof url === 'string' && /^https?:\/\//i.test(url)) {
+      userContent.push({ type: 'image', source: { type: 'url', url } });
+    }
+  }
 
   try {
     // The Anthropic Messages MCP connector resolves tool calls server-side; we
@@ -156,7 +196,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         stop_reason?: string;
       }>;
     }).create({
-      model: MODEL,
+      model,
       max_tokens: 8192,
       // Stable, large system prompt → cached. Re-using the SAME bytes on every
       // call so the cache hits after the first run.
@@ -167,17 +207,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
           cache_control: { type: 'ephemeral' },
         },
       ],
-      messages: [
-        {
-          role: 'user',
-          content: [
-            {
-              type: 'text',
-              text: `Launch this campaign. Use the Pipboard MCP tools to create it in Meta Ads Manager.\n\nCampaign name: ${body.campaignName}\nDesired final action: ${body.finalAction}\n\nFull brief:\n\n${body.brief}\n\nWhen done, reply with a SHORT one-paragraph summary of what you created.`,
-            },
-          ],
-        },
-      ],
+      messages: [{ role: 'user', content: userContent }],
       mcp_servers: [
         {
           type: 'url',
@@ -205,10 +235,27 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     } satisfies LaunchResult);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
+    // Surface usage / rate limits as actionable guidance (suggest a cheaper model).
+    const status = (err as { status?: number })?.status;
+    const isRateLimited = status === 429 || /rate.?limit|quota|usage limit|overloaded/i.test(message);
+    if (isRateLimited) {
+      const cheaper = model === 'claude-haiku-4-5' ? 'Haiku 4.5'
+        : model.includes('sonnet') ? 'Haiku 4.5'
+        : 'Sonnet 4.6 ou Haiku 4.5';
+      res.status(429).json({
+        ok: false,
+        status: 'error',
+        message: `Limite d'usage / tokens atteinte sur ${model}. Choisis un modèle plus économique (${cheaper}) dans le menu "Modèle Claude", puis relance.`,
+      } satisfies LaunchResult);
+      return;
+    }
+    const isAuth = status === 401 || status === 403;
     res.status(502).json({
       ok: false,
       status: 'error',
-      message: `Erreur côté Claude / Pipboard : ${message}`,
+      message: isAuth
+        ? `Clé API ou autorisation invalide. Vérifie ANTHROPIC_API_KEY / le token Pipboard dans Vercel.`
+        : `Erreur côté Claude / Pipboard : ${message}`,
     } satisfies LaunchResult);
   }
 }
