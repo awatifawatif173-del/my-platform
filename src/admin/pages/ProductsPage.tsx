@@ -610,6 +610,7 @@ function ProductModal({
   const [tab, setTab] = useState<'info' | 'variants' | 'seo'>('info');
   const [saving, setSaving] = useState(false);
   const [imageUploading, setImageUploading] = useState(false);
+  const [uploadingCount, setUploadingCount] = useState(0);
   const [imageError, setImageError] = useState<string | null>(null);
   const [aiUrl, setAiUrl] = useState('');
   const [aiImage, setAiImage] = useState('');
@@ -658,10 +659,10 @@ function ProductModal({
     if (fileArr.length === 0) return;
     setImageError(null);
     setImageUploading(true);
+    setUploadingCount(fileArr.length);
     try {
-      // Upload the raw bytes straight to Supabase Storage and keep only the
-      // public URL — no base64 ever touches the product row (kills the egress
-      // leak at the source).
+      // Each upload is auto-converted to lightweight WebP in storage.ts, then
+      // only the public URL is kept on the row (no base64 → no egress leak).
       const urls = await Promise.all(fileArr.map((f) => uploadImageFile(f)));
       setForm((f) => {
         const newImages = [...f.images, ...urls].slice(0, MAX_IMAGES);
@@ -672,6 +673,7 @@ function ProductModal({
       setImageError("Échec de l'envoi de l'image. Vérifiez votre connexion et réessayez.");
     } finally {
       setImageUploading(false);
+      setUploadingCount(0);
     }
   }
 
@@ -918,7 +920,7 @@ function ProductModal({
                   </Field>
 
                   <Field label={`Photos du produit${form.images.length > 0 ? ` (${form.images.length}/5)` : ''}`}>
-                    {form.images.length > 0 ? (
+                    {(form.images.length > 0 || imageUploading) ? (
                       <div className="grid grid-cols-3 gap-2 mb-1">
                         {form.images.map((src, i) => (
                           <div key={`img-${i}-${src.slice(0, 16)}`} className="relative group aspect-square rounded-xl overflow-hidden border border-[var(--admin-border)] bg-[var(--admin-input)]">
@@ -941,7 +943,14 @@ function ProductModal({
                             )}
                           </div>
                         ))}
-                        {form.images.length < 5 && (
+                        {/* Pending tiles — image is being converted to WebP + uploaded */}
+                        {imageUploading && Array.from({ length: Math.max(1, uploadingCount) }).map((_, i) => (
+                          <div key={`pending-${i}`} className="aspect-square rounded-xl border-2 border-[#FF9800]/40 bg-[#FF9800]/5 flex flex-col items-center justify-center gap-1.5">
+                            <Loader2 className="w-5 h-5 text-[#FF9800] animate-spin" />
+                            <span className="text-[9px] text-[#FF9800] font-bold uppercase tracking-wider">WebP…</span>
+                          </div>
+                        ))}
+                        {!imageUploading && form.images.length < 5 && (
                           <div
                             onClick={() => imageFileRef.current?.click()}
                             className="aspect-square rounded-xl border-2 border-dashed border-[var(--admin-border)] hover:border-[#FF9800]/50 cursor-pointer transition-colors bg-[var(--admin-input)] flex flex-col items-center justify-center gap-1"
@@ -964,8 +973,8 @@ function ProductModal({
                     <input ref={imageFileRef} type="file" accept="image/*" multiple className="hidden"
                       onChange={async (e) => { if (e.target.files?.length) await handleImagesUpload(e.target.files); e.target.value = ''; }} />
                     {imageUploading && (
-                      <p className="mt-1.5 inline-flex items-center gap-1.5 text-[11px] font-bold text-[var(--admin-muted)]">
-                        <Loader2 className="w-3 h-3 animate-spin" /> Envoi de l'image…
+                      <p className="mt-1.5 inline-flex items-center gap-1.5 text-[11px] font-bold text-[#FF9800]">
+                        <Loader2 className="w-3 h-3 animate-spin" /> Conversion en WebP & envoi…
                       </p>
                     )}
                     {imageError && (

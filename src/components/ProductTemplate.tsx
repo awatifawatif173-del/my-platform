@@ -11,6 +11,19 @@ import { resolveColorLabel } from '../lib/colorName';
 // product-page bundle for a much faster first paint.
 const CheckoutSheet = lazy(() => import('./CheckoutSheet').then((m) => ({ default: m.CheckoutSheet })));
 
+/** Add loading="lazy" + decoding="async" to every <img> in an HTML fragment
+ *  that doesn't already declare them — offscreen description images shouldn't
+ *  block first paint. Pure string transform (SSR-safe, cheap). */
+function lazifyHtmlImages(html: string): string {
+  if (!html || !html.includes('<img')) return html;
+  return html.replace(/<img\b((?:[^>]*?))>/gi, (full, attrs: string) => {
+    let a = attrs;
+    if (!/\bloading\s*=/.test(a)) a += ' loading="lazy"';
+    if (!/\bdecoding\s*=/.test(a)) a += ' decoding="async"';
+    return `<img${a}>`;
+  });
+}
+
 interface AnyProduct {
   id: string;
   slug?: string;
@@ -233,6 +246,10 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
   // when no market is set, so legacy products read identically.
   const currency = currencyForCountry(data.country);
   const CURRENCY_SYMBOL = currency.symbol;
+
+  // Lazy-load every image inside the rich-text description (these are offscreen
+  // on first paint) — key for a 100/100 PageSpeed score on long landing pages.
+  const lazyDescription = useMemo(() => lazifyHtmlImages(data.description), [data.description]);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   // Once opened, keep it mounted so the close animation can play.
   const [checkoutMounted, setCheckoutMounted] = useState(false);
@@ -621,7 +638,7 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
             <div
               ref={descRef}
               className="storefront-product-description"
-              dangerouslySetInnerHTML={{ __html: data.description }}
+              dangerouslySetInnerHTML={{ __html: lazyDescription }}
             />
             <style>{`
               .storefront-product-description {

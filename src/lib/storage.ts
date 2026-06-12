@@ -14,6 +14,7 @@
  * re-saving an existing product never re-uploads.
  */
 import { supabase } from './supabase';
+import { optimizeImageBlob } from './imageOptimize';
 
 export const PRODUCT_IMAGES_BUCKET = 'product-images';
 
@@ -61,10 +62,23 @@ function dataUrlToBlob(dataUrl: string): { blob: Blob; mime: string } {
  * Objects are cached aggressively (1 year, immutable) since each key is unique.
  */
 async function uploadBlob(blob: Blob, mime: string, folder: string): Promise<string> {
-  const path = `${folder}/${randomId()}.${extForMime(mime)}`;
+  // Single choke point: optimize EVERY image to lightweight WebP before it
+  // ever reaches Storage (product photos, description images, store images,
+  // ad assets — all go through here). Falls back to the original bytes when
+  // optimization isn't applicable (SVG/GIF, or already-tiny).
+  let outBlob = blob;
+  let outMime = mime;
+  try {
+    const opt = await optimizeImageBlob(blob);
+    if (opt) { outBlob = opt.blob; outMime = opt.mime; }
+  } catch {
+    /* keep the original on any optimizer hiccup */
+  }
+
+  const path = `${folder}/${randomId()}.${extForMime(outMime)}`;
   const { error } = await supabase.storage
     .from(PRODUCT_IMAGES_BUCKET)
-    .upload(path, blob, { contentType: mime, cacheControl: '31536000', upsert: false });
+    .upload(path, outBlob, { contentType: outMime, cacheControl: '31536000', upsert: false });
   if (error) throw error;
   const { data } = supabase.storage.from(PRODUCT_IMAGES_BUCKET).getPublicUrl(path);
   return data.publicUrl;
