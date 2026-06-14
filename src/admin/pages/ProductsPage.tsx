@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import {
   Package, Plus, Search, Trash2, Edit2, Star, X, Loader2, Wand2,
   Upload, Link2, Eye, AlertTriangle, Check, Filter, Copy, Megaphone,
+  Settings, ArrowLeft, Sparkles, KeyRound,
 } from 'lucide-react';
 import { Card } from '../components/ui/Card';
 import { useLocale } from '../contexts/LocaleContext';
@@ -20,6 +21,7 @@ import { supabase } from '../../lib/supabase';
 import { uploadImageFile, persistImage, persistImages, persistHtmlImages } from '../../lib/storage';
 import { colorName } from '../../lib/colorName';
 import { currencyForCountry } from '../../lib/currency';
+import { getAiConfig, setAiConfig, isAiConfigured, AI_PROVIDERS, type AiProvider } from '../lib/aiConfig';
 import { generateProductWithAI, type PipelineProgress, type PipelineStage } from '../lib/ai-generator';
 import { ExportButton } from '../components/ExportButton';
 import type { ExportColumn } from '../lib/export';
@@ -82,7 +84,27 @@ interface ProductFormData {
   download_url: string;
 }
 
-type ModalMode = 'physical' | 'digital' | 'ai';
+type ModalMode = 'physical' | 'ai';
+
+/** Tiny success chime via the Web Audio API (no asset, guarded). */
+function playDing() {
+  try {
+    const w = window as unknown as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext };
+    const AC = w.AudioContext ?? w.webkitAudioContext;
+    if (!AC) return;
+    const ctx = new AC();
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(880, ctx.currentTime);
+    o.frequency.setValueAtTime(1320, ctx.currentTime + 0.1);
+    g.gain.setValueAtTime(0.0001, ctx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.2, ctx.currentTime + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.35);
+    o.connect(g); g.connect(ctx.destination);
+    o.start(); o.stop(ctx.currentTime + 0.36);
+  } catch { /* audio blocked — silent */ }
+}
 
 function readFileAsBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -616,6 +638,7 @@ function ProductModal({
   const [aiImage, setAiImage] = useState('');
   const [aiGenerating, setAiGenerating] = useState(false);
   const [aiProgress, setAiProgress] = useState<PipelineProgress | null>(null);
+  const [showAiSettings, setShowAiSettings] = useState(false);
   const imageFileRef = useRef<HTMLInputElement>(null);
   const aiImageFileRef = useRef<HTMLInputElement>(null);
 
@@ -627,7 +650,8 @@ function ProductModal({
     setAiGenerating(true);
     setAiProgress({ stage: 'analyzing', message: 'Démarrage du pipeline visuel…', percent: 0 });
     try {
-      const result = await generateProductWithAI(aiImage, aiUrl, (p) => setAiProgress(p));
+      const marketName = COUNTRIES.find((c) => c.code === form.country)?.name ?? '';
+      const result = await generateProductWithAI(aiImage, aiUrl, (p) => setAiProgress(p), { marketName });
       setForm((f) => ({
         ...f,
         name: result.name,
@@ -643,7 +667,9 @@ function ProductModal({
         has_upsells: result.has_upsells,
         upsells: result.upsells,
       }));
-      // Brief reveal of the success state, then jump to the physical tab so the user sees the auto-filled funnel
+      // Brief reveal of the success state + a "done" chime, then jump to the
+      // physical tab so the user sees the auto-filled funnel (no auto-save).
+      playDing();
       await new Promise((r) => setTimeout(r, 600));
       setMode('physical');
       setTab('info');
@@ -757,30 +783,46 @@ function ProductModal({
           </button>
         </div>
 
-        {!initial && (
-          <div className="flex gap-1.5 px-5 pt-4 shrink-0 bg-[var(--admin-surface)]">
-            {([
-              { key: 'physical' as const, label: `📦 ${t('products.modal.tabPhysical')}` },
-              { key: 'digital' as const, label: `💾 ${t('products.modal.tabDigital')}` },
-              { key: 'ai' as const, label: `✨ ${t('products.modal.tabAi')}` },
-            ]).map(({ key, label }) => (
+        {!initial && !showAiSettings && (
+          <div className="px-5 pt-4 shrink-0 bg-[var(--admin-surface)]">
+            <div className="flex items-stretch gap-3">
+              {([
+                { key: 'physical' as const, icon: <Package className="w-6 h-6" />, title: t('products.modal.tabPhysical'), sub: 'Produit standard' },
+                { key: 'ai' as const, icon: <Sparkles className="w-6 h-6" />, title: t('products.modal.tabAi'), sub: 'Génération par IA' },
+              ]).map(({ key, icon, title, sub }) => (
+                <button
+                  key={key}
+                  onClick={() => setMode(key)}
+                  className={[
+                    'flex-1 flex flex-col items-center justify-center gap-2 py-5 rounded-2xl border-2 transition text-center',
+                    mode === key
+                      ? 'bg-[#FF9800]/10 border-[#FF9800] text-[var(--admin-text)] shadow-md shadow-[#FF9800]/15'
+                      : 'border-[var(--admin-border)] text-[var(--admin-text-soft)] hover:border-[#FF9800]/40 hover:bg-[var(--admin-hover)]',
+                  ].join(' ')}
+                >
+                  <span className={mode === key ? 'text-[#FF9800]' : 'text-[var(--admin-muted)]'}>{icon}</span>
+                  <span className="text-sm font-extrabold">{title}</span>
+                  <span className="text-[10px] font-medium text-[var(--admin-muted)]">{sub}</span>
+                </button>
+              ))}
+              {/* AI provider/API-key settings */}
               <button
-                key={key}
-                onClick={() => setMode(key)}
-                className={[
-                  'flex-1 py-2 rounded-xl text-xs font-extrabold transition border',
-                  mode === key
-                    ? 'bg-[#FF9800] text-white border-transparent shadow-sm shadow-[#FF9800]/30'
-                    : 'border-[var(--admin-border)] text-[var(--admin-text-soft)] hover:bg-[var(--admin-hover)]',
-                ].join(' ')}
+                onClick={() => setShowAiSettings(true)}
+                title="Paramètres IA (clé API, modèle)"
+                className="shrink-0 w-12 self-stretch flex flex-col items-center justify-center gap-1 rounded-2xl border-2 border-[var(--admin-border)] text-[var(--admin-muted)] hover:border-[#FF9800]/40 hover:text-[#FF9800] hover:bg-[var(--admin-hover)] transition relative"
               >
-                {label}
+                <Settings className="w-5 h-5" />
+                <span className={['w-1.5 h-1.5 rounded-full', isAiConfigured() ? 'bg-emerald-500' : 'bg-[var(--admin-muted)]'].join(' ')} />
               </button>
-            ))}
+            </div>
           </div>
         )}
 
-        {mode === 'ai' ? (
+        {!initial && showAiSettings && (
+          <AiSettingsPanel onBack={() => setShowAiSettings(false)} />
+        )}
+
+        {showAiSettings ? null : mode === 'ai' ? (
           <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4 bg-[var(--admin-surface)]">
             <div className="rounded-xl bg-gradient-to-br from-violet-500/10 to-[#FF9800]/10 border border-violet-500/20 p-4">
               <p className="text-sm font-extrabold text-[var(--admin-text)] mb-1">{t('products.ai.title')}</p>
@@ -788,6 +830,50 @@ function ProductModal({
                 {t('products.ai.subtitle')}
               </p>
             </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Field label="🌍 Marché (pays de vente)">
+                <select
+                  value={form.country}
+                  onChange={(e) => set('country', e.target.value)}
+                  className="admin-input"
+                >
+                  <option value="">— Choisir le pays —</option>
+                  {COUNTRIES.map((c) => (
+                    <option key={c.code} value={c.code}>{c.flag} {c.name} ({c.code})</option>
+                  ))}
+                </select>
+                <p className="text-[10px] text-[var(--admin-muted)] mt-1">
+                  L'IA adapte langue, culture & branding à ce marché.
+                </p>
+              </Field>
+              <Field label="👤 Vendeur (propriétaire)">
+                <select
+                  value={form.owner}
+                  onChange={(e) => set('owner', e.target.value)}
+                  className="admin-input"
+                >
+                  {SELLER_ACCOUNTS.map((u) => (
+                    <option key={u.username} value={u.username}>{u.displayName}</option>
+                  ))}
+                </select>
+                <p className="text-[10px] text-[var(--admin-muted)] mt-1">
+                  Vendeur sur lequel ce produit apparaîtra dans le filtre.
+                </p>
+              </Field>
+            </div>
+
+            <Field label="🧾 Compte Vendeur">
+              <select
+                value={form.seller}
+                onChange={(e) => set('seller', e.target.value)}
+                className="admin-input"
+              >
+                {SELLERS.map((s) => (
+                  <option key={s.id} value={s.id}>{s.emoji} {s.label}</option>
+                ))}
+              </select>
+            </Field>
 
             <Field label={t('products.ai.image')}>
               <div
@@ -839,11 +925,11 @@ function ProductModal({
             >
               {aiGenerating
                 ? <><Loader2 className="w-4 h-4 animate-spin" /> {t('products.ai.generating')}</>
-                : <><Wand2 className="w-4 h-4" /> Générer le funnel visuel</>
+                : <><Sparkles className="w-4 h-4" /> Générer</>
               }
             </button>
             <p className="text-[11px] text-[var(--admin-muted)] text-center font-medium leading-snug">
-              Pipeline autonome : recherche · 4 photos studio · titre/prix/offres · 3-5 bannières infographiques empilées
+              Pipeline autonome : recherche en ligne · 4 photos produit brandées · titre court · landing page · conversion WebP
             </p>
           </div>
         ) : (
@@ -1213,6 +1299,98 @@ function ProductModal({
   );
 }
 
+// ── AI settings sub-panel — pick the provider + paste its API key. Stored in
+// localStorage so generation works immediately, no rebuild. Back arrow returns
+// to the Physical / Génération chooser.
+function AiSettingsPanel({ onBack }: { onBack: () => void }) {
+  const initial = getAiConfig();
+  const [provider, setProvider] = useState<AiProvider>(initial.provider);
+  const [apiKey, setApiKey] = useState(initial.apiKey);
+  const [show, setShow] = useState(false);
+  const [saved, setSaved] = useState(false);
+
+  function save() {
+    setAiConfig({ provider, apiKey: apiKey.trim() });
+    setSaved(true);
+    setTimeout(() => { onBack(); }, 600);
+  }
+
+  return (
+    <div className="flex-1 overflow-y-auto px-5 py-5 bg-[var(--admin-surface)]">
+      <button onClick={onBack} className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--admin-muted)] hover:text-[var(--admin-text)] mb-4 transition">
+        <ArrowLeft className="w-4 h-4" /> Retour
+      </button>
+
+      <div className="rounded-2xl bg-gradient-to-br from-[#FF9800]/10 to-violet-500/10 border border-[#FF9800]/20 p-4 mb-4">
+        <div className="flex items-center gap-2.5 mb-1">
+          <KeyRound className="w-4 h-4 text-[#FF9800]" />
+          <p className="text-sm font-extrabold text-[var(--admin-text)]">Connexion IA</p>
+        </div>
+        <p className="text-xs text-[var(--admin-muted)]">
+          Choisis le modèle et colle sa clé API. La génération fonctionne immédiatement après l'enregistrement.
+        </p>
+      </div>
+
+      <Field label="Modèle / fournisseur">
+        <div className="grid grid-cols-1 gap-2">
+          {AI_PROVIDERS.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => setProvider(p.id)}
+              className={[
+                'flex items-center gap-3 p-3 rounded-xl border-2 text-left transition',
+                provider === p.id
+                  ? 'border-[#FF9800] bg-[#FF9800]/8'
+                  : 'border-[var(--admin-border)] hover:border-[#FF9800]/40 hover:bg-[var(--admin-hover)]',
+              ].join(' ')}
+            >
+              <span className={['w-4 h-4 rounded-full border-2 shrink-0', provider === p.id ? 'border-[#FF9800] bg-[#FF9800]' : 'border-[var(--admin-border)]'].join(' ')} />
+              <span className="flex-1 min-w-0">
+                <span className="block text-sm font-bold text-[var(--admin-text)]">{p.label}</span>
+                <span className="block text-[11px] text-[var(--admin-muted)]">{p.hint}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+      </Field>
+
+      <div className="mt-3">
+        <Field label="Clé API">
+          <div className="relative">
+            <input
+              type={show ? 'text' : 'password'}
+              value={apiKey}
+              onChange={(e) => setApiKey(e.target.value)}
+              placeholder="Colle ta clé API ici…"
+              className="admin-input pr-16 font-mono text-xs"
+              autoComplete="off"
+            />
+            <button
+              type="button"
+              onClick={() => setShow((s) => !s)}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-[var(--admin-muted)] hover:text-[var(--admin-text)] uppercase"
+            >
+              {show ? 'Cacher' : 'Voir'}
+            </button>
+          </div>
+        </Field>
+        <p className="text-[10px] text-[var(--admin-muted)] mt-1.5 leading-relaxed">
+          🔒 Stockée localement dans ce navigateur. Utilise une clé limitée à la génération.
+          {provider !== 'openai' && ' Récupère ta clé Gemini sur aistudio.google.com.'}
+        </p>
+      </div>
+
+      <button
+        onClick={save}
+        className="w-full mt-5 py-3 rounded-xl text-sm font-extrabold bg-gradient-to-br from-[#FF9800] to-[#E07B25] text-white shadow-md hover:from-[#E68A00] active:scale-[0.99] transition inline-flex items-center justify-center gap-2"
+      >
+        {saved ? <><Check className="w-4 h-4" /> Enregistré !</> : <>Enregistrer</>}
+      </button>
+    </div>
+  );
+}
+
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <label className="block">
@@ -1329,7 +1507,7 @@ function DeepWorkOverlay({ progress }: { progress: PipelineProgress }) {
             <div>
               <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--admin-muted)]">Deep Work</p>
               <p className="text-sm font-extrabold text-[var(--admin-text)] leading-tight">
-                {isError ? 'Pipeline incomplet' : isDone ? 'Funnel premium prêt ✨' : 'Construction du funnel visuel…'}
+                {isError ? 'Pipeline incomplet' : isDone ? 'Produit généré ✨' : 'Génération du produit…'}
               </p>
             </div>
           </div>

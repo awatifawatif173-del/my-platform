@@ -152,9 +152,12 @@ const RESEARCH_SCHEMA = {
   required: ['category', 'audience', 'pain_points', 'benefits', 'visual_descriptors', 'ingredient_or_mechanism', 'brand_mood'],
 };
 
-async function deepResearch(ai: any, image: string, url: string): Promise<ResearchResult> {
+async function deepResearch(ai: any, image: string, url: string, marketName = ''): Promise<ResearchResult> {
+  const marketLine = marketName
+    ? `\n\nTARGET MARKET: ${marketName}. Adapt the audience, language, culture, pain points and brand mood to this market specifically. Use the local language/idioms of that market in the copy angles.`
+    : '';
   const userParts: any[] = [
-    { text: `Research this product. URL: ${url || '(none)'}\n\nReturn the JSON.` },
+    { text: `Research this product. URL: ${url || '(none)'}${marketLine}\n\nReturn the JSON.` },
   ];
   const inline = image ? dataUrlToInline(image) : null;
   if (inline) userParts.unshift({ inlineData: inline });
@@ -185,14 +188,24 @@ async function deepResearch(ai: any, image: string, url: string): Promise<Resear
 // ──────────────────────────────────────────────────────────────
 // Stage B — Gallery (4 studio images)
 // ──────────────────────────────────────────────────────────────
-function galleryPrompts(research: ResearchResult): string[] {
+function galleryPrompts(research: ResearchResult, marketName = ''): string[] {
   const mood = research.brand_mood;
   const subject = research.visual_descriptors;
+  // Market-aware branding: adapt models, props and cultural cues to the target
+  // market (e.g. Gabon → local complexion, French language, local mood).
+  const market = marketName
+    ? `Target market: ${marketName} — reflect that culture (local models/complexion, setting and props that feel native to ${marketName}); any text must be in the local language of ${marketName}.`
+    : '';
+  const brand = 'Branded premium "Cauri Shop" aesthetic, warm orange #FF9800 accent, cohesive luxury look ("واعرة" / striking).';
   return [
-    `Ultra-premium 1:1 square product hero photo, pure white seamless studio backdrop, dramatic soft key light upper-left, gentle natural shadow, product perfectly centered and sharp, ${subject}. Style: ${mood}, photorealistic, magazine-cover quality, luxury beauty brand. No text, no people, no extra props.`,
-    `1:1 square lifestyle product shot, neutral cream marble surface, soft window light, subtle blurred botanical foliage in background, ${subject}. Style: ${mood}, editorial, refined, premium. No text, no people.`,
-    `1:1 square 3/4 angle close-up macro shot, focus on product texture and label detail, jewel-tone reflective lighting, ${subject}. Style: ${mood}, ultra-sharp, premium. No text overlays.`,
-    `1:1 square top-down flat lay, warm linen background, complementary natural elements (small dried botanicals, neutral stones), golden-hour light, ${subject}. Style: ${mood}, editorial, balanced composition. No text.`,
+    // 1 — Square hero (clean catalogue thumbnail)
+    `Ultra-premium 1:1 square product hero photo, pure white seamless studio backdrop, dramatic soft key light upper-left, gentle natural shadow, product perfectly centered and sharp, ${subject}. ${brand} Style: ${mood}, photorealistic, magazine-cover quality, luxury beauty brand. ${market} No people.`,
+    // 2 — Tall vertical reel-shaped lifestyle shot
+    `Tall vertical 9:16 reel-shaped lifestyle product photo, full-bleed editorial composition, soft window light, ${subject} held/used naturally in a refined real-life scene. ${brand} Style: ${mood}, premium social-reel look, depth and atmosphere. ${market} Subtle short branded headline allowed.`,
+    // 3 — Tall vertical macro detail
+    `Tall vertical 9:16 reel-shaped 3/4 angle macro shot, focus on product texture and label detail, jewel-tone reflective lighting, ${subject}. ${brand} Style: ${mood}, ultra-sharp, premium vertical composition. ${market} No clutter.`,
+    // 4 — Tall vertical "before/after style" stacked benefit shot (reads like one long image)
+    `Tall vertical 9:16 reel-shaped product story image that looks like two photos stitched vertically into one long banner: top half a striking hero of ${subject}, bottom half a complementary lifestyle/result scene, seamless transition. ${brand} Style: ${mood}, editorial, cohesive single long image. ${market} Optional small branded caption.`,
   ];
 }
 
@@ -201,8 +214,9 @@ async function generateGallery(
   research: ResearchResult,
   sourceImage: string,
   onProgress: (detail: string, percent: number) => void,
+  marketName = '',
 ): Promise<string[]> {
-  const prompts = galleryPrompts(research);
+  const prompts = galleryPrompts(research, marketName);
   const results: (string | null)[] = new Array(prompts.length).fill(null);
   let done = 0;
   await Promise.all(prompts.map(async (prompt, i) => {
@@ -251,8 +265,11 @@ const META_SCHEMA = {
   required: ['name', 'price', 'original_price', 'sku', 'seo_title', 'seo_desc', 'seo_slug', 'upsells', 'hook', 'benefits', 'steps', 'testimonials'],
 };
 
-async function generateMeta(ai: any, research: ResearchResult): Promise<MetaResult> {
-  const userPrompt = `Generate premium product metadata.\n\nResearch:\n${JSON.stringify(research, null, 2)}\n\nReturn the JSON.`;
+async function generateMeta(ai: any, research: ResearchResult, marketName = ''): Promise<MetaResult> {
+  const marketLine = marketName
+    ? `\n\nTARGET MARKET: ${marketName}. Write the title and copy in the local language of that market, with a SHORT branded title and culturally-relevant pricing.`
+    : '';
+  const userPrompt = `Generate premium product metadata.\n\nResearch:\n${JSON.stringify(research, null, 2)}${marketLine}\n\nReturn the JSON.`;
   const response = await ai.models.generateContent({
     model: 'gemini-2.5-flash',
     contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
@@ -301,10 +318,13 @@ async function generateMeta(ai: any, research: ResearchResult): Promise<MetaResu
 // ──────────────────────────────────────────────────────────────
 // Stage D — Visual Landing (3-5 tall infographic banners)
 // ──────────────────────────────────────────────────────────────
-function landingPrompts(meta: MetaResult, research: ResearchResult): string[] {
+function landingPrompts(meta: MetaResult, research: ResearchResult, marketName = ''): string[] {
   const mood = research.brand_mood;
   const subject = research.visual_descriptors;
-  const brand = 'Brand color: warm orange #FF9800. Typography: sophisticated French serif/sans mix. Premium luxury beauty brand aesthetic.';
+  const market = marketName
+    ? ` Target market: ${marketName} — use the local language and cultural cues of ${marketName} for any on-image text and models.`
+    : '';
+  const brand = `Brand color: warm orange #FF9800. Typography: sophisticated serif/sans mix. Premium luxury "Cauri Shop" brand aesthetic.${market}`;
 
   return [
     // 1. Hook + Hero + 3 main benefits
@@ -329,8 +349,9 @@ async function generateLanding(
   meta: MetaResult,
   research: ResearchResult,
   onProgress: (detail: string, percent: number) => void,
+  marketName = '',
 ): Promise<string[]> {
-  const prompts = landingPrompts(meta, research);
+  const prompts = landingPrompts(meta, research, marketName);
   const results: (string | null)[] = new Array(prompts.length).fill(null);
   let done = 0;
   await Promise.all(prompts.map(async (prompt, i) => {
@@ -409,10 +430,14 @@ export async function generateProductWithAI(
   image: string,
   url: string,
   onProgress?: (p: PipelineProgress) => void,
+  opts?: { marketName?: string },
 ): Promise<GeneratedProduct> {
   const emit = (p: PipelineProgress) => { try { onProgress?.(p); } catch { /* swallow */ } };
+  const marketName = opts?.marketName?.trim() || '';
 
-  const apiKey = (import.meta.env.VITE_GEMINI_API_KEY as string) || '';
+  // Runtime key (from the Settings panel) first, then the build-time env var.
+  const { getAiApiKey } = await import('./aiConfig');
+  const apiKey = getAiApiKey();
   if (!apiKey) {
     emit({ stage: 'analyzing', message: 'Aucune clé API — génération par modèle local', percent: 10 });
     await new Promise((r) => setTimeout(r, 600));
@@ -426,27 +451,27 @@ export async function generateProductWithAI(
     const ai = new GoogleGenAI({ apiKey });
 
     // Stage A
-    emit({ stage: 'analyzing', message: '1. Analyse approfondie du produit…', detail: 'Audience, douleurs, angles marketing', percent: 5 });
-    const research = await deepResearch(ai, image, url);
+    emit({ stage: 'analyzing', message: '1. Analyse approfondie du produit…', detail: marketName ? `Marché : ${marketName}` : 'Audience, douleurs, angles marketing', percent: 5 });
+    const research = await deepResearch(ai, image, url, marketName);
     emit({ stage: 'analyzing', message: '1. Analyse approfondie du produit…', detail: `Catégorie : ${research.category}`, percent: 22 });
 
     // Stage B
-    emit({ stage: 'gallery', message: '2. Génération des images studio…', detail: '4 photos premium 1:1', percent: 25 });
+    emit({ stage: 'gallery', message: '2. Génération des photos du produit…', detail: '4 photos brandées (carré + reels verticaux)', percent: 25 });
     const galleryImages = await generateGallery(ai, research, image, (detail, percent) => {
-      emit({ stage: 'gallery', message: '2. Génération des images studio…', detail, percent });
-    });
+      emit({ stage: 'gallery', message: '2. Génération des photos du produit…', detail, percent });
+    }, marketName);
     const usableGallery = galleryImages.length > 0 ? galleryImages : (image ? [image] : []);
 
     // Stage C
     emit({ stage: 'meta', message: '3. Conception du titre, prix et offres…', detail: 'Copywriting premium FCFA', percent: 50 });
-    const meta = await generateMeta(ai, research);
+    const meta = await generateMeta(ai, research, marketName);
     emit({ stage: 'meta', message: '3. Conception du titre, prix et offres…', detail: meta.name, percent: 62 });
 
     // Stage D
     emit({ stage: 'landing', message: '4. Design de la landing page infographique…', detail: '3-5 bannières verticales', percent: 65 });
     const landingImages = await generateLanding(ai, meta, research, (detail, percent) => {
       emit({ stage: 'landing', message: '4. Design de la landing page infographique…', detail, percent });
-    });
+    }, marketName);
 
     // Stage E
     emit({ stage: 'assembling', message: '5. Assemblage du funnel visuel…', detail: 'Empilement des bannières', percent: 92 });
