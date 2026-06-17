@@ -7,13 +7,13 @@ import Youtube from '@tiptap/extension-youtube';
 import TextAlign from '@tiptap/extension-text-align';
 import Underline from '@tiptap/extension-underline';
 import Placeholder from '@tiptap/extension-placeholder';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { uploadImageFile } from '../../lib/storage';
 import {
   Bold, Italic, UnderlineIcon, Strikethrough, AlignLeft, AlignCenter, AlignRight,
-  List, ListOrdered, Link2, ImageIcon, Youtube as YoutubeIcon, Code, Code2, Heading1, Heading2,
-  Undo, Redo, RemoveFormatting,
+  List, ListOrdered, Link2, Youtube as YoutubeIcon, Code, Code2, Heading1, Heading2,
+  Undo, Redo, RemoveFormatting, ImagePlus, Loader2,
 } from 'lucide-react';
 
 interface Props {
@@ -128,6 +128,8 @@ const ResizableImage = Image.extend({
 
 export function RichTextEditor({ value, onChange, placeholder = 'Rédigez votre description...', minHeight = 220 }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   // Track the last HTML the editor itself produced so we can skip redundant
   // setContent calls that would reset cursor position and break text selection.
   const lastEditorHtml = useRef(value);
@@ -161,20 +163,30 @@ export function RichTextEditor({ value, onChange, placeholder = 'Rédigez votre 
 
   if (!editor) return null;
 
-  // Multi-image insertion — race-free by design:
-  //   1. Read ALL files in parallel via Promise.all
-  //   2. Build ONE TipTap chain (one focus → N setImage → one run)
-  //   3. No per-image focus()/run() so cursor never gets reset mid-batch
+  // Multi-image insertion — APPENDS each image at the end of the document so a
+  // funnel of stacked images builds up cleanly. Crucially we move the cursor to
+  // the end first ('end'): if an image node was selected, a plain setImage would
+  // REPLACE it instead of adding a new one (the old "nothing happens" bug).
+  // A spinner + error message give the merchant feedback while the upload runs.
   async function insertImages(files: FileList | File[]) {
-    // Upload to Storage and embed the public URL — never a base64 data URL, so
-    // the description HTML we persist stays small (these inline funnel banners
-    // were among the heaviest base64 offenders).
-    const srcs = await Promise.all(
-      Array.from(files).map((file) => uploadImageFile(file, 'descriptions')),
-    );
-    let chain = editor?.chain().focus();
-    srcs.forEach((src) => { chain = chain?.setImage({ src }); });
-    chain?.run();
+    if (!editor) return;
+    setUploadError(null);
+    setUploading(true);
+    try {
+      // Upload to Storage and embed the public URL — never a base64 data URL, so
+      // the persisted description HTML stays small.
+      const srcs = await Promise.all(
+        Array.from(files).map((file) => uploadImageFile(file, 'descriptions')),
+      );
+      let chain = editor.chain().focus('end');
+      srcs.forEach((src) => { chain = chain.setImage({ src }).createParagraphNear(); });
+      chain.run();
+    } catch (err) {
+      console.error('[RTE] image upload failed', err);
+      setUploadError("Échec de l'envoi de l'image. Vérifiez la connexion et réessayez.");
+    } finally {
+      setUploading(false);
+    }
   }
 
   function promptLink() {
@@ -241,11 +253,28 @@ export function RichTextEditor({ value, onChange, placeholder = 'Rédigez votre 
 
         {/* Media */}
         {btn(editor.isActive('link'), 'Lien', promptLink, <Link2 className="w-3.5 h-3.5" />)}
-        {btn(false, 'Images depuis PC (multi-sélection)', () => fileRef.current?.click(), <ImageIcon className="w-3.5 h-3.5" />)}
+        {/* Prominent, labelled "add image" button — click it again and again to
+            stack images one below the other. Shows a spinner while uploading. */}
+        <button
+          type="button"
+          title="Ajouter une image (cliquez pour empiler les images une par une)"
+          disabled={uploading}
+          onClick={() => fileRef.current?.click()}
+          className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-xs font-bold bg-[#FF9800]/12 text-[#FF9800] hover:bg-[#FF9800]/20 disabled:opacity-60 transition-all"
+        >
+          {uploading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ImagePlus className="w-3.5 h-3.5" />}
+          {uploading ? 'Envoi…' : 'Image'}
+        </button>
         {btn(false, 'Vidéo YouTube', promptYoutube, <YoutubeIcon className="w-3.5 h-3.5" />)}
         <div className="w-px h-5 bg-[var(--admin-border)] mx-1" />
         {btn(false, 'Effacer le formatage', () => editor.chain().focus().clearNodes().unsetAllMarks().run(), <RemoveFormatting className="w-3.5 h-3.5" />)}
       </div>
+
+      {uploadError && (
+        <div className="px-3 py-1.5 text-[11px] font-bold text-red-600 bg-red-500/10 border-b border-red-500/20">
+          {uploadError}
+        </div>
+      )}
 
       {/* Editor canvas */}
       <EditorContent
