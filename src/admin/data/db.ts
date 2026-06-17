@@ -40,11 +40,13 @@ interface ProductRow {
   seo_slug: string;
   colors: { name: string; hex: string }[] | null;
   sizes: string[] | null;
+  size_skus: Record<string, string> | null;
   upsells: { label: string; quantity: number; price: number }[] | null;
   download_url: string;
   country: string | null;
   seller: string | null;
   owner: string | null;
+  matricule: string | null;
   created_at: string;
 }
 
@@ -67,6 +69,8 @@ export interface Product {
   seo_slug: string;
   colors: { name: string; hex: string }[];
   sizes: string[];
+  /** Per-size SKU map { "L": "SKU-L", … } for multi-SKU products. */
+  size_skus: Record<string, string>;
   upsells: { label: string; quantity: number; price: number }[];
   download_url: string;
   /** ISO country code (the order's COUNTRY CODE for the carrier). */
@@ -75,6 +79,8 @@ export interface Product {
   seller: string;
   /** Workspace owner login (ismail/simo/younes). Default 'ismail' for legacy rows. */
   owner: string;
+  /** Internal product reference (e.g. "B17") — searchable, mirrors Drive/Sheets. */
+  matricule: string;
 }
 
 // ──────────────────────────────────────────────────────────────
@@ -114,12 +120,14 @@ function rowToProduct(r: ProductRow): Product {
     seo_slug: r.seo_slug ?? '',
     colors: r.colors ?? [],
     sizes: r.sizes ?? [],
+    size_skus: (r.size_skus && typeof r.size_skus === 'object') ? r.size_skus : {},
     upsells: r.upsells ?? [],
     download_url: r.download_url ?? '',
     country: r.country ?? '',
     seller: r.seller ?? 'us',
     // Legacy rows (owner null/missing) belong to the default workspace 'ismail'.
     owner: r.owner ?? 'ismail',
+    matricule: r.matricule ?? '',
   };
 }
 
@@ -395,7 +403,7 @@ export async function fetchOrderStatusCounts(
 // `images` gallery, SEO text, colors and sizes — so the admin list downloads
 // kilobytes instead of megabytes. The full record is fetched lazily on edit.
 const PRODUCT_LIST_COLUMNS =
-  'id,name,image,price,original_price,status,type,sales,views,sku,seo_slug,country,seller,owner,upsells,created_at';
+  'id,name,image,price,original_price,status,type,sales,views,sku,matricule,seo_slug,country,seller,owner,upsells,created_at';
 // Same set WITHOUT `owner` — used when the owner column hasn't been added yet
 // (migration 0010 not applied), so the query never hard-fails.
 const PRODUCT_LIST_COLUMNS_NO_OWNER =
@@ -480,7 +488,7 @@ async function writeProduct(payload: Record<string, unknown>, id?: string): Prom
     if (col && col in body) { delete body[col]; continue; }
     // Column name not parseable — drop known-optional new columns and retry.
     let dropped = false;
-    for (const c of ['country', 'seller', 'images', 'owner']) if (c in body) { delete body[c]; dropped = true; }
+    for (const c of ['country', 'seller', 'images', 'owner', 'matricule', 'size_skus']) if (c in body) { delete body[c]; dropped = true; }
     if (!dropped) { console.error('[db] writeProduct (unresolved column)', error); return; }
   }
   console.error('[db] writeProduct: too many missing columns');
