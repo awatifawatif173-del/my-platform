@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, useRef } from 'react';
 import { BrowserRouter, Routes, Route, useLocation, Outlet } from 'react-router-dom';
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
@@ -6,7 +6,7 @@ import { HomePage } from './pages/HomePage';
 import { ProductPage } from './pages/ProductPage';
 import { GeoBlock } from './components/GeoBlock';
 import { startTracking } from './lib/tracking';
-import { initStorefrontPixels } from './lib/pixels';
+import { initStorefrontPixels, trackPageView } from './lib/pixels';
 
 // Landing pages (Home, Product) stay eager so ad traffic paints instantly.
 // Secondary pages are split out of the initial bundle.
@@ -21,6 +21,19 @@ function ScrollToTop() {
   return null;
 }
 
+/** Re-fire the pixels' PageView on every client-side navigation. The first
+ *  load is already covered by init, so we skip the initial mount and only fire
+ *  on subsequent route changes (no double-count). */
+function PixelPageViews() {
+  const { pathname } = useLocation();
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) { first.current = false; return; }
+    trackPageView();
+  }, [pathname]);
+  return null;
+}
+
 function PublicLayout() {
   useEffect(() => {
     startTracking();
@@ -29,6 +42,7 @@ function PublicLayout() {
 
   return (
     <GeoBlock>
+      <PixelPageViews />
       <div className="font-body bg-background text-foreground min-h-0 flex flex-col">
         <Header />
         <main className="flex-1">

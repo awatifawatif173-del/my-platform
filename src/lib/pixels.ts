@@ -27,6 +27,14 @@ let metaBaseLoaded = false;
 const initedMetaPixels = new Set<string>();
 const loadedTikTokPixels = new Set<string>();
 
+// Pixel init reads integrations from Supabase (async). On a fresh ad landing the
+// product page can fire ViewContent BEFORE init finishes — without buffering,
+// that high-value event would be dropped. We queue any event fired pre-init and
+// flush it the moment the pixels are ready, so no ad-attributed signal is lost.
+let pixelsReady = false;
+type PixelEventName = 'Lead' | 'Purchase' | 'AddToCart' | 'ViewContent' | 'InitiateCheckout';
+const pendingEvents: Array<{ type: PixelEventName; data?: Record<string, unknown> }> = [];
+
 /** Load the Meta base library once (idempotent). */
 function loadMetaBase(): void {
   if (metaBaseLoaded || window.fbq) { metaBaseLoaded = true; return; }
@@ -105,11 +113,31 @@ export async function initStorefrontPixels(): Promise<void> {
     if (tiktokIds.size > 0) initTikTokPixels([...tiktokIds]);
   } catch (e) {
     console.warn('[pixels] init failed', e);
+  } finally {
+    // Ready (even with zero pixels) — flush anything fired during init so the
+    // first ViewContent/AddToCart from an ad landing isn't lost.
+    pixelsReady = true;
+    const queued = pendingEvents.splice(0, pendingEvents.length);
+    for (const ev of queued) fireEvent(ev.type, ev.data);
   }
 }
 
+/** Re-fire a PageView on SPA route changes so the pixels register every page,
+ *  not just the first load (key for accurate reach + retargeting audiences). */
+export function trackPageView(): void {
+  try {
+    if (window.fbq && initedMetaPixels.size > 0) window.fbq('track', 'PageView');
+    if (window.ttq && loadedTikTokPixels.size > 0) window.ttq.page();
+  } catch { /* never break navigation */ }
+}
+
 /** Fire a tracking event across EVERY configured pixel (all ad accounts). */
-export function fireEvent(eventType: 'Lead' | 'Purchase' | 'AddToCart' | 'ViewContent', data?: Record<string, unknown>): void {
+export function fireEvent(
+  eventType: PixelEventName,
+  data?: Record<string, unknown>,
+): void {
+  // Buffer until the pixels finish initialising (see pendingEvents above).
+  if (!pixelsReady) { pendingEvents.push({ type: eventType, data }); return; }
   try {
     // Meta: one track() call fans out to every initialised pixel.
     const fbq = window.fbq;
@@ -119,7 +147,9 @@ export function fireEvent(eventType: 'Lead' | 'Purchase' | 'AddToCart' | 'ViewCo
     // TikTok: fire per-instance so each loaded pixel receives the event.
     const ttq = window.ttq;
     if (ttq && loadedTikTokPixels.size > 0) {
-      const tk = eventType === 'Purchase' ? 'CompletePayment' : eventType === 'Lead' ? 'SubmitForm' : eventType;
+      const tk = eventType === 'Purchase' ? 'CompletePayment'
+        : eventType === 'Lead' ? 'SubmitForm'
+        : eventType; // ViewContent / AddToCart / InitiateCheckout map 1:1 on TikTok
       for (const id of loadedTikTokPixels) {
         const inst = ttq.instance ? ttq.instance(id) : ttq;
         inst.track(tk, data);

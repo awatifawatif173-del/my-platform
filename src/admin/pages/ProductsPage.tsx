@@ -64,6 +64,8 @@ interface ProductFormData {
   price: string;
   original_price: string;
   sku: string;
+  /** Internal product reference (e.g. "B17") — searchable, mirrors Drive/Sheets. */
+  matricule: string;
   country: string;
   seller: string;
   /** Workspace owner (ismail/simo/younes). Default = currently-logged-in user. */
@@ -79,6 +81,9 @@ interface ProductFormData {
   colors: Color[];
   has_sizes: boolean;
   sizes: string[];
+  /** Multi-SKU: when on, each size carries its own SKU (flows to the sheet). */
+  has_size_skus: boolean;
+  size_skus: Record<string, string>;
   has_upsells: boolean;
   upsells: Upsell[];
   download_url: string;
@@ -116,12 +121,13 @@ function readFileAsBase64(file: File): Promise<string> {
 }
 
 const emptyForm = (defaultOwner = 'ismail'): ProductFormData => ({
-  name: '', description: '', price: '', original_price: '', sku: '', country: '', seller: DEFAULT_SELLER,
+  name: '', description: '', price: '', original_price: '', sku: '', matricule: '', country: '', seller: DEFAULT_SELLER,
   owner: defaultOwner,
   status: 'active', type: 'physical', image: '', images: [],
   seo_title: '', seo_desc: '', seo_slug: '',
   has_colors: false, colors: [],
   has_sizes: false, sizes: [],
+  has_size_skus: false, size_skus: {},
   has_upsells: false, upsells: [],
   download_url: '',
 });
@@ -190,7 +196,14 @@ export function ProductsPage() {
   }, []);
 
   const filtered = products.filter((p) => {
-    if (query && !p.name.toLowerCase().includes(query.toLowerCase())) return false;
+    if (query) {
+      // Search by name, SKU, or matricule (the Drive/Sheets reference) so typing
+      // a matricule like "B17" surfaces its product directly.
+      const q = query.trim().toLowerCase();
+      const hay = [p.name, p.sku, (p as { matricule?: string }).matricule]
+        .filter(Boolean).join(' ').toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
     if (statusFilter !== 'all' && p.status !== statusFilter) return false;
     if (countryFilter !== 'all' && (p.country || '') !== countryFilter) return false;
     if (sellerFilter !== 'all' && (p.seller || DEFAULT_SELLER) !== sellerFilter) return false;
@@ -385,8 +398,13 @@ export function ProductsPage() {
                 {filtered.map((p) => {
                   const isFeatured = featuredIds.includes(p.id);
                   return (
-                    <tr key={p.id} className="hover:bg-[var(--admin-hover)] transition-colors">
-                      <td className="p-3">
+                    <tr
+                      key={p.id}
+                      onClick={() => openEditor(p)}
+                      title={t('products.edit')}
+                      className="hover:bg-[var(--admin-hover)] transition-colors cursor-pointer"
+                    >
+                      <td className="p-3" onClick={(e) => e.stopPropagation()}>
                         <input type="checkbox" checked={selected.has(p.id)} onChange={() => toggleSelect(p.id)} className="rounded" />
                       </td>
                       <td className="p-3">
@@ -448,7 +466,7 @@ export function ProductsPage() {
                           {p.status === 'active' ? t('products.status.active') : t('products.status.draft')}
                         </span>
                       </td>
-                      <td className="p-3">
+                      <td className="p-3" onClick={(e) => e.stopPropagation()}>
                         {(() => {
                           const live = activeCampaigns.has(p.id);
                           return (
@@ -473,7 +491,7 @@ export function ProductsPage() {
                           );
                         })()}
                       </td>
-                      <td className="p-3">
+                      <td className="p-3" onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-end gap-1">
                           <button
                             onClick={() => toggleFeatured(p.id)}
@@ -605,6 +623,7 @@ function ProductModal({
         price: String(i.price ?? ''),
         original_price: String(i.original_price ?? ''),
         sku: i.sku ?? '',
+        matricule: i.matricule ?? '',
         country: i.country ?? '',
         seller: i.seller ?? DEFAULT_SELLER,
         owner: (i.owner ?? 'ismail').toLowerCase(),
@@ -622,6 +641,8 @@ function ProductModal({
         colors: i.colors ?? [],
         has_sizes: !!(i.sizes?.length),
         sizes: i.sizes ?? [],
+        has_size_skus: !!(i.size_skus && Object.keys(i.size_skus).length),
+        size_skus: (i.size_skus && typeof i.size_skus === 'object') ? i.size_skus : {},
         has_upsells: !!(i.upsells?.length),
         upsells: i.upsells ?? [],
         download_url: i.download_url ?? '',
@@ -729,6 +750,7 @@ function ProductModal({
         status: form.status,
         type: form.type,
         sku: form.sku,
+        matricule: form.matricule.trim(),
         country: form.country,
         seller: form.seller,
         owner: form.owner,
@@ -738,6 +760,11 @@ function ProductModal({
         seo_slug: form.seo_slug || form.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
         colors: form.has_colors ? form.colors : [],
         sizes: form.has_sizes ? form.sizes : [],
+        // Only persist per-size SKUs for sizes that still exist, and only when
+        // both Sizes + Multi-SKU are enabled.
+        size_skus: (form.has_sizes && form.has_size_skus)
+          ? Object.fromEntries(form.sizes.filter((s) => form.size_skus[s]?.trim()).map((s) => [s, form.size_skus[s].trim()]))
+          : {},
         upsells: form.has_upsells ? form.upsells : [],
         download_url: form.type === 'digital' ? form.download_url : '',
         sales: initial?.sales ?? 0,
@@ -761,7 +788,8 @@ function ProductModal({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      // Intentionally NO close-on-backdrop-click: an accidental click outside the
+      // editor must never discard an in-progress product. Close only via the ✕ or Save.
     >
       <motion.div
         className="relative w-full max-w-2xl max-h-[90vh] overflow-hidden rounded-2xl bg-[var(--admin-surface)] border border-[var(--admin-border)] flex flex-col"
@@ -787,8 +815,8 @@ function ProductModal({
           <div className="px-5 pt-4 shrink-0 bg-[var(--admin-surface)]">
             <div className="flex items-stretch gap-3">
               {([
-                { key: 'physical' as const, icon: <Package className="w-6 h-6" />, title: t('products.modal.tabPhysical'), sub: 'Produit standard' },
-                { key: 'ai' as const, icon: <Sparkles className="w-6 h-6" />, title: t('products.modal.tabAi'), sub: 'Génération par IA' },
+                { key: 'physical' as const, icon: <Package className="w-6 h-6" />, title: t('products.modal.tabPhysical'), sub: t('products.modal.tabPhysicalSub') },
+                { key: 'ai' as const, icon: <Sparkles className="w-6 h-6" />, title: t('products.modal.tabAi'), sub: t('products.modal.tabAiSub') },
               ]).map(({ key, icon, title, sub }) => (
                 <button
                   key={key}
@@ -832,22 +860,22 @@ function ProductModal({
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Field label="🌍 Marché (pays de vente)">
+              <Field label={t('products.modal.market')}>
                 <select
                   value={form.country}
                   onChange={(e) => set('country', e.target.value)}
                   className="admin-input"
                 >
-                  <option value="">— Choisir le pays —</option>
+                  <option value="">— {t('products.modal.market')} —</option>
                   {COUNTRIES.map((c) => (
                     <option key={c.code} value={c.code}>{c.flag} {c.name} ({c.code})</option>
                   ))}
                 </select>
                 <p className="text-[10px] text-[var(--admin-muted)] mt-1">
-                  L'IA adapte langue, culture & branding à ce marché.
+                  {t('products.modal.marketHintAi')}
                 </p>
               </Field>
-              <Field label="👤 Vendeur (propriétaire)">
+              <Field label={t('products.modal.owner')}>
                 <select
                   value={form.owner}
                   onChange={(e) => set('owner', e.target.value)}
@@ -858,12 +886,12 @@ function ProductModal({
                   ))}
                 </select>
                 <p className="text-[10px] text-[var(--admin-muted)] mt-1">
-                  Vendeur sur lequel ce produit apparaîtra dans le filtre.
+                  {t('products.modal.ownerHint')}
                 </p>
               </Field>
             </div>
 
-            <Field label="🧾 Compte Vendeur">
+            <Field label={t('products.modal.account')}>
               <select
                 value={form.seller}
                 onChange={(e) => set('seller', e.target.value)}
@@ -925,11 +953,11 @@ function ProductModal({
             >
               {aiGenerating
                 ? <><Loader2 className="w-4 h-4 animate-spin" /> {t('products.ai.generating')}</>
-                : <><Sparkles className="w-4 h-4" /> Générer</>
+                : <><Sparkles className="w-4 h-4" /> {t('products.ai.generate')}</>
               }
             </button>
             <p className="text-[11px] text-[var(--admin-muted)] text-center font-medium leading-snug">
-              Pipeline autonome : recherche en ligne · 4 photos produit brandées · titre court · landing page · conversion WebP
+              {t('products.ai.pipeline')}
             </p>
           </div>
         ) : (
@@ -959,22 +987,22 @@ function ProductModal({
               {tab === 'info' && (
                 <div className="space-y-4">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <Field label="🌍 Marché (pays de vente)">
+                    <Field label={t('products.modal.market')}>
                       <select
                         value={form.country}
                         onChange={(e) => set('country', e.target.value)}
                         className="admin-input"
                       >
-                        <option value="">— Choisir le pays —</option>
+                        <option value="">— {t('products.modal.market')} —</option>
                         {COUNTRIES.map((c) => (
                           <option key={c.code} value={c.code}>{c.flag} {c.name} ({c.code})</option>
                         ))}
                       </select>
                       <p className="text-[10px] text-[var(--admin-muted)] mt-1">
-                        Le code pays envoyé au transporteur (COUNTRY CODE).
+                        {t('products.modal.marketHint')}
                       </p>
                     </Field>
-                    <Field label="👤 Vendeur (propriétaire)">
+                    <Field label={t('products.modal.owner')}>
                       <select
                         value={form.owner}
                         onChange={(e) => set('owner', e.target.value)}
@@ -985,27 +1013,41 @@ function ProductModal({
                         ))}
                       </select>
                       <p className="text-[10px] text-[var(--admin-muted)] mt-1">
-                        Vendeur sur lequel ce produit apparaîtra dans le filtre.
+                        {t('products.modal.ownerHint')}
                       </p>
                     </Field>
                   </div>
 
-                  <Field label="🧾 Compte Vendeur">
-                    <select
-                      value={form.seller}
-                      onChange={(e) => set('seller', e.target.value)}
-                      className="admin-input"
-                    >
-                      {SELLERS.map((s) => (
-                        <option key={s.id} value={s.id}>{s.emoji} {s.label}</option>
-                      ))}
-                    </select>
-                    <p className="text-[10px] text-[var(--admin-muted)] mt-1">
-                      Le compte Codinafrica qui traite chaque commande de ce produit (envoyé dans la synchro Google Sheet).
-                    </p>
-                  </Field>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <Field label={t('products.modal.account')}>
+                      <select
+                        value={form.seller}
+                        onChange={(e) => set('seller', e.target.value)}
+                        className="admin-input"
+                      >
+                        {SELLERS.map((s) => (
+                          <option key={s.id} value={s.id}>{s.emoji} {s.label}</option>
+                        ))}
+                      </select>
+                      <p className="text-[10px] text-[var(--admin-muted)] mt-1">
+                        {t('products.modal.accountHint')}
+                      </p>
+                    </Field>
+                    <Field label={t('products.modal.matricule')}>
+                      <input
+                        type="text"
+                        value={form.matricule}
+                        onChange={(e) => set('matricule', e.target.value)}
+                        placeholder={t('products.modal.matriculePh')}
+                        className="admin-input font-mono uppercase"
+                      />
+                      <p className="text-[10px] text-[var(--admin-muted)] mt-1">
+                        {t('products.modal.matriculeHint')}
+                      </p>
+                    </Field>
+                  </div>
 
-                  <Field label={`Photos du produit${form.images.length > 0 ? ` (${form.images.length}/5)` : ''}`}>
+                  <Field label={`${t('products.modal.photos')}${form.images.length > 0 ? ` (${form.images.length}/5)` : ''}`}>
                     {(form.images.length > 0 || imageUploading) ? (
                       <div className="grid grid-cols-3 gap-2 mb-1">
                         {form.images.map((src, i) => (
@@ -1183,7 +1225,7 @@ function ProductModal({
                   </VariantSection>
 
                   <VariantSection label={t('products.variants.sizes')} emoji="📐" enabled={form.has_sizes} onToggle={(v) => set('has_sizes', v)}>
-                    <div className="space-y-2">
+                    <div className="space-y-3">
                       <div className="flex flex-wrap gap-2">
                         {form.sizes.map((s, i) => (
                           <span key={i} className="inline-flex items-center gap-1 px-2.5 py-1 bg-[var(--admin-input)] border border-[var(--admin-border)] rounded-lg text-xs font-bold text-[var(--admin-text)]">
@@ -1195,6 +1237,42 @@ function ProductModal({
                         ))}
                       </div>
                       <SizeInput onAdd={(s) => set('sizes', [...form.sizes, s])} placeholder={t('products.variants.sizePh')} />
+
+                      {/* Multi-SKU: a SKU per size. Activating it reveals one SKU
+                          input per size; that SKU flows to the order → Google Sheet
+                          when a shopper buys that size. */}
+                      <div className="flex items-center justify-between gap-3 rounded-lg border border-[var(--admin-border)] bg-[var(--admin-input)] px-3 py-2.5">
+                        <div className="min-w-0">
+                          <span className="block text-xs font-extrabold text-[var(--admin-text)]">{t('products.variants.multiSku')}</span>
+                          <span className="block text-[10px] text-[var(--admin-muted)] mt-0.5">
+                            {t('products.variants.multiSkuHint')}
+                          </span>
+                        </div>
+                        <ToggleSwitch enabled={form.has_size_skus} onToggle={(v) => set('has_size_skus', v)} />
+                      </div>
+
+                      {form.has_size_skus && (
+                        form.sizes.length === 0 ? (
+                          <p className="text-[11px] text-amber-600 font-medium">{t('products.variants.multiSkuAddFirst')}</p>
+                        ) : (
+                          <div className="space-y-1.5">
+                            {form.sizes.map((s) => (
+                              <div key={`sku-${s}`} className="flex items-center gap-2">
+                                <span className="shrink-0 w-12 text-center px-2 py-1.5 rounded-lg bg-[var(--admin-input)] border border-[var(--admin-border)] text-xs font-extrabold text-[var(--admin-text)]">
+                                  {s}
+                                </span>
+                                <input
+                                  type="text"
+                                  value={form.size_skus[s] ?? ''}
+                                  onChange={(e) => set('size_skus', { ...form.size_skus, [s]: e.target.value })}
+                                  placeholder={t('products.variants.sizeSkuPh').replace('{size}', s)}
+                                  className="admin-input flex-1 text-xs font-mono"
+                                />
+                              </div>
+                            ))}
+                          </div>
+                        )
+                      )}
                     </div>
                   </VariantSection>
 

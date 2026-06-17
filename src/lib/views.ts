@@ -36,6 +36,38 @@ export function detectDevice(): 'mobile' | 'tablet' | 'desktop' {
   return 'desktop';
 }
 
+/**
+ * Classify the current visit as ad-driven vs organic.
+ *
+ * A visit is "ad" when the URL carries a paid-click marker — Facebook/Meta
+ * (`fbclid`), TikTok (`ttclid`), Google (`gclid`), or any `utm_*` campaign
+ * tag — OR when one was already captured earlier this browser session (we
+ * remember it so the source sticks across the product → checkout journey).
+ *
+ * This is what lets the dashboard separate REAL ad traffic from people who
+ * landed organically via Google search, so the conversion rate stops looking
+ * artificially low. First-touch wins (a click id is remembered per session).
+ */
+const SOURCE_KEY = 'cauri_src_v1';
+export type TrafficSource = 'ad' | 'organic';
+
+export function getTrafficSource(): TrafficSource {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const hasAdClick =
+      params.has('fbclid') || params.has('ttclid') || params.has('gclid') ||
+      params.has('scid') || params.has('utm_source') || params.has('utm_medium') ||
+      params.has('utm_campaign') || params.has('utm_id');
+    if (hasAdClick) {
+      try { sessionStorage.setItem(SOURCE_KEY, 'ad'); } catch { /* ignore */ }
+      return 'ad';
+    }
+    // Sticky for the rest of the session (SPA navigations drop the query string).
+    try { if (sessionStorage.getItem(SOURCE_KEY) === 'ad') return 'ad'; } catch { /* ignore */ }
+  } catch { /* SSR / no window */ }
+  return 'organic';
+}
+
 // Dedupe within a single page lifecycle so re-renders (incl. React StrictMode's
 // double-invoke) never spam the DB.
 const recordedViews = new Set<string>();
@@ -72,18 +104,35 @@ function markViewed(productId: string): void {
   }
 }
 
+/** A `source` column was added by migration 0013 — detect when it's missing so
+ *  we can retry the write without it (view tracking must never hard-fail). */
+function isMissingSourceColumn(err: { code?: string; message?: string } | null): boolean {
+  if (!err) return false;
+  const msg = err.message ?? '';
+  return err.code === '42703' || err.code === 'PGRST204' || /source/i.test(msg);
+}
+
 /** Record a unique product-page view (once per browser, ever). Fire-and-forget. */
 export function recordProductView(productId: string | undefined | null): void {
   if (!productId || alreadyViewed(productId)) return;
   markViewed(productId);
   try {
+    const base = { product_id: productId, visitor_id: getVisitorId(), device: detectDevice() };
     void supabase
       .from('product_views')
       .upsert(
-        { product_id: productId, visitor_id: getVisitorId(), device: detectDevice() },
+        { ...base, source: getTrafficSource() },
         { onConflict: 'product_id,visitor_id', ignoreDuplicates: true },
       )
-      .then(undefined, () => {});
+      .then((res) => {
+        // Migration 0013 (source column) not applied yet → write the legacy shape.
+        if (res.error && isMissingSourceColumn(res.error)) {
+          void supabase
+            .from('product_views')
+            .upsert(base, { onConflict: 'product_id,visitor_id', ignoreDuplicates: true })
+            .then(undefined, () => {});
+        }
+      }, () => {});
   } catch {
     /* never break the page */
   }
@@ -125,21 +174,42 @@ export interface StatsScope {
   since?: Date;
   /** Limit to a single product id. */
   productId?: string;
+  /** Restrict to a traffic source ('ad' | 'organic'). Omit for all sources. */
+  source?: TrafficSource;
 }
 
 function scopedCount(scope: StatsScope) {
   let q = supabase.from('product_views').select('*', { count: 'exact', head: true });
   if (scope.since) q = q.gte('first_seen', scope.since.toISOString());
   if (scope.productId) q = q.eq('product_id', scope.productId);
+  if (scope.source) q = q.eq('source', scope.source);
   return q;
 }
 
 /**
  * Conversion stats, optionally scoped to a period and/or a single product.
+ *
+ * Prefers AD-attributed traffic: when the `source` column exists (migration
+ * 0013), only views from paid clicks (fbclid/ttclid/gclid/utm) count toward the
+ * rate, so organic Google visitors no longer deflate the conversion %. Falls
+ * back to ALL traffic when the column isn't there yet — the query simply errors
+ * and we re-run unscoped, never showing a broken 0%.
  * Uses exact head counts so it stays cheap regardless of table size.
  */
 export async function fetchConversionStats(scope: StatsScope = {}): Promise<ConversionStats> {
   try {
+    const adScope: StatsScope = { ...scope, source: 'ad' };
+    const [adViewsRes, adConvRes] = await Promise.all([
+      scopedCount(adScope),
+      scopedCount(adScope).eq('converted', true),
+    ]);
+    if (!adViewsRes.error) {
+      // `source` column present → report ad-attributed conversion (organic excluded).
+      const viewers = adViewsRes.count ?? 0;
+      const conversions = adConvRes.count ?? 0;
+      return { viewers, conversions, rate: viewers > 0 ? (conversions / viewers) * 100 : 0 };
+    }
+    // Fallback: count every visit (pre-migration behaviour).
     const [viewersRes, convRes] = await Promise.all([
       scopedCount(scope),
       scopedCount(scope).eq('converted', true),

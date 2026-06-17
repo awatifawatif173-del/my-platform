@@ -17,6 +17,7 @@ interface ProductRow {
   type: 'physical' | 'digital' | null;
   colors: { name: string; hex: string }[] | null;
   sizes: string[] | null;
+  size_skus: Record<string, string> | null;
   upsells: { label: string; quantity: number; price: number }[] | null;
   download_url: string | null;
   country: string | null;
@@ -54,6 +55,8 @@ export interface StorefrontFullProduct {
   type: 'physical' | 'digital';
   colors: { name: string; hex: string }[];
   sizes: string[];
+  /** Per-size SKU map — overrides the product SKU when the chosen size has one. */
+  sizeSkus: Record<string, string>;
   upsells: { label: string; quantity: number; price: number }[];
   download_url: string;
   /** ISO country code set on the product → order COUNTRY CODE. */
@@ -107,6 +110,7 @@ function rowToFullProduct(r: ProductRow): StorefrontFullProduct {
     type: r.type ?? 'physical',
     colors: Array.isArray(r.colors) ? r.colors : [],
     sizes: Array.isArray(r.sizes) ? r.sizes : [],
+    sizeSkus: (r.size_skus && typeof r.size_skus === 'object') ? r.size_skus : {},
     upsells: Array.isArray(r.upsells) ? r.upsells : [],
     download_url: r.download_url ?? '',
     country: r.country ?? '',
