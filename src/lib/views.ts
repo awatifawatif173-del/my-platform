@@ -56,7 +56,7 @@ export function getTrafficSource(): TrafficSource {
     const params = new URLSearchParams(window.location.search);
     const hasAdClick =
       params.has('fbclid') || params.has('ttclid') || params.has('gclid') ||
-      params.has(' scid'.trim()) || params.has('utm_source') || params.has('utm_medium') ||
+      params.has('scid') || params.has('utm_source') || params.has('utm_medium') ||
       params.has('utm_campaign') || params.has('utm_id');
     if (hasAdClick) {
       try { sessionStorage.setItem(SOURCE_KEY, 'ad'); } catch { /* ignore */ }
