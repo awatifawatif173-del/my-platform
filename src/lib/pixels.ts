@@ -109,7 +109,10 @@ export async function initStorefrontPixels(): Promise<void> {
 }
 
 /** Fire a tracking event across EVERY configured pixel (all ad accounts). */
-export function fireEvent(eventType: 'Lead' | 'Purchase' | 'AddToCart' | 'ViewContent', data?: Record<string, unknown>): void {
+export function fireEvent(
+  eventType: 'Lead' | 'Purchase' | 'AddToCart' | 'ViewContent' | 'InitiateCheckout',
+  data?: Record<string, unknown>,
+): void {
   try {
     // Meta: one track() call fans out to every initialised pixel.
     const fbq = window.fbq;
@@ -119,7 +122,9 @@ export function fireEvent(eventType: 'Lead' | 'Purchase' | 'AddToCart' | 'ViewCo
     // TikTok: fire per-instance so each loaded pixel receives the event.
     const ttq = window.ttq;
     if (ttq && loadedTikTokPixels.size > 0) {
-      const tk = eventType === 'Purchase' ? 'CompletePayment' : eventType === 'Lead' ? 'SubmitForm' : eventType;
+      const tk = eventType === 'Purchase' ? 'CompletePayment'
+        : eventType === 'Lead' ? 'SubmitForm'
+        : eventType; // ViewContent / AddToCart / InitiateCheckout map 1:1 on TikTok
       for (const id of loadedTikTokPixels) {
         const inst = ttq.instance ? ttq.instance(id) : ttq;
         inst.track(tk, data);

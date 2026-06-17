@@ -5,6 +5,8 @@ import { products } from '../lib/products';
 import { ProductTemplate } from '../components/ProductTemplate';
 import { fetchStorefrontFullProductBySlug, type StorefrontFullProduct } from '../lib/storefront-products';
 import { recordProductView } from '../lib/views';
+import { fireEvent } from '../lib/pixels';
+import { currencyForCountry } from '../lib/currency';
 
 export function ProductPage() {
   const { slug } = useParams<{ slug: string }>();
@@ -33,11 +35,25 @@ export function ProductPage() {
     };
   }, [slug, advancedProduct]);
 
-  // Record a unique product-page view (per browser) for the conversion rate.
+  // Record a unique product-page view (per browser) for the conversion rate,
+  // AND fire the Meta/TikTok ViewContent event so the pixels see every product
+  // view (key signal for ad optimisation). Fired once per product render.
   useEffect(() => {
-    const pid = advancedProduct?.id ?? dbProduct?.id;
-    if (pid) recordProductView(pid);
-  }, [advancedProduct?.id, dbProduct?.id]);
+    const p = (advancedProduct ?? dbProduct) as
+      | { id?: string; name?: string; price?: number; country?: string }
+      | undefined;
+    const pid = p?.id;
+    if (!pid) return;
+    recordProductView(pid);
+    const cur = currencyForCountry(p?.country ?? '');
+    fireEvent('ViewContent', {
+      content_ids: [pid],
+      content_type: 'product',
+      content_name: p?.name ?? '',
+      value: p?.price ?? 0,
+      currency: cur.code,
+    });
+  }, [advancedProduct?.id, dbProduct?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (advancedProduct) {
     return <div className="pt-2 pb-8 px-2 sm:px-4"><ProductTemplate product={advancedProduct} /></div>;

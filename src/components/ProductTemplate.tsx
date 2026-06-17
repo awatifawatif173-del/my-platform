@@ -5,6 +5,7 @@ import type { CheckoutLineItem } from './CheckoutSheet';
 import { formatFcfa } from '../lib/format';
 import { currencyForCountry } from '../lib/currency';
 import { resolveColorLabel } from '../lib/colorName';
+import { fireEvent } from '../lib/pixels';
 
 // The checkout sheet (and the animation library it pulls in) is only needed
 // once the shopper actually opens it — so it's code-split out of the initial
@@ -52,6 +53,9 @@ interface AnyProduct {
   description?: string;
   colors?: { name: string; hex: string }[];
   sizes?: string[];
+  /** Per-size SKU map (multi-SKU products) — overrides the product SKU when the
+   *  selected size has its own carrier/COD reference. */
+  sizeSkus?: Record<string, string>;
   upsells?: { label: string; quantity: number; price: number }[];
 }
 
@@ -81,6 +85,7 @@ interface NormalizedProduct {
   description: string;
   colors: { name: string; hex: string }[];
   sizes: string[];
+  sizeSkus: Record<string, string>;
   hasVariants: boolean;
   hasOffers: boolean;
   basePrice: number;
@@ -96,6 +101,7 @@ function normalize(product: AnyProduct | undefined): NormalizedProduct {
   const description = product?.description ?? '';
   const colors = Array.isArray(product?.colors) ? product!.colors : [];
   const sizes = Array.isArray(product?.sizes) ? product!.sizes : [];
+  const sizeSkus = (product?.sizeSkus && typeof product.sizeSkus === 'object') ? product.sizeSkus : {};
   const hasVariants = colors.length > 0 || sizes.length > 0;
 
   const main = product?.heroImage ?? product?.image ?? '';
@@ -162,6 +168,7 @@ function normalize(product: AnyProduct | undefined): NormalizedProduct {
     description,
     colors,
     sizes,
+    sizeSkus,
     hasVariants,
     hasOffers: offers.length > 0,
     basePrice,
@@ -257,6 +264,7 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
     setCheckoutMounted(true);
     setCheckoutOpen(true);
   }, []);
+  const fireAtcRef = useRef(false);
 
   const selectedOffer = data.hasOffers
     ? data.offers.find((o) => o.id === selectedOfferId) ?? data.offers[0]
@@ -275,11 +283,15 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
     selectedSize && `Taille: ${selectedSize}`,
   ].filter(Boolean).join(' · ');
 
+  // Multi-SKU: when the selected size carries its own SKU, it overrides the
+  // product-level SKU so the order syncs to the sheet with the right reference.
+  const resolvedSku = (selectedSize && data.sizeSkus[selectedSize]?.trim()) || data.sku;
+
   const lineItems: CheckoutLineItem[] = [
     {
       id: `${data.id}-${selectedOffer?.id ?? 'base'}`,
       productId: data.id || undefined,
-      sku: data.sku || undefined,
+      sku: resolvedSku || undefined,
       country: data.country || undefined,
       seller: data.seller || undefined,
       owner: (data as { owner?: string }).owner || undefined,
@@ -293,6 +305,26 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
       offer: selectedOffer?.title || undefined,
     },
   ];
+
+  // Fire AddToCart + InitiateCheckout to every pixel the moment the shopper
+  // commits to buy (opens the checkout). Re-reads fresh price/qty so the
+  // reported value always matches the selected offer/variant.
+  useEffect(() => {
+    if (!checkoutOpen) { fireAtcRef.current = false; return; }
+    if (fireAtcRef.current) return;
+    fireAtcRef.current = true;
+    const payload = {
+      content_ids: [data.id],
+      content_type: 'product',
+      content_name: data.name,
+      value: lineTotal,
+      currency: currency.code,
+      num_items: quantity,
+      contents: [{ id: data.id, quantity }],
+    };
+    fireEvent('AddToCart', payload);
+    fireEvent('InitiateCheckout', payload);
+  }, [checkoutOpen, data.id, data.name, lineTotal, currency.code, quantity]);
 
   return (
     <div className="bg-[#F9F6F0] rounded-[16px] p-0 font-sans text-[#3E2723] overflow-hidden w-full max-w-6xl mx-auto">
@@ -328,7 +360,10 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
                     src={src}
                     alt={`${data.name} — vue ${i + 1}`}
                     loading={i === 0 ? 'eager' : 'lazy'}
-                    decoding="async"
+                    // The first image is the LCP element — tell the browser to
+                    // fetch it first so the page paints as fast as possible.
+                    fetchPriority={i === 0 ? 'high' : 'low'}
+                    decoding={i === 0 ? 'sync' : 'async'}
                     className={[
                       'absolute inset-0 w-full h-full object-cover transition-opacity duration-400',
                       i === activeImage ? 'opacity-100' : 'opacity-0',
@@ -646,6 +681,14 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
                 font-size: 0.95rem;
                 line-height: 1.65;
                 word-break: break-word;
+              }
+              /* Long landing-page funnels can stack many tall images. Skip the
+                 rendering/layout work for the parts still far off-screen so the
+                 initial paint stays instant even on weak phones. */
+              .storefront-product-description > img,
+              .storefront-product-description > p:has(> img:only-child) {
+                content-visibility: auto;
+                contain-intrinsic-size: auto 600px;
               }
               /* Text/heading/list elements get horizontal padding so they don't touch the card edge.
                  Images explicitly opt out below to form a seamless landing-page funnel. */

@@ -154,8 +154,17 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA', currenc
     // Fire pixel events (Lead on submit, Purchase on confirm)
     // Pixel events report `currency` as the ISO code (Meta/TikTok expect that),
     // not the display symbol — keeps Ads Manager value/CPL accurate per market.
-    fireEvent('Lead', { value: total, currency: currencyCode });
-    fireEvent('Purchase', { value: total, currency: currencyCode, content_ids: items.map((i) => i.id), num_items: items.length });
+    const contents = items.map((i) => ({ id: i.productId ?? i.id, quantity: i.quantity * (i.packQuantity ?? 1) }));
+    const contentIds = items.map((i) => i.productId ?? i.id);
+    fireEvent('Lead', { value: total, currency: currencyCode, content_ids: contentIds, content_type: 'product' });
+    fireEvent('Purchase', {
+      value: total,
+      currency: currencyCode,
+      content_ids: contentIds,
+      content_type: 'product',
+      contents,
+      num_items: items.reduce((n, i) => n + i.quantity * (i.packQuantity ?? 1), 0),
+    });
     await new Promise((r) => setTimeout(r, 700));
     setSubmitting(false);
     setSuccess({ orderRef, total });
@@ -276,7 +285,7 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA', currenc
               </div>
 
               {/* Form */}
-              <form onSubmit={handleSubmit} className="space-y-3" noValidate>
+              <form onSubmit={handleSubmit} className="space-y-2.5" noValidate>
                 <Field
                   label="Nom complet"
                   ref={firstFieldRef}
@@ -393,7 +402,7 @@ const Field = forwardRef<HTMLInputElement, FieldProps>(function Field(
   const id = useId();
   return (
     <div>
-      <label htmlFor={id} className="block text-[11px] font-extrabold text-[#7A5C40] uppercase tracking-wider mb-1.5">
+      <label htmlFor={id} className="block text-[10px] font-extrabold text-[#7A5C40] uppercase tracking-wider mb-1">
         {label}
       </label>
       <input
@@ -407,10 +416,12 @@ const Field = forwardRef<HTMLInputElement, FieldProps>(function Field(
         onChange={(e) => onChange(e.target.value)}
         onBlur={onBlur}
         aria-invalid={!!error}
+        // Compact field sizing so the form stays tidy and controllable on
+        // phones (the browser's autofill suggestions no longer overflow).
         className={[
-          'w-full bg-white border rounded-xl px-3.5 py-3 text-[15px] text-[#2C1A0E] font-medium',
+          'w-full bg-white border rounded-lg px-3 py-2 text-[13.5px] text-[#2C1A0E] font-medium',
           'placeholder:text-[#7A5C40]/50 outline-none transition-all',
-          'focus:ring-4 focus:ring-[#FF9800]/15',
+          'focus:ring-2 focus:ring-[#FF9800]/20',
           error
             ? 'border-red-400 focus:border-red-500'
             : 'border-black/10 focus:border-[#FF9800]',

@@ -129,12 +129,11 @@ export function ThankYouOverlay({ orderRef, total, currency = 'FCFA', customerNa
         <motion.div
           className="text-[72px] sm:text-[96px] leading-none select-none"
           initial={{ x: '-120%', rotate: -25, opacity: 0 }}
-          animate={[
-            { x: '-120%', rotate: -25, opacity: 0 },
-            { x: '-10%', rotate: 15, opacity: 1 },
-            { x: '-15%', rotate: 10, opacity: 1 },
-            { x: '-120%', rotate: -25, opacity: 0 },
-          ]}
+          animate={{
+            x: ['-120%', '-10%', '-15%', '-120%'],
+            rotate: [-25, 15, 10, -25],
+            opacity: [0, 1, 1, 0],
+          }}
           transition={{ duration: 2.4, times: [0, 0.3, 0.6, 1], ease: 'easeInOut', delay: 0.1 }}
         >
           🤲
@@ -142,12 +141,11 @@ export function ThankYouOverlay({ orderRef, total, currency = 'FCFA', customerNa
         <motion.div
           className="text-[72px] sm:text-[96px] leading-none select-none scale-x-[-1]"
           initial={{ x: '120%', rotate: 25, opacity: 0 }}
-          animate={[
-            { x: '120%', rotate: 25, opacity: 0 },
-            { x: '10%', rotate: -15, opacity: 1 },
-            { x: '15%', rotate: -10, opacity: 1 },
-            { x: '120%', rotate: 25, opacity: 0 },
-          ]}
+          animate={{
+            x: ['120%', '10%', '15%', '120%'],
+            rotate: [25, -15, -10, 25],
+            opacity: [0, 1, 1, 0],
+          }}
           transition={{ duration: 2.4, times: [0, 0.3, 0.6, 1], ease: 'easeInOut', delay: 0.1 }}
         >
           🤲
