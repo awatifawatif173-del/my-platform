@@ -1,16 +1,14 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { motion } from 'motion/react';
-import { ArrowLeft, Truck, KeyRound, Loader2, Check, Eye, EyeOff, AlertTriangle, Trash2 } from 'lucide-react';
+import { Link, useParams, Navigate } from 'react-router-dom';
+import { ArrowLeft, KeyRound, Loader2, Check, Eye, EyeOff, AlertTriangle, Trash2 } from 'lucide-react';
 import { Card } from '../components/ui/Card';
 import { useLocale } from '../contexts/LocaleContext';
 import { SELLERS } from '../../lib/sellers';
+import { getCarrier } from '../../lib/carriers';
 import {
   fetchAppCredentials, upsertAppCredential, deleteAppCredential,
   type AppCredential,
 } from '../data/appsIntegrations';
-
-const APP_SLUG = 'cod_in_africa' as const;
 
 interface RowState {
   api_key: string;
@@ -24,21 +22,30 @@ interface RowState {
 
 const emptyRow = (): RowState => ({ api_key: '', api_secret: '', is_active: true, existing: false, show: false, saving: false, saved: false });
 
-export function CodInAfricaPage() {
+/**
+ * Generic credentials page for ANY shipping/COD carrier (cod_in_africa, codpay,
+ * shipcod, boxleo, codzos, ml_ship_africa, avolship). One API key/secret + active
+ * toggle per seller_tag (us/hamza). Drives the direct /api/cod-sync push.
+ */
+export function CarrierConfigPage() {
   const { t } = useLocale();
+  const { slug } = useParams<{ slug: string }>();
+  const provider = getCarrier(slug);
+
   const [loading, setLoading] = useState(true);
   const [tableMissing, setTableMissing] = useState(false);
-  // One editable row per seller_tag (us, hamza, …).
   const [rows, setRows] = useState<Record<string, RowState>>(() =>
     Object.fromEntries(SELLERS.map((s) => [s.id, emptyRow()])),
   );
 
   useEffect(() => {
+    if (!provider) return;
     let cancelled = false;
-    fetchAppCredentials(APP_SLUG).then((creds: AppCredential[]) => {
+    setLoading(true);
+    fetchAppCredentials(provider.slug).then((creds: AppCredential[]) => {
       if (cancelled) return;
-      setRows((prev) => {
-        const next = { ...prev };
+      setRows(() => {
+        const next: Record<string, RowState> = {};
         for (const s of SELLERS) {
           const found = creds.find((c) => c.seller_tag === s.id);
           next[s.id] = found
@@ -50,7 +57,11 @@ export function CodInAfricaPage() {
       setLoading(false);
     });
     return () => { cancelled = true; };
-  }, []);
+  }, [provider]);
+
+  if (!provider) return <Navigate to="/admin/apps" replace />;
+
+  const needsSecret = provider.needsSecret;
 
   function patch(sellerId: string, p: Partial<RowState>) {
     setRows((r) => ({ ...r, [sellerId]: { ...r[sellerId], ...p } }));
@@ -58,13 +69,13 @@ export function CodInAfricaPage() {
 
   async function save(sellerId: string) {
     const row = rows[sellerId];
-    if (!row.api_key.trim() || !row.api_secret.trim()) return;
+    if (!row.api_key.trim() || (needsSecret && !row.api_secret.trim())) return;
     patch(sellerId, { saving: true, saved: false });
     const res = await upsertAppCredential({
-      app_slug: APP_SLUG,
+      app_slug: provider!.slug,
       seller_tag: sellerId,
       api_key: row.api_key,
-      api_secret: row.api_secret,
+      api_secret: needsSecret ? row.api_secret : (row.api_secret || row.api_key),
       is_active: row.is_active,
     });
     if (res.error === 'TABLE_MISSING') setTableMissing(true);
@@ -73,10 +84,10 @@ export function CodInAfricaPage() {
   }
 
   async function remove(sellerId: string) {
-    const creds = await fetchAppCredentials(APP_SLUG);
+    const creds = await fetchAppCredentials(provider!.slug);
     const found = creds.find((c) => c.seller_tag === sellerId);
     if (found) await deleteAppCredential(found.id);
-    patch(sellerId, { ...emptyRow() });
+    patch(sellerId, emptyRow());
   }
 
   return (
@@ -85,20 +96,28 @@ export function CodInAfricaPage() {
         <ArrowLeft className="w-4 h-4" /> {t('apps.cod.back')}
       </Link>
 
-      {/* Header */}
       <div className="flex items-center gap-3">
-        <div className="w-12 h-12 rounded-2xl flex items-center justify-center shadow-sm" style={{ backgroundColor: '#0EA5E920', color: '#0EA5E9' }}>
-          <Truck className="w-6 h-6" />
+        <div className="w-12 h-12 rounded-2xl flex items-center justify-center text-2xl shadow-sm" style={{ backgroundColor: provider.color + '20', color: provider.color }}>
+          {provider.icon}
         </div>
         <div>
-          <h2 className="text-lg sm:text-xl font-extrabold text-[var(--admin-text)] tracking-tight">{t('apps.cod.title')}</h2>
-          <p className="text-xs text-[var(--admin-muted)] font-medium">{t('apps.cod.subtitle')}</p>
+          <h2 className="text-lg sm:text-xl font-extrabold text-[var(--admin-text)] tracking-tight">{provider.name}</h2>
+          <p className="text-xs text-[var(--admin-muted)] font-medium">{t('apps.carrier.subtitle')}</p>
         </div>
       </div>
 
-      <Card className="bg-gradient-to-br from-[#0EA5E9]/8 to-transparent border-[#0EA5E9]/20">
-        <p className="text-sm text-[var(--admin-text-soft)] leading-relaxed">{t('apps.cod.desc')}</p>
+      <Card className="border-[color:var(--admin-border)]" style={{ background: `linear-gradient(135deg, ${provider.color}14, transparent)` }}>
+        <p className="text-sm text-[var(--admin-text-soft)] leading-relaxed">
+          {t('apps.carrier.desc')} {provider.hint ? <span className="text-[var(--admin-muted)]">· {provider.hint}</span> : null}
+        </p>
       </Card>
+
+      {provider.todo && (
+        <div className="flex items-start gap-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 p-3.5 text-xs text-amber-700 font-medium">
+          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+          <span>{t('apps.carrier.todo')}</span>
+        </div>
+      )}
 
       {tableMissing && (
         <div className="flex items-start gap-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 p-3.5 text-xs text-amber-700 font-medium">
@@ -122,9 +141,7 @@ export function CodInAfricaPage() {
                   <div className="flex items-center gap-2.5 min-w-0">
                     <span className="text-xl leading-none">{s.emoji}</span>
                     <div className="min-w-0">
-                      <h3 className="font-extrabold text-sm text-[var(--admin-text)] truncate">
-                        {t('apps.cod.seller')} · {s.label}
-                      </h3>
+                      <h3 className="font-extrabold text-sm text-[var(--admin-text)] truncate">{t('apps.cod.seller')} · {s.label}</h3>
                       <p className="text-[10px] font-mono text-[var(--admin-muted)]">seller_tag: {s.id}</p>
                     </div>
                   </div>
@@ -141,57 +158,57 @@ export function CodInAfricaPage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className={needsSecret ? 'grid grid-cols-1 sm:grid-cols-2 gap-3' : 'grid grid-cols-1 gap-3'}>
                   <label className="block">
-                    <span className="block text-[11px] font-extrabold uppercase tracking-wider text-[var(--admin-muted)] mb-1.5">{t('apps.cod.apiKey')}</span>
+                    <span className="block text-[11px] font-extrabold uppercase tracking-wider text-[var(--admin-muted)] mb-1.5">{needsSecret ? t('apps.cod.apiKey') : t('apps.carrier.apiToken')}</span>
                     <div className="relative">
                       <KeyRound className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--admin-muted)]" />
                       <input
                         type="text"
                         value={row.api_key}
                         onChange={(e) => patch(s.id, { api_key: e.target.value, saved: false })}
-                        placeholder="API Key"
+                        placeholder={needsSecret ? 'API Key' : 'api_token'}
                         className="admin-input pl-8 font-mono text-xs"
                         autoComplete="off"
                       />
                     </div>
                   </label>
-                  <label className="block">
-                    <span className="block text-[11px] font-extrabold uppercase tracking-wider text-[var(--admin-muted)] mb-1.5">{t('apps.cod.apiSecret')}</span>
-                    <div className="relative">
-                      <input
-                        type={row.show ? 'text' : 'password'}
-                        value={row.api_secret}
-                        onChange={(e) => patch(s.id, { api_secret: e.target.value, saved: false })}
-                        placeholder="API Secret"
-                        className="admin-input pr-9 font-mono text-xs"
-                        autoComplete="off"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => patch(s.id, { show: !row.show })}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--admin-muted)] hover:text-[var(--admin-text)]"
-                        aria-label={row.show ? 'Hide' : 'Show'}
-                      >
-                        {row.show ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                      </button>
-                    </div>
-                  </label>
+                  {needsSecret && (
+                    <label className="block">
+                      <span className="block text-[11px] font-extrabold uppercase tracking-wider text-[var(--admin-muted)] mb-1.5">{t('apps.cod.apiSecret')}</span>
+                      <div className="relative">
+                        <input
+                          type={row.show ? 'text' : 'password'}
+                          value={row.api_secret}
+                          onChange={(e) => patch(s.id, { api_secret: e.target.value, saved: false })}
+                          placeholder="API Secret"
+                          className="admin-input pr-9 font-mono text-xs"
+                          autoComplete="off"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => patch(s.id, { show: !row.show })}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--admin-muted)] hover:text-[var(--admin-text)]"
+                          aria-label={row.show ? 'Hide' : 'Show'}
+                        >
+                          {row.show ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                        </button>
+                      </div>
+                    </label>
+                  )}
                 </div>
 
                 <div className="flex items-center justify-between gap-2 pt-1">
                   {row.existing ? (
-                    <button
-                      onClick={() => remove(s.id)}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-red-600 bg-red-500/10 hover:bg-red-500/20 transition"
-                    >
+                    <button onClick={() => remove(s.id)} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-red-600 bg-red-500/10 hover:bg-red-500/20 transition">
                       <Trash2 className="w-3.5 h-3.5" /> {t('apps.cod.delete')}
                     </button>
                   ) : <span />}
                   <button
                     onClick={() => save(s.id)}
-                    disabled={row.saving || !row.api_key.trim() || !row.api_secret.trim()}
-                    className="inline-flex items-center gap-2 px-5 py-2 rounded-xl text-sm font-extrabold bg-gradient-to-br from-[#0EA5E9] to-[#0284C7] text-white shadow-md shadow-[#0EA5E9]/30 hover:opacity-90 disabled:opacity-50 active:scale-95 transition"
+                    disabled={row.saving || !row.api_key.trim() || (needsSecret && !row.api_secret.trim())}
+                    className="inline-flex items-center gap-2 px-5 py-2 rounded-xl text-sm font-extrabold text-white shadow-md hover:opacity-90 disabled:opacity-50 active:scale-95 transition"
+                    style={{ background: `linear-gradient(135deg, ${provider.color}, ${provider.color}cc)` }}
                   >
                     {row.saving ? <Loader2 className="w-4 h-4 animate-spin" /> : row.saved ? <Check className="w-4 h-4" /> : <KeyRound className="w-4 h-4" />}
                     {row.saving ? t('apps.cod.saving') : row.saved ? t('apps.cod.saved') : t('apps.cod.save')}
@@ -203,12 +220,7 @@ export function CodInAfricaPage() {
         </div>
       )}
 
-      <motion.p
-        initial={{ opacity: 0 }} animate={{ opacity: 1 }}
-        className="text-[11px] text-[var(--admin-muted)] leading-relaxed"
-      >
-        🔒 {t('apps.cod.security')}
-      </motion.p>
+      <p className="text-[11px] text-[var(--admin-muted)] leading-relaxed">🔒 {t('apps.cod.security')}</p>
     </div>
   );
 }

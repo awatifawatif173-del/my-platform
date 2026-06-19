@@ -28,6 +28,7 @@ import type { ExportColumn } from '../lib/export';
 import { COUNTRIES } from '../../lib/countries';
 import { flagEmoji } from '../../lib/flags';
 import { SELLERS, DEFAULT_SELLER } from '../../lib/sellers';
+import { CARRIERS, DEFAULT_CARRIER } from '../../lib/carriers';
 import { FilterSelect, type FilterOption } from '../components/FilterBar';
 
 const PRODUCT_EXPORT_COLUMNS: ExportColumn<Product>[] = [
@@ -66,6 +67,8 @@ interface ProductFormData {
   sku: string;
   /** Internal product reference (e.g. "B17") — searchable, mirrors Drive/Sheets. */
   matricule: string;
+  /** Carrier slug that fulfils this product's orders (cod_in_africa, codpay…). */
+  carrier: string;
   country: string;
   seller: string;
   /** Workspace owner (ismail/simo/younes). Default = currently-logged-in user. */
@@ -121,7 +124,7 @@ function readFileAsBase64(file: File): Promise<string> {
 }
 
 const emptyForm = (defaultOwner = 'ismail'): ProductFormData => ({
-  name: '', description: '', price: '', original_price: '', sku: '', matricule: '', country: '', seller: DEFAULT_SELLER,
+  name: '', description: '', price: '', original_price: '', sku: '', matricule: '', carrier: DEFAULT_CARRIER, country: '', seller: DEFAULT_SELLER,
   owner: defaultOwner,
   status: 'active', type: 'physical', image: '', images: [],
   seo_title: '', seo_desc: '', seo_slug: '',
@@ -624,6 +627,7 @@ function ProductModal({
         original_price: String(i.original_price ?? ''),
         sku: i.sku ?? '',
         matricule: i.matricule ?? '',
+        carrier: i.carrier || DEFAULT_CARRIER,
         country: i.country ?? '',
         seller: i.seller ?? DEFAULT_SELLER,
         owner: (i.owner ?? 'ismail').toLowerCase(),
@@ -751,6 +755,7 @@ function ProductModal({
         type: form.type,
         sku: form.sku,
         matricule: form.matricule.trim(),
+        carrier: form.carrier,
         country: form.country,
         seller: form.seller,
         owner: form.owner,
@@ -1046,6 +1051,21 @@ function ProductModal({
                       </p>
                     </Field>
                   </div>
+
+                  <Field label={t('products.modal.carrier')}>
+                    <select
+                      value={form.carrier || DEFAULT_CARRIER}
+                      onChange={(e) => set('carrier', e.target.value)}
+                      className="admin-input"
+                    >
+                      {CARRIERS.map((c) => (
+                        <option key={c.slug} value={c.slug}>{c.icon} {c.name}</option>
+                      ))}
+                    </select>
+                    <p className="text-[10px] text-[var(--admin-muted)] mt-1">
+                      {t('products.modal.carrierHint')}
+                    </p>
+                  </Field>
 
                   <Field label={`${t('products.modal.photos')}${form.images.length > 0 ? ` (${form.images.length}/5)` : ''}`}>
                     {(form.images.length > 0 || imageUploading) ? (

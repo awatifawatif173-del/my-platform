@@ -19,6 +19,8 @@ export interface CheckoutLineItem {
   country?: string;
   /** Seller account set on the product → forwarded in the Google Sheet sync. */
   seller?: string;
+  /** Carrier slug that fulfils this product → drives the direct COD sync. */
+  carrier?: string;
   /** Admin workspace owner — written on the order so it lands in the right
    *  seller's dashboard. */
   owner?: string;

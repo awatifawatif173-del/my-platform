@@ -1,17 +1,17 @@
 /**
  * /api/cod-sync — Vercel serverless function.
  *
- * Direct server-to-server order push to COD in Africa, replacing the Google
- * Sheets relay. Called fire-and-forget by the checkout right after the order is
- * saved, so it can NEVER block or roll back the shopper's checkout.
+ * Direct server-to-server order push to ANY configured COD/shipping carrier,
+ * replacing the Google Sheets relay. Called fire-and-forget by the checkout
+ * right after the order is saved, so it can NEVER block or roll back checkout.
  *
  * Flow:
- *   1. Resolve the order's seller_tag (fallback 'us').
- *   2. Look up an ACTIVE apps_integrations row for app_slug='cod_in_africa' +
- *      that seller_tag (read server-side with the service-role key — the secret
- *      never touches the browser). No active row → skip gracefully.
- *   3. Build the COD in Africa endpoint + payload and POST it.
- *   4. Log seller_tag / orderId / HTTP status. Any failure is swallowed.
+ *   1. Resolve the order's carrier (provider slug) + seller_tag (fallback 'us').
+ *   2. Look up an ACTIVE apps_integrations row for (provider, seller_tag) — then
+ *      (provider, 'us') as a fallback — read server-side with the service-role
+ *      key, so the secret never touches the browser. No row → skip gracefully.
+ *   3. Build the carrier-specific endpoint + payload (per the adapter) and POST.
+ *   4. Log provider / seller_tag / orderId / HTTP status. Failures are swallowed.
  *
  * Server env (Vercel → Settings → Environment Variables):
  *   • SUPABASE_URL                (or VITE_SUPABASE_URL)
@@ -35,14 +35,26 @@ interface VercelResponse {
   end(): void;
 }
 
-const APP_SLUG = 'cod_in_africa';
-const COD_ENDPOINT = 'https://api.codinafrica.com/api/orders/apicreate';
-// Browser-like UA so the carrier's WAF doesn't reject a "headless" request.
+// Browser-like UA so a carrier WAF doesn't reject a "headless" request.
 const USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
 
+type ProviderKind = 'apicreate' | 'codzos' | 'unknown';
+interface ProviderDef { kind: ProviderKind; endpoint: string; countryInQuery?: boolean }
+
+// Server-side mirror of src/lib/carriers.ts (kept tiny & in sync).
+const PROVIDERS: Record<string, ProviderDef> = {
+  cod_in_africa: { kind: 'apicreate', endpoint: 'https://api.codinafrica.com/api/orders/apicreate', countryInQuery: false },
+  ml_ship_africa: { kind: 'apicreate', endpoint: 'https://api.mlshipafrica.app/api/orders/apicreate', countryInQuery: false },
+  codpay: { kind: 'apicreate', endpoint: 'https://api.codpay.net/api/orders/apicreate', countryInQuery: true },
+  shipcod: { kind: 'apicreate', endpoint: 'https://api.shipcod.delivery/api/orders/apicreate', countryInQuery: true },
+  boxleo: { kind: 'apicreate', endpoint: 'https://boxleo-backend-nml82.ondigitalocean.app/api/orders/apicreate', countryInQuery: true },
+  codzos: { kind: 'codzos', endpoint: 'https://codzoss.app/api/v1/orders-create' },
+  avolship: { kind: 'unknown', endpoint: '' },
+};
+
 interface InternalItem {
-  name?: string; code?: string; productId?: string; sku?: string;
+  name?: string; code?: string; productId?: string; sku?: string; variant?: string;
   quantity?: number; qty?: number; price?: number; totalPrice?: number;
 }
 interface InternalOrder {
@@ -53,11 +65,13 @@ interface InternalOrder {
   cityAddress?: string; city?: string; address?: string;
   totalPrice?: number; total?: number;
   storeName?: string;
+  note?: string;
   quantity?: number;
   productId?: string;
   items?: InternalItem[];
 }
 interface CodSyncBody {
+  provider?: string;
   sellerTag?: string;
   order: InternalOrder;
 }
@@ -86,40 +100,72 @@ async function readJsonBody(req: VercelRequest): Promise<unknown> {
   });
 }
 
-/** Strict mapping: our internal order → the exact COD in Africa payload. */
-function buildCodPayload(o: InternalOrder) {
-  const orderId = o.id || o.orderId || '';
+function normalizedItems(o: InternalOrder, total: number) {
+  const raw = Array.isArray(o.items) && o.items.length > 0 ? o.items : null;
+  if (!raw) {
+    const ref = o.productId || 'SKU';
+    return [{ name: ref, code: ref, sku: ref, variant: '', quantity: num(o.quantity, 1), price: total }];
+  }
+  return raw.map((it) => {
+    const ref = it.code || it.productId || it.sku || it.name || 'SKU';
+    return {
+      name: it.name || ref,
+      code: ref,
+      sku: it.sku || ref,
+      variant: it.variant || '',
+      quantity: num(it.quantity ?? it.qty, 1),
+      price: num(it.price ?? it.totalPrice, total),
+    };
+  });
+}
+
+/** The `…/apicreate?key=&secret=&source=SHEET` family (COD in Africa, CodPay, ShipCOD, Boxleo, ML Ship Africa). */
+function buildApiCreate(def: ProviderDef, cred: Cred, o: InternalOrder) {
   const total = num(o.totalPrice ?? o.total);
-  const storeName = o.storeName || 'Cauri Shop';
-  const rawItems = Array.isArray(o.items) && o.items.length > 0 ? o.items : null;
-  const items = rawItems
-    ? rawItems.map((it) => {
-        const ref = it.code || it.productId || it.sku || it.name || 'SKU';
-        return {
-          name: it.name || ref,
-          code: ref,
-          quantity: num(it.quantity ?? it.qty, 1),
-          price: num(it.price ?? it.totalPrice, total),
-        };
-      })
-    : [{
-        name: o.productId || 'SKU',
-        code: o.productId || 'SKU',
-        quantity: num(o.quantity, 1),
-        price: total,
-      }];
-  return {
-    orderId,
+  const country = o.countryCode || o.country || 'GA';
+  const items = normalizedItems(o, total);
+  let url = `${def.endpoint}?key=${encodeURIComponent(cred.api_key)}&secret=${encodeURIComponent(cred.api_secret)}&source=SHEET`;
+  if (def.countryInQuery) url += `&country=${encodeURIComponent(country)}`;
+  const body = {
+    orderId: o.id || o.orderId || '',
     fullName: o.customerName || o.fullName || '',
     phone: o.phone || '',
-    country: o.countryCode || o.country || 'GA',
+    country,
     city: o.cityAddress || o.city || '',
     address: o.cityAddress || o.address || '',
     total,
-    storeName,
-    items,
+    storeName: o.storeName || 'Cauri Shop',
+    items: items.map((it) => ({ name: it.name, sku: it.sku, code: it.code, quantity: it.quantity, price: it.price })),
   };
+  return { url, headers: jsonHeaders(), body };
 }
+
+/** CodZoss — POST /api/v1/orders-create, api_token in the body, single product. */
+function buildCodzos(def: ProviderDef, cred: Cred, o: InternalOrder) {
+  const total = num(o.totalPrice ?? o.total);
+  const items = normalizedItems(o, total);
+  const first = items[0];
+  const body: Record<string, unknown> = {
+    api_token: cred.api_key, // CodZoss uses the single key as api_token
+    recipient: o.customerName || o.fullName || '',
+    phone: o.phone || '',
+    address: o.cityAddress || o.address || o.city || '',
+    product_qt: first.quantity,
+    product: first.code,
+    amount: total,
+    country: o.countryCode || o.country || 'TZ',
+    city: o.cityAddress || o.city || '',
+  };
+  if (first.variant) body.variant = first.variant;
+  if (o.note) body.note = o.note;
+  return { url: def.endpoint, headers: jsonHeaders(), body };
+}
+
+function jsonHeaders() {
+  return { 'Content-Type': 'application/json', 'Accept': 'application/json', 'User-Agent': USER_AGENT };
+}
+
+interface Cred { api_key: string; api_secret: string }
 
 function serverSupabase() {
   const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
@@ -129,6 +175,28 @@ function serverSupabase() {
     process.env.VITE_SUPABASE_ANON_KEY || '';
   if (!url || !key) return null;
   return createClient(url, key, { auth: { persistSession: false } });
+}
+
+type SupabaseClientT = NonNullable<ReturnType<typeof serverSupabase>>;
+
+/** Active credential for (provider, sellerTag), falling back to (provider, 'us'). */
+async function lookupCredential(
+  supabase: SupabaseClientT,
+  appSlug: string,
+  sellerTag: string,
+): Promise<Cred | null> {
+  const tags = sellerTag === 'us' ? ['us'] : [sellerTag, 'us'];
+  for (const tag of tags) {
+    const { data, error } = await supabase
+      .from('apps_integrations')
+      .select('api_key, api_secret')
+      .eq('app_slug', appSlug)
+      .eq('seller_tag', tag)
+      .eq('is_active', true)
+      .maybeSingle();
+    if (!error && data && (data as Cred).api_key) return data as Cred;
+  }
+  return null;
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
@@ -143,72 +211,60 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   catch { res.status(400).json({ ok: false, message: 'Invalid JSON body' }); return; }
   if (!isBody(parsed)) { res.status(400).json({ ok: false, message: 'Body must include { order }' }); return; }
 
-  // 1) Seller routing — explicit tag, else the order's seller, else 'us'.
+  const provider = (parsed.provider || 'cod_in_africa').trim().toLowerCase();
   const sellerTag = (parsed.sellerTag || '').trim().toLowerCase() || 'us';
   const orderId = parsed.order.id || parsed.order.orderId || '(no-id)';
 
+  const def = PROVIDERS[provider];
+  if (!def) {
+    console.warn('[cod-sync] unknown provider; skipping', { provider, orderId });
+    res.status(200).json({ ok: true, skipped: true, reason: 'unknown_provider', provider });
+    return;
+  }
+  if (def.kind === 'unknown' || !def.endpoint) {
+    console.warn('[cod-sync] provider endpoint not wired yet; skipping', { provider, orderId });
+    res.status(200).json({ ok: true, skipped: true, reason: 'provider_not_wired', provider });
+    return;
+  }
+
   const supabase = serverSupabase();
   if (!supabase) {
-    // Not configured on the server — never an error for the shopper.
-    console.warn('[cod-sync] Supabase env not configured; skipping', { sellerTag, orderId });
+    console.warn('[cod-sync] Supabase env not configured; skipping', { provider, sellerTag, orderId });
     res.status(200).json({ ok: true, skipped: true, reason: 'supabase_env_missing' });
     return;
   }
 
-  // 2) Credentials discovery.
-  let cred: { api_key: string; api_secret: string } | null = null;
+  let cred: Cred | null = null;
   try {
-    const { data, error } = await supabase
-      .from('apps_integrations')
-      .select('api_key, api_secret')
-      .eq('app_slug', APP_SLUG)
-      .eq('seller_tag', sellerTag)
-      .eq('is_active', true)
-      .maybeSingle();
-    if (error) throw error;
-    cred = data as { api_key: string; api_secret: string } | null;
+    cred = await lookupCredential(supabase, provider, sellerTag);
   } catch (err) {
-    console.error('[cod-sync] credential lookup failed', { sellerTag, orderId, err: String(err) });
+    console.error('[cod-sync] credential lookup failed', { provider, sellerTag, orderId, err: String(err) });
     res.status(200).json({ ok: true, skipped: true, reason: 'lookup_failed' });
     return;
   }
-
-  if (!cred || !cred.api_key || !cred.api_secret) {
-    console.log('[cod-sync] no active credentials; skipping', { sellerTag, orderId });
-    res.status(200).json({ ok: true, skipped: true, reason: 'no_active_credentials', sellerTag });
+  if (!cred) {
+    console.log('[cod-sync] no active credentials; skipping', { provider, sellerTag, orderId });
+    res.status(200).json({ ok: true, skipped: true, reason: 'no_active_credentials', provider, sellerTag });
     return;
   }
 
-  // 3) Dynamic URL + payload.
-  const url = `${COD_ENDPOINT}?key=${encodeURIComponent(cred.api_key)}&secret=${encodeURIComponent(cred.api_secret)}&source=SHEET`;
-  const payload = buildCodPayload(parsed.order);
+  // Build the carrier-specific request.
+  const req2 = def.kind === 'codzos'
+    ? buildCodzos(def, cred, parsed.order)
+    : buildApiCreate(def, cred, parsed.order);
 
-  // 4) Network execution + robust logging. Failures never block checkout.
   try {
-    const resp = await fetch(url, {
+    const resp = await fetch(req2.url, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-        'User-Agent': USER_AGENT,
-      },
-      body: JSON.stringify(payload),
+      headers: req2.headers,
+      body: JSON.stringify(req2.body),
     });
-    const status = resp.status;
     let responseText = '';
     try { responseText = (await resp.text()).slice(0, 500); } catch { /* ignore */ }
-    console.log('[cod-sync] pushed', { sellerTag, orderId, status, ok: resp.ok });
-    res.status(200).json({
-      ok: resp.ok,
-      sellerTag,
-      orderId,
-      httpStatus: status,
-      response: responseText,
-    });
+    console.log('[cod-sync] pushed', { provider, sellerTag, orderId, status: resp.status, ok: resp.ok });
+    res.status(200).json({ ok: resp.ok, provider, sellerTag, orderId, httpStatus: resp.status, response: responseText });
   } catch (err) {
-    console.error('[cod-sync] network error', { sellerTag, orderId, err: String(err) });
-    // Still 200 to the caller — fulfillment retries are out of band; we must
-    // never surface this to the shopper.
-    res.status(200).json({ ok: false, sellerTag, orderId, error: String(err) });
+    console.error('[cod-sync] network error', { provider, sellerTag, orderId, err: String(err) });
+    res.status(200).json({ ok: false, provider, sellerTag, orderId, error: String(err) });
   }
 }

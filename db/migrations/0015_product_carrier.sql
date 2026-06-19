@@ -1,0 +1,12 @@
+-- ─────────────────────────────────────────────────────────────────────────
+-- 0015 — Per-product carrier routing.
+--
+-- Each product picks WHICH shipping/COD platform fulfills it (cod_in_africa,
+-- codpay, shipcod, boxleo, codzos, ml_ship_africa, avolship). The checkout
+-- pushes the order to that carrier's API using the credentials configured in
+-- the Apps hub (apps_integrations), routed by the order's seller_tag.
+--
+-- NULL/empty → 'cod_in_africa' (the existing default) so nothing changes for
+-- products that haven't been touched. Safe + idempotent.
+-- ─────────────────────────────────────────────────────────────────────────
+alter table products add column if not exists carrier text;

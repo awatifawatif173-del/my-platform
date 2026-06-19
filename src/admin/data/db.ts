@@ -47,6 +47,7 @@ interface ProductRow {
   seller: string | null;
   owner: string | null;
   matricule: string | null;
+  carrier: string | null;
   created_at: string;
 }
 
@@ -81,6 +82,8 @@ export interface Product {
   owner: string;
   /** Internal product reference (e.g. "B17") — searchable, mirrors Drive/Sheets. */
   matricule: string;
+  /** Carrier slug that fulfils this product's orders (cod_in_africa, codpay…). */
+  carrier: string;
 }
 
 // ──────────────────────────────────────────────────────────────
@@ -128,6 +131,7 @@ function rowToProduct(r: ProductRow): Product {
     // Legacy rows (owner null/missing) belong to the default workspace 'ismail'.
     owner: r.owner ?? 'ismail',
     matricule: r.matricule ?? '',
+    carrier: r.carrier ?? '',
   };
 }
 
@@ -488,7 +492,7 @@ async function writeProduct(payload: Record<string, unknown>, id?: string): Prom
     if (col && col in body) { delete body[col]; continue; }
     // Column name not parseable — drop known-optional new columns and retry.
     let dropped = false;
-    for (const c of ['country', 'seller', 'images', 'owner', 'matricule', 'size_skus']) if (c in body) { delete body[c]; dropped = true; }
+    for (const c of ['country', 'seller', 'images', 'owner', 'matricule', 'size_skus', 'carrier']) if (c in body) { delete body[c]; dropped = true; }
     if (!dropped) { console.error('[db] writeProduct (unresolved column)', error); return; }
   }
   console.error('[db] writeProduct: too many missing columns');
