@@ -5,6 +5,7 @@ import { formatFcfa } from '../lib/format';
 import { ThankYouOverlay } from './ThankYouOverlay';
 import { insertOrder, insertLead } from '../admin/data/db';
 import { syncOrderToSheet } from '../lib/sheetSync';
+import { syncOrderToCarrier } from '../lib/codSync';
 import { fireEvent } from '../lib/pixels';
 import { recordConversion } from '../lib/views';
 
@@ -149,6 +150,9 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA', currenc
     // Push the order into the merchant's Google Sheet (decoupled, non-blocking,
     // no-op until VITE_SHEET_WEBHOOK_URL is set — never affects order saving).
     syncOrderToSheet({ orderRef, fullName: form.fullName, phone: form.phone, addressCity: form.addressCity, items, currency: currencyCode });
+    // Native direct carrier sync (COD in Africa). Server-side, per-seller creds,
+    // skips silently when not configured. Also fully decoupled from saving.
+    syncOrderToCarrier({ orderRef, fullName: form.fullName, phone: form.phone, addressCity: form.addressCity, items });
     // Attribute this purchase to its product page(s) for the conversion rate.
     recordConversion(items.map((it) => it.productId));
     // Fire pixel events (Lead on submit, Purchase on confirm)

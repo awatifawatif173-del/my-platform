@@ -1,0 +1,60 @@
+/**
+ * Direct carrier sync (COD in Africa) — the native replacement for the Google
+ * Sheets relay. Posts each placed order to our /api/cod-sync serverless function
+ * which looks up the seller's credentials and forwards it to the carrier.
+ *
+ * SAFETY: identical contract to sheetSync — runs AFTER the order is saved,
+ * fire-and-forget, never throws, and can never block or break checkout. If the
+ * server has no credentials for the seller it simply skips.
+ */
+import type { CheckoutLineItem } from '../components/CheckoutSheet';
+import { countryCodeFromPhone } from './sheetSync';
+
+const env = (import.meta as { env?: Record<string, string> }).env ?? {};
+const STORE_NAME = env.VITE_SHEET_STORE_NAME || 'Cauri Shop';
+
+export interface CarrierOrderInput {
+  orderRef: string;
+  fullName: string;
+  phone: string;
+  /** The single "Adresse & Ville" checkout field. */
+  addressCity: string;
+  items: CheckoutLineItem[];
+}
+
+/** Push one order to the carrier via the serverless sync. Fire-and-forget. */
+export function syncOrderToCarrier(o: CarrierOrderInput): void {
+  try {
+    const first = o.items[0];
+    const sellerTag = (first?.seller || 'us').toLowerCase();
+    // City = last comma segment; address = the full field (carrier wants both).
+    const city = o.addressCity.split(',').pop()?.trim() || o.addressCity.trim();
+    const total = o.items.reduce((s, it) => s + it.unitPrice * it.quantity, 0);
+    const countryCode = first?.country || countryCodeFromPhone(o.phone) || '';
+
+    const order = {
+      id: o.orderRef,
+      customerName: o.fullName.trim(),
+      phone: o.phone.trim(),
+      countryCode,
+      city,
+      address: o.addressCity.trim(),
+      total,
+      storeName: STORE_NAME,
+      items: o.items.map((it) => ({
+        sku: it.sku || '',
+        quantity: it.quantity * (it.packQuantity ?? 1),
+        price: Math.round(it.unitPrice * it.quantity),
+      })),
+    };
+
+    void fetch('/api/cod-sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sellerTag, order }),
+      keepalive: true,
+    }).catch(() => {});
+  } catch {
+    /* never break checkout */
+  }
+}

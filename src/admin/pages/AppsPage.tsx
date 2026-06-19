@@ -5,6 +5,7 @@ import { Boxes, Check, Plus, Search, Settings as SettingsIcon, Globe } from 'luc
 import { Card } from '../components/ui/Card';
 import { useLocale } from '../contexts/LocaleContext';
 import { fetchIntegrations, type IntegrationProvider } from '../data/integrations';
+import { fetchAppCredentials } from '../data/appsIntegrations';
 
 interface AppDef {
   id: string;
@@ -20,6 +21,7 @@ interface AppDef {
 
 const APPS: AppDef[] = [
   { id: 'markets', to: '/admin/apps/markets', name: 'Markets & Geo-blocking', category: 'core', description: 'Activer/désactiver les pays autorisés à accéder à votre store.', icon: '🌍', color: '#FF9800' },
+  { id: 'cod_in_africa', to: '/admin/apps/cod-in-africa', name: 'COD in Africa', category: 'shipping', description: 'Synchronisation directe des commandes vers le transporteur (sans Google Sheets).', icon: '🚚', color: '#0EA5E9' },
   { id: 'meta_pixel',     provider: 'meta_pixel',     name: 'Meta Pixel',         category: 'pixels',       description: 'Suivi Facebook & Instagram + Conversions API.',  logoUrl: 'https://cdn.simpleicons.org/meta/1877F2',          color: '#1877F2' },
   { id: 'tiktok_pixel',   provider: 'tiktok_pixel',   name: 'TikTok Pixel',       category: 'pixels',       description: 'Pixel TikTok Ads + Events API.',                 logoUrl: 'https://cdn.simpleicons.org/tiktok/000000',        color: '#000000' },
   { id: 'snapchat_pixel', provider: 'snapchat_pixel', name: 'Snapchat Pixel',     category: 'pixels',       description: 'Suivi Snapchat Ads.',                            logoUrl: 'https://cdn.simpleicons.org/snapchat/FFFC00',      color: '#FFFC00' },
@@ -33,16 +35,21 @@ export function AppsPage() {
   const [category, setCategory] = useState<AppDef['category'] | 'all'>('all');
   const [query, setQuery] = useState('');
   const [enabledProviders, setEnabledProviders] = useState<Set<string>>(new Set());
+  const [codActive, setCodActive] = useState(false);
 
   useEffect(() => {
     fetchIntegrations().then((list) => {
       setEnabledProviders(new Set(list.filter((i) => i.enabled).map((i) => i.provider)));
+    });
+    fetchAppCredentials('cod_in_africa').then((creds) => {
+      setCodActive(creds.some((c) => c.is_active && c.api_key && c.api_secret));
     });
   }, []);
 
   const CATEGORIES: { code: AppDef['category'] | 'all'; label: string }[] = [
     { code: 'all', label: 'Tout' },
     { code: 'core', label: 'Core' },
+    { code: 'shipping', label: 'Livraison' },
     { code: 'pixels', label: 'Pixels & Tracking' },
     { code: 'messaging', label: 'Messagerie' },
     { code: 'productivity', label: 'Productivité' },
@@ -54,7 +61,7 @@ export function AppsPage() {
     return true;
   });
 
-  const connectedCount = enabledProviders.size + 1; // +1 for Markets which is always present
+  const connectedCount = enabledProviders.size + 1 + (codActive ? 1 : 0); // +1 = Markets (always present)
 
   return (
     <div className="space-y-5">
@@ -100,7 +107,9 @@ export function AppsPage() {
       {/* Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {filtered.map((app, i) => {
-          const isConnected = app.id === 'markets' || (app.provider ? enabledProviders.has(app.provider) : false);
+          const isConnected = app.id === 'markets'
+            || (app.id === 'cod_in_africa' && codActive)
+            || (app.provider ? enabledProviders.has(app.provider) : false);
           const target = app.to ?? (app.provider ? `/admin/apps/integration/${app.provider}` : '#');
           return (
             <motion.div
