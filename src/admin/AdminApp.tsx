@@ -15,6 +15,7 @@ import { AppsPage } from './pages/AppsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { MarketsPage } from './pages/MarketsPage';
 import { IntegrationConfigPage } from './pages/IntegrationConfigPage';
+import { CodInAfricaPage } from './pages/CodInAfricaPage';
 import { StorePage } from './pages/StorePage';
 
 function RequireAuth({ children }: { children: ReactNode }) {
@@ -65,6 +66,7 @@ export default function AdminApp() {
                 <Route path="customers" element={<CustomersPage />} />
                 <Route path="apps" element={<AppsPage />} />
                 <Route path="apps/markets" element={<MarketsPage />} />
+                <Route path="apps/cod-in-africa" element={<CodInAfricaPage />} />
                 <Route path="apps/integration/:provider" element={<IntegrationConfigPage />} />
               <Route path="apps/store" element={<StorePage />} />
                 <Route path="settings" element={<SettingsPage />} />
