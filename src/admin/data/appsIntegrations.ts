@@ -12,8 +12,8 @@
  */
 import { supabase } from '../../lib/supabase';
 
-/** Known native app slugs. Extend as new carriers/tools are added. */
-export type AppSlug = 'cod_in_africa';
+/** Native app slug (a carrier slug from src/lib/carriers.ts). */
+export type AppSlug = string;
 
 export interface AppCredential {
   id: string;
@@ -98,4 +98,22 @@ export async function setAppCredentialActive(id: string, isActive: boolean): Pro
 export async function deleteAppCredential(id: string): Promise<void> {
   const { error } = await supabase.from('apps_integrations').delete().eq('id', id);
   if (error) console.error('[appsIntegrations] delete', error);
+}
+
+/** Set of app_slugs that have at least one active, fully-filled credential.
+ *  Drives the "Active" badges on the Apps hub. Empty on a missing table. */
+export async function fetchActiveAppSlugs(): Promise<Set<string>> {
+  const { data, error } = await supabase
+    .from('apps_integrations')
+    .select('app_slug, api_key, is_active')
+    .eq('is_active', true);
+  if (error) {
+    if (!isMissingTable(error)) console.error('[appsIntegrations] activeSlugs', error);
+    return new Set();
+  }
+  const set = new Set<string>();
+  for (const r of (data ?? []) as { app_slug: string; api_key: string }[]) {
+    if (r.api_key && r.api_key.trim()) set.add(r.app_slug);
+  }
+  return set;
 }

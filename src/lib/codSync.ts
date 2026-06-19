@@ -9,6 +9,7 @@
  */
 import type { CheckoutLineItem } from '../components/CheckoutSheet';
 import { countryCodeFromPhone } from './sheetSync';
+import { DEFAULT_CARRIER } from './carriers';
 
 const env = (import.meta as { env?: Record<string, string> }).env ?? {};
 const STORE_NAME = env.VITE_SHEET_STORE_NAME || 'Cauri Shop';
@@ -27,6 +28,8 @@ export function syncOrderToCarrier(o: CarrierOrderInput): void {
   try {
     const first = o.items[0];
     const sellerTag = (first?.seller || 'us').toLowerCase();
+    // The product's chosen carrier (falls back to the default for untouched products).
+    const provider = (first?.carrier || DEFAULT_CARRIER).toLowerCase();
     // City = last comma segment; address = the full field (carrier wants both).
     const city = o.addressCity.split(',').pop()?.trim() || o.addressCity.trim();
     const total = o.items.reduce((s, it) => s + it.unitPrice * it.quantity, 0);
@@ -51,7 +54,7 @@ export function syncOrderToCarrier(o: CarrierOrderInput): void {
     void fetch('/api/cod-sync', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sellerTag, order }),
+      body: JSON.stringify({ provider, sellerTag, order }),
       keepalive: true,
     }).catch(() => {});
   } catch {

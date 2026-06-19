@@ -47,6 +47,7 @@ interface AnyProduct {
   subtitle?: string;
   price?: number;
   originalPrice?: number;
+  carrier?: string;
   image?: string;
   images?: string[];
   rating?: number;
@@ -76,6 +77,7 @@ interface NormalizedProduct {
   country: string;
   seller: string;
   owner: string;
+  carrier: string;
   name: string;
   subtitle: string;
   reviewCount: number;
@@ -159,6 +161,7 @@ function normalize(product: AnyProduct | undefined): NormalizedProduct {
     country: (product as { country?: string } | undefined)?.country ?? '',
     seller: (product as { seller?: string } | undefined)?.seller ?? 'us',
     owner: (product as { owner?: string } | undefined)?.owner ?? 'ismail',
+    carrier: (product as { carrier?: string } | undefined)?.carrier ?? '',
     name,
     subtitle,
     reviewCount,
@@ -294,6 +297,7 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
       sku: resolvedSku || undefined,
       country: data.country || undefined,
       seller: data.seller || undefined,
+      carrier: data.carrier || undefined,
       owner: (data as { owner?: string }).owner || undefined,
       name: variantSuffix ? `${data.name} — ${variantSuffix}` : data.name,
       unitPrice,

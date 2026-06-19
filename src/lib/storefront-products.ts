@@ -23,6 +23,7 @@ interface ProductRow {
   country: string | null;
   seller: string | null;
   owner: string | null;
+  carrier: string | null;
 }
 
 export interface StoreConfigRow {
@@ -66,6 +67,8 @@ export interface StorefrontFullProduct {
   /** Admin workspace owner (ismail/simo/younes) — written on the order so
    *  the right seller sees it in their dashboard. */
   owner: string;
+  /** Carrier slug that fulfils this product's orders (drives the COD sync). */
+  carrier: string;
 }
 
 /**
@@ -116,6 +119,7 @@ function rowToFullProduct(r: ProductRow): StorefrontFullProduct {
     country: r.country ?? '',
     seller: r.seller ?? 'us',
     owner: r.owner ?? 'ismail',
+    carrier: r.carrier ?? '',
   };
 }
 
