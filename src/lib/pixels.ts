@@ -4,7 +4,7 @@
  * (one per ad account) client-side, then exposes `fireEvent()` to fan a single
  * Lead/Purchase/etc. out to all of them.
  */
-import { fetchEnabledIntegrations, activePixelIds, type Integration } from '../admin/data/integrations';
+import { fetchEnabledIntegrations, activePixelIds, pixelEntries, type Integration, type PixelEntry } from '../admin/data/integrations';
 
 declare global {
   interface Window {
@@ -16,6 +16,8 @@ declare global {
       page: () => void;
       instance?: (id: string) => { track: (event: string, data?: Record<string, unknown>) => void };
     };
+    gtag?: (...args: unknown[]) => void;
+    dataLayer?: unknown[];
   }
 }
 
@@ -24,8 +26,13 @@ let activeIntegrations: Integration[] = [];
 // Pixels we have actually injected — used so `fireEvent` fans out to all of them
 // and so re-initialising never double-injects the same pixel.
 let metaBaseLoaded = false;
+let gtagBaseLoaded = false;
 const initedMetaPixels = new Set<string>();
 const loadedTikTokPixels = new Set<string>();
+const initedGooglePixels = new Set<string>();
+/** Google Ads conversion labels per AW- id, captured at init so `fireEvent`
+ *  can build the `send_to` (`AW-123/<label>`) for each configured account. */
+const googleConversions = new Map<string, { purchaseLabel?: string; leadLabel?: string }>();
 
 // Pixel init reads integrations from Supabase (async). On a fresh ad landing the
 // product page can fire ViewContent BEFORE init finishes — without buffering,
@@ -98,19 +105,72 @@ function initTikTokPixels(ids: string[]): void {
   if (added) window.ttq?.page();
 }
 
+/** Load the Google tag (gtag.js) base once (idempotent). */
+function loadGtagBase(firstId: string): void {
+  if (gtagBaseLoaded || window.gtag) { gtagBaseLoaded = true; return; }
+  const s = document.createElement('script');
+  s.async = true;
+  s.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(firstId)}`;
+  document.head.appendChild(s);
+  window.dataLayer = window.dataLayer || [];
+  // gtag must forward its raw `arguments` to the dataLayer — keep this exact
+  // (non-arrow) shape Google expects; an arrow fn has no `arguments`.
+  window.gtag = function gtag() { window.dataLayer!.push(arguments); };
+  window.gtag('js', new Date());
+  gtagBaseLoaded = true;
+}
+
+/**
+ * Initialise one or more Google Ads tags. `gtag('config', AW-id)` enables
+ * remarketing + page-view tracking for each account; the per-account
+ * conversion labels are stored so `fireEvent` can report Lead/Purchase.
+ */
+function initGooglePixels(entries: PixelEntry[]): void {
+  const ids = entries.map((e) => e.id.trim()).filter(Boolean);
+  if (ids.length === 0) return;
+  loadGtagBase(ids[0]);
+  for (const e of entries) {
+    const id = e.id.trim();
+    if (!id) continue;
+    googleConversions.set(id, {
+      purchaseLabel: e.purchaseLabel?.trim() || undefined,
+      leadLabel: e.leadLabel?.trim() || undefined,
+    });
+    if (initedGooglePixels.has(id)) continue;
+    window.gtag?.('config', id); // sends the first page_view automatically
+    initedGooglePixels.add(id);
+  }
+}
+
+/** Fire a Google Ads conversion for one account, when a label is configured. */
+function fireGoogleConversion(id: string, label: string | undefined, data?: Record<string, unknown>): void {
+  if (!label) return; // no label → only remarketing, never a phantom conversion
+  const params: Record<string, unknown> = { send_to: `${id}/${label}` };
+  if (typeof data?.value === 'number') params.value = data.value;
+  if (typeof data?.currency === 'string') params.currency = data.currency;
+  window.gtag?.('event', 'conversion', params);
+}
+
 /** Init all enabled pixels on storefront mount. */
 export async function initStorefrontPixels(): Promise<void> {
   try {
     activeIntegrations = await fetchEnabledIntegrations();
     const metaIds = new Set<string>();
     const tiktokIds = new Set<string>();
+    const googleEntries: PixelEntry[] = [];
     for (const integ of activeIntegrations) {
       const ids = activePixelIds(integ.config);
       if (integ.provider === 'meta_pixel') ids.forEach((id) => metaIds.add(id));
       else if (integ.provider === 'tiktok_pixel') ids.forEach((id) => tiktokIds.add(id));
+      else if (integ.provider === 'google_ads') {
+        for (const e of pixelEntries(integ.config)) {
+          if (e.enabled !== false && e.id && e.id.trim()) googleEntries.push(e);
+        }
+      }
     }
     if (metaIds.size > 0) initMetaPixels([...metaIds]);
     if (tiktokIds.size > 0) initTikTokPixels([...tiktokIds]);
+    if (googleEntries.length > 0) initGooglePixels(googleEntries);
   } catch (e) {
     console.warn('[pixels] init failed', e);
   } finally {
@@ -128,6 +188,9 @@ export function trackPageView(): void {
   try {
     if (window.fbq && initedMetaPixels.size > 0) window.fbq('track', 'PageView');
     if (window.ttq && loadedTikTokPixels.size > 0) window.ttq.page();
+    if (window.gtag && initedGooglePixels.size > 0) {
+      for (const id of initedGooglePixels) window.gtag('event', 'page_view', { send_to: id });
+    }
   } catch { /* never break navigation */ }
 }
 
@@ -153,6 +216,14 @@ export function fireEvent(
       for (const id of loadedTikTokPixels) {
         const inst = ttq.instance ? ttq.instance(id) : ttq;
         inst.track(tk, data);
+      }
+    }
+    // Google Ads: only Lead/Purchase count as conversions (each needs its own
+    // label); page-views/remarketing are already handled by gtag('config').
+    if (window.gtag && initedGooglePixels.size > 0 && (eventType === 'Purchase' || eventType === 'Lead')) {
+      for (const id of initedGooglePixels) {
+        const conv = googleConversions.get(id);
+        fireGoogleConversion(id, eventType === 'Purchase' ? conv?.purchaseLabel : conv?.leadLabel, data);
       }
     }
   } catch (e) {

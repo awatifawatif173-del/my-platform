@@ -23,7 +23,8 @@ export interface IntegrationConfig {
 
 /** A single pixel/ad-account: its ID + (optional) Conversions API token. */
 export interface PixelEntry {
-  /** Pixel ID injected on the storefront. */
+  /** Pixel ID injected on the storefront. For Google Ads this is the
+   *  Conversion ID, e.g. `AW-123456789`. */
   id: string;
   /** Conversions API access token (optional — server-side tracking). */
   token?: string;
@@ -31,6 +32,13 @@ export interface PixelEntry {
   label?: string;
   /** Off pixels are kept but not injected. Default on. */
   enabled?: boolean;
+  /** Google Ads only — conversion label for the Purchase action (the part
+   *  after the slash in `send_to: AW-123/<purchaseLabel>`). Without it, Google
+   *  only gets remarketing/page-views, not a counted conversion. */
+  purchaseLabel?: string;
+  /** Google Ads only — optional separate conversion label for the Lead action
+   *  (order-form submit), used by COD stores that track leads, not purchases. */
+  leadLabel?: string;
 }
 
 export interface Integration {
