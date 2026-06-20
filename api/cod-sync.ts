@@ -40,7 +40,7 @@ interface VercelResponse {
 const USER_AGENT = 'CauriShop-Sync/1.0 (+https://qas.ma)';
 
 // Bump on every meaningful change so a Test result proves which build is live.
-const ENGINE_VERSION = 'cod-sync/v5-multi-auth';
+const ENGINE_VERSION = 'cod-sync/v6-exact-replica';
 
 type ProviderKind = 'apicreate' | 'codzos' | 'unknown';
 interface ProviderDef { kind: ProviderKind; endpoint: string; countryInQuery?: boolean }
@@ -202,18 +202,21 @@ async function multiApiLogin(base: string, key: string, secret: string, trace: s
  * The `…/api/orders/apicreate` family (COD in Africa, CodPay, ShipCOD, Boxleo,
  * ML Ship Africa — same white-label COD platform).
  *
- * Auth is resilient: try key+secret in the query string first; if the carrier
- * answers 401 / "provide a token", transparently do the documented token flow
- * (POST /api/users/apilogin → x-auth-token header) and resend. `source` goes in
- * BOTH the query and the body so either auth mode is satisfied.
+ * Attempt 1 is a BYTE-FAITHFUL replica of the carrier's official, proven-working
+ * Google Apps Script webhook: query-auth (key+secret in the URL), Content-Type:
+ * application/json ONLY (no Accept, no custom User-Agent), and the EXACT body
+ * shape — no `source` field, no `sku` field in items — because extra fields /
+ * headers are the only thing that differs from the request that works. If that
+ * is still rejected, fall back to the documented token flow (apilogin →
+ * x-auth-token), whose body DOES include `source` per the docs.
  */
 async function sendApiCreate(def: ProviderDef, cred: Cred, o: InternalOrder): Promise<SendResult> {
   const total = num(o.totalPrice ?? o.total);
   const country = o.countryCode || o.country || 'GA';
-  const items = normalizedItems(o, total).map((it) => ({ name: it.name, sku: it.sku, code: it.code, quantity: it.quantity, price: it.price }));
-  const body = {
+  // Exactly the fields the working Apps Script sends, in the same order.
+  const items = normalizedItems(o, total).map((it) => ({ name: it.name, code: it.code, quantity: it.quantity, price: it.price }));
+  const webhookBody = {
     orderId: o.id || o.orderId || '',
-    source: 'SHEET',
     fullName: o.customerName || o.fullName || '',
     phone: o.phone || '',
     country,
@@ -223,37 +226,39 @@ async function sendApiCreate(def: ProviderDef, cred: Cred, o: InternalOrder): Pr
     storeName: o.storeName || 'Cauri Shop',
     items,
   };
+  // The token-method body additionally requires `source` (per the docs).
+  const tokenBody = { ...webhookBody, source: 'SHEET' };
   const base = (() => { try { return new URL(def.endpoint).origin; } catch { return ''; } })();
   const trace: string[] = [];
 
-  // Attempt 1 — query auth (key+secret in URL), as in the carriers' Apps Script.
+  // Attempt 1 — exact Apps Script webhook replica (minimal headers, exact body).
   let url = `${def.endpoint}?key=${encodeURIComponent(cred.api_key)}&secret=${encodeURIComponent(cred.api_secret)}&source=SHEET`;
   if (def.countryInQuery) url += `&country=${encodeURIComponent(country)}`;
-  const resp1 = await fetch(url, { method: 'POST', headers: jsonHeaders(), body: JSON.stringify(body) });
+  const resp1 = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(webhookBody) });
   const text1 = await safeText(resp1);
   const ok1 = isSuccess(resp1.status, text1);
-  trace.push(`query-auth → HTTP ${resp1.status}${ok1 ? ' ✓' : ' :: ' + text1.slice(0, 90)}`);
-  if (ok1) return { ok: true, status: resp1.status, response: text1, viaToken: false, payload: body, trace };
+  trace.push(`webhook query-auth → HTTP ${resp1.status}${ok1 ? ' ✓' : ' :: ' + text1.slice(0, 90)}`);
+  if (ok1) return { ok: true, status: resp1.status, response: text1, viaToken: false, payload: webhookBody, trace };
 
   // Attempt 2 — token flow: try every apilogin shape → x-auth-token → resend.
   if (base) {
     const token = await multiApiLogin(base, cred.api_key, cred.api_secret, trace);
     if (!token) {
-      // No shape yielded a token. Since the server parses the body and still
-      // rejects it, the credentials themselves are almost certainly invalid.
-      return { ok: false, status: 401, response: 'apilogin: aucune stratégie n’a renvoyé de token (voir trace) — clé/secret probablement invalides.', viaToken: true, payload: body, trace };
+      return { ok: false, status: 401, response: 'apilogin: aucune stratégie n’a renvoyé de token (voir trace) — clé/secret probablement invalides.', viaToken: true, payload: webhookBody, trace };
     }
     let url2 = def.endpoint;
     if (def.countryInQuery) url2 += `?country=${encodeURIComponent(country)}`;
     const resp2 = await fetch(url2, {
-      method: 'POST', headers: jsonHeaders({ 'x-auth-token': token }), body: JSON.stringify(body),
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json;charset=utf-8', 'x-auth-token': token },
+      body: JSON.stringify(tokenBody),
     });
     const text2 = await safeText(resp2);
     const ok2 = isSuccess(resp2.status, text2);
     trace.push(`create+x-auth-token → HTTP ${resp2.status}${ok2 ? ' ✓' : ' :: ' + text2.slice(0, 90)}`);
-    return { ok: ok2, status: resp2.status, response: text2, viaToken: true, payload: body, trace };
+    return { ok: ok2, status: resp2.status, response: text2, viaToken: true, payload: tokenBody, trace };
   }
-  return { ok: false, status: resp1.status, response: text1, viaToken: false, payload: body, trace };
+  return { ok: false, status: resp1.status, response: text1, viaToken: false, payload: webhookBody, trace };
 }
 
 /** CodZoss — POST /api/v1/orders-create, api_token in the body, single product. */
