@@ -98,6 +98,7 @@ export function IntegrationConfigPage() {
   }
 
   const isPixel = provKey === 'meta_pixel' || provKey === 'tiktok_pixel' || provKey === 'snapchat_pixel' || provKey === 'google_ads';
+  const isGoogle = provKey === 'google_ads';
 
   return (
     <div className="space-y-5">
@@ -142,19 +143,39 @@ export function IntegrationConfigPage() {
         <Card>
           <div className="flex items-start justify-between gap-3 mb-1">
             <div>
-              <h3 className="text-sm font-extrabold text-[var(--admin-text)]">Pixels & Conversions API</h3>
+              <h3 className="text-sm font-extrabold text-[var(--admin-text)]">
+                {isGoogle ? 'Google Ads — Conversions & Remarketing' : 'Pixels & Conversions API'}
+              </h3>
               <p className="text-xs text-[var(--admin-muted)] mt-0.5">
-                Ajoutez un pixel par compte publicitaire. Chaque pixel reçoit automatiquement
-                les événements <span className="font-bold">Lead</span> et <span className="font-bold">Purchase</span>.
+                {isGoogle ? (
+                  <>Ajoutez un compte par <span className="font-bold">ID de conversion (AW-…)</span>. Le remarketing
+                  et les vues de page sont automatiques ; renseignez un <span className="font-bold">libellé de
+                  conversion</span> pour compter les commandes.</>
+                ) : (
+                  <>Ajoutez un pixel par compte publicitaire. Chaque pixel reçoit automatiquement
+                  les événements <span className="font-bold">Lead</span> et <span className="font-bold">Purchase</span>.</>
+                )}
               </p>
             </div>
             <button
               onClick={addPixel}
               className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold bg-[#FF9800]/10 text-[#FF9800] hover:bg-[#FF9800]/20 transition"
             >
-              <Plus className="w-3.5 h-3.5" /> Ajouter un pixel
+              <Plus className="w-3.5 h-3.5" /> {isGoogle ? 'Ajouter un compte' : 'Ajouter un pixel'}
             </button>
           </div>
+
+          {isGoogle && (
+            <div className="mt-3 flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3">
+              <span className="text-base leading-none">⚠️</span>
+              <p className="text-[11px] leading-relaxed text-[var(--admin-text-soft)]">
+                <span className="font-extrabold">Éviter la suspension :</span> Google peut bloquer un compte si son
+                robot voit une page différente de tes visiteurs. Si tu fais de la pub vers un pays géo-bloqué, ce
+                blocage ressemble à du « cloaking ». Annonce uniquement vers des marchés <span className="font-bold">activés</span>,
+                garde une page propre (contact, politique de retour, prix dans la bonne devise) et le tag se déclenche normalement.
+              </p>
+            </div>
+          )}
 
           {pixels.length === 0 ? (
             <button
@@ -162,7 +183,7 @@ export function IntegrationConfigPage() {
               className="mt-3 w-full border-2 border-dashed border-[var(--admin-border)] hover:border-[#FF9800]/50 rounded-xl py-6 text-center transition-colors"
             >
               <Plus className="w-6 h-6 mx-auto text-[var(--admin-muted)] mb-1" />
-              <span className="text-xs font-bold text-[var(--admin-text-soft)]">Ajouter votre premier pixel</span>
+              <span className="text-xs font-bold text-[var(--admin-text-soft)]">{isGoogle ? 'Ajouter votre premier compte' : 'Ajouter votre premier pixel'}</span>
             </button>
           ) : (
             <div className="space-y-3 mt-3">
@@ -170,7 +191,7 @@ export function IntegrationConfigPage() {
                 <div key={i} className="rounded-xl border border-[var(--admin-border)] bg-[var(--admin-input)] p-3 space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--admin-muted)]">
-                      Pixel #{i + 1}
+                      {isGoogle ? 'Compte' : 'Pixel'} #{i + 1}
                     </span>
                     <div className="flex items-center gap-2">
                       <label className="inline-flex items-center gap-1.5 cursor-pointer">
@@ -202,26 +223,55 @@ export function IntegrationConfigPage() {
                     />
                   </Field>
 
-                  <Field label="Pixel ID">
+                  <Field label={isGoogle ? 'ID de conversion (AW-…)' : 'Pixel ID'}>
                     <input
                       type="text"
                       value={p.id}
                       onChange={(e) => updatePixel(i, { id: e.target.value })}
-                      placeholder="123456789012345"
+                      placeholder={isGoogle ? 'AW-123456789' : '123456789012345'}
                       className="admin-input"
                     />
                   </Field>
 
-                  <Field label="Access Token (Conversions API)">
-                    <input
-                      type="password"
-                      value={p.token ?? ''}
-                      onChange={(e) => updatePixel(i, { token: e.target.value })}
-                      placeholder="EAAxxxxx…"
-                      className="admin-input"
-                    />
-                    <p className="text-[10px] text-[var(--admin-muted)] mt-1">Optionnel — pour le tracking serveur (Conversions API).</p>
-                  </Field>
+                  {isGoogle ? (
+                    <>
+                      <Field label="Libellé de conversion — Achat / Commande">
+                        <input
+                          type="text"
+                          value={p.purchaseLabel ?? ''}
+                          onChange={(e) => updatePixel(i, { purchaseLabel: e.target.value })}
+                          placeholder="AbCdEfGhIjk-1234"
+                          className="admin-input"
+                        />
+                        <p className="text-[10px] text-[var(--admin-muted)] mt-1">
+                          La partie après le « / » dans <span className="font-mono">send_to: AW-123/<b>LIBELLÉ</b></span> — déclenché à chaque commande.
+                        </p>
+                      </Field>
+                      <Field label="Libellé de conversion — Lead (optionnel)">
+                        <input
+                          type="text"
+                          value={p.leadLabel ?? ''}
+                          onChange={(e) => updatePixel(i, { leadLabel: e.target.value })}
+                          placeholder="ZyXwVuTsRq-5678"
+                          className="admin-input"
+                        />
+                        <p className="text-[10px] text-[var(--admin-muted)] mt-1">
+                          Pour le COD : si tu comptes l'envoi du formulaire comme conversion « Lead » plutôt que « Achat ».
+                        </p>
+                      </Field>
+                    </>
+                  ) : (
+                    <Field label="Access Token (Conversions API)">
+                      <input
+                        type="password"
+                        value={p.token ?? ''}
+                        onChange={(e) => updatePixel(i, { token: e.target.value })}
+                        placeholder="EAAxxxxx…"
+                        className="admin-input"
+                      />
+                      <p className="text-[10px] text-[var(--admin-muted)] mt-1">Optionnel — pour le tracking serveur (Conversions API).</p>
+                    </Field>
+                  )}
                 </div>
               ))}
             </div>
