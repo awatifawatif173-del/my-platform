@@ -19,6 +19,8 @@ interface TestResult {
   httpStatus?: number;
   response?: string;
   error?: string;
+  trace?: string[];
+  version?: string;
 }
 
 /** Turn a raw /api/cod-sync result into a short human verdict. */
@@ -314,11 +316,21 @@ export function CarrierConfigPage() {
                     <div className={`rounded-xl border p-3 text-xs ${tone}`}>
                       <p className="font-extrabold">{v.title}</p>
                       <p className="mt-0.5 font-medium opacity-90">{v.detail}</p>
+                      {Array.isArray(testResults[s.id].trace) && testResults[s.id].trace!.length > 0 && (
+                        <ol className="mt-2 space-y-0.5">
+                          {testResults[s.id].trace!.map((step, i) => (
+                            <li key={i} className="font-mono text-[10px] text-[var(--admin-text-soft)]">{i + 1}. {step}</li>
+                          ))}
+                        </ol>
+                      )}
                       {testResults[s.id].response && (
                         <pre className="mt-2 max-h-32 overflow-auto rounded-lg bg-black/5 p-2 text-[10px] leading-relaxed whitespace-pre-wrap break-all text-[var(--admin-text-soft)]">
                           {testResults[s.id].response}
                         </pre>
                       )}
+                      <p className="mt-1.5 text-[9px] font-mono text-[var(--admin-muted)]">
+                        {testResults[s.id].version ? `engine: ${testResults[s.id].version}` : '⚠ engine: ancien build (redéployez)'}
+                      </p>
                     </div>
                   );
                 })()}
