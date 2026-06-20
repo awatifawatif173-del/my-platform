@@ -40,7 +40,7 @@ const USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
 
 // Bump on every meaningful change so a Test result proves which build is live.
-const ENGINE_VERSION = 'cod-sync/v3-token-trace';
+const ENGINE_VERSION = 'cod-sync/v4-truthful-status';
 
 type ProviderKind = 'apicreate' | 'codzos' | 'unknown';
 interface ProviderDef { kind: ProviderKind; endpoint: string; countryInQuery?: boolean }
@@ -135,7 +135,31 @@ async function safeText(resp: Response): Promise<string> {
   try { return (await resp.text()).slice(0, 800); } catch { return ''; }
 }
 
-interface SendResult { status: number; response: string; viaToken?: boolean; payload: unknown; trace: string[] }
+/** These carriers often wrap the real result as {content, status, headers} and
+ *  still return HTTP 200. Decide success from the INNER status when present. */
+function isSuccess(httpStatus: number, text: string): boolean {
+  if (httpStatus < 200 || httpStatus >= 300) return false;
+  try {
+    const j = JSON.parse(text) as { status?: unknown };
+    if (typeof j.status === 'number') return j.status >= 200 && j.status < 300;
+  } catch { /* not JSON — fall through */ }
+  return true;
+}
+
+/** Pull a bearer token out of an apilogin response across the shapes seen in
+ *  the wild: {token}, {content:{token}}, or {content:"<token>"}. */
+function extractToken(text: string): string {
+  try {
+    const j = JSON.parse(text) as { token?: unknown; content?: unknown };
+    if (typeof j.token === 'string' && j.token.length > 6) return j.token;
+    const c = j.content;
+    if (c && typeof c === 'object' && typeof (c as { token?: unknown }).token === 'string') return (c as { token: string }).token;
+    if (typeof c === 'string' && c.length > 12 && !/invalid|denied|error|fail/i.test(c)) return c;
+  } catch { /* not JSON */ }
+  return '';
+}
+
+interface SendResult { ok: boolean; status: number; response: string; viaToken?: boolean; payload: unknown; trace: string[] }
 
 /** Get a short-lived bearer token from a carrier's apilogin endpoint. */
 async function apiLogin(base: string, key: string, secret: string): Promise<{ token: string; status: number; raw: string }> {
@@ -144,9 +168,7 @@ async function apiLogin(base: string, key: string, secret: string): Promise<{ to
       method: 'POST', headers: jsonHeaders(), body: JSON.stringify({ key, secret }),
     });
     const raw = await safeText(r);
-    let token = '';
-    try { token = (JSON.parse(raw) as { token?: string }).token || ''; } catch { /* non-json */ }
-    return { token, status: r.status, raw };
+    return { token: extractToken(raw), status: r.status, raw };
   } catch (e) {
     return { token: '', status: 0, raw: String(e) };
   }
@@ -185,29 +207,30 @@ async function sendApiCreate(def: ProviderDef, cred: Cred, o: InternalOrder): Pr
   if (def.countryInQuery) url += `&country=${encodeURIComponent(country)}`;
   const resp1 = await fetch(url, { method: 'POST', headers: jsonHeaders(), body: JSON.stringify(body) });
   const text1 = await safeText(resp1);
-  trace.push(`query-auth → HTTP ${resp1.status}`);
-  const needsToken = resp1.status === 401 || resp1.status === 403
-    || /provide a token|access denied|x-auth-token|unauthor/i.test(text1);
-  if (!needsToken) return { status: resp1.status, response: text1, viaToken: false, payload: body, trace };
+  const ok1 = isSuccess(resp1.status, text1);
+  trace.push(`query-auth → HTTP ${resp1.status}${ok1 ? ' ✓' : ''}`);
+  if (ok1) return { ok: true, status: resp1.status, response: text1, viaToken: false, payload: body, trace };
 
   // Attempt 2 — token flow: apilogin → x-auth-token → resend.
   if (base) {
     const login = await apiLogin(base, cred.api_key, cred.api_secret);
     trace.push(`apilogin (${base}/api/users/apilogin) → HTTP ${login.status}, token=${login.token ? 'yes' : 'no'}`);
-    if (login.token) {
-      let url2 = def.endpoint;
-      if (def.countryInQuery) url2 += `?country=${encodeURIComponent(country)}`;
-      const resp2 = await fetch(url2, {
-        method: 'POST', headers: jsonHeaders({ 'x-auth-token': login.token }), body: JSON.stringify(body),
-      });
-      const text2 = await safeText(resp2);
-      trace.push(`create+x-auth-token → HTTP ${resp2.status}`);
-      return { status: resp2.status, response: text2, viaToken: true, payload: body, trace };
+    if (!login.token) {
+      // Couldn't get a token — almost always an invalid key/secret. Report a
+      // real failure status (not apilogin's HTTP 200) so the verdict is honest.
+      return { ok: false, status: 401, response: `apilogin: ${login.raw || 'no token'}`, viaToken: true, payload: body, trace };
     }
-    // Couldn't get a token — surface the apilogin failure (usually bad key/secret).
-    return { status: login.status || resp1.status, response: `apilogin failed (HTTP ${login.status}): ${login.raw}`, viaToken: true, payload: body, trace };
+    let url2 = def.endpoint;
+    if (def.countryInQuery) url2 += `?country=${encodeURIComponent(country)}`;
+    const resp2 = await fetch(url2, {
+      method: 'POST', headers: jsonHeaders({ 'x-auth-token': login.token }), body: JSON.stringify(body),
+    });
+    const text2 = await safeText(resp2);
+    const ok2 = isSuccess(resp2.status, text2);
+    trace.push(`create+x-auth-token → HTTP ${resp2.status}${ok2 ? ' ✓' : ''}`);
+    return { ok: ok2, status: resp2.status, response: text2, viaToken: true, payload: body, trace };
   }
-  return { status: resp1.status, response: text1, viaToken: false, payload: body, trace };
+  return { ok: false, status: resp1.status, response: text1, viaToken: false, payload: body, trace };
 }
 
 /** CodZoss — POST /api/v1/orders-create, api_token in the body, single product. */
@@ -229,7 +252,9 @@ async function sendCodzos(def: ProviderDef, cred: Cred, o: InternalOrder): Promi
   if (first.variant) body.variant = first.variant;
   if (o.note) body.note = o.note;
   const resp = await fetch(def.endpoint, { method: 'POST', headers: jsonHeaders(), body: JSON.stringify(body) });
-  return { status: resp.status, response: await safeText(resp), payload: body, trace: [`orders-create → HTTP ${resp.status}`] };
+  const text = await safeText(resp);
+  const ok = isSuccess(resp.status, text);
+  return { ok, status: resp.status, response: text, payload: body, trace: [`orders-create → HTTP ${resp.status}${ok ? ' ✓' : ''}`] };
 }
 
 interface Cred { api_key: string; api_secret: string }
@@ -355,10 +380,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     const sent = def.kind === 'codzos'
       ? await sendCodzos(def, cred, parsed.order)
       : await sendApiCreate(def, cred, parsed.order);
-    const ok = sent.status >= 200 && sent.status < 300;
-    await logSync(supabase, { order_id: orderId, provider, seller_tag: sellerTag, outcome: ok ? 'sent' : 'error', http_status: sent.status, response: sent.response, is_test: isTest });
+    await logSync(supabase, { order_id: orderId, provider, seller_tag: sellerTag, outcome: sent.ok ? 'sent' : 'error', http_status: sent.status, response: sent.response, is_test: isTest });
     ok200({
-      ok, provider, sellerTag, orderId, httpStatus: sent.status, response: sent.response,
+      ok: sent.ok, provider, sellerTag, orderId, httpStatus: sent.status, response: sent.response,
       viaToken: sent.viaToken, trace: sent.trace,
       sent: isTest ? { endpoint: def.endpoint, payload: sent.payload } : undefined,
     });
