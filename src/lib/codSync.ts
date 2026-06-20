@@ -14,6 +14,13 @@ import { DEFAULT_CARRIER } from './carriers';
 const env = (import.meta as { env?: Record<string, string> }).env ?? {};
 const STORE_NAME = env.VITE_SHEET_STORE_NAME || 'Cauri Shop';
 
+/** Public Supabase creds (anon key is already shipped in the client bundle).
+ *  Passed to /api/cod-sync so the credential lookup never depends on the
+ *  serverless function having its own env vars configured. */
+export function publicSupabaseCreds(): { url: string; key: string } {
+  return { url: env.VITE_SUPABASE_URL || '', key: env.VITE_SUPABASE_ANON_KEY || '' };
+}
+
 export interface CarrierOrderInput {
   orderRef: string;
   fullName: string;
@@ -54,7 +61,7 @@ export function syncOrderToCarrier(o: CarrierOrderInput): void {
     void fetch('/api/cod-sync', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ provider, sellerTag, order }),
+      body: JSON.stringify({ provider, sellerTag, order, sb: publicSupabaseCreds() }),
       keepalive: true,
     }).catch(() => {});
   } catch {

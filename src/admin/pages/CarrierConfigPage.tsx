@@ -5,6 +5,7 @@ import { Card } from '../components/ui/Card';
 import { useLocale } from '../contexts/LocaleContext';
 import { SELLERS } from '../../lib/sellers';
 import { getCarrier } from '../../lib/carriers';
+import { publicSupabaseCreds } from '../../lib/codSync';
 import {
   fetchAppCredentials, upsertAppCredential, deleteAppCredential,
   fetchRecentSyncLogs, type AppCredential, type CarrierSyncLog,
@@ -151,7 +152,7 @@ export function CarrierConfigPage() {
       const resp = await fetch('/api/cod-sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ provider: provider.slug, sellerTag: sellerId, test: true, order }),
+        body: JSON.stringify({ provider: provider.slug, sellerTag: sellerId, test: true, order, sb: publicSupabaseCreds() }),
       });
       let json: TestResult;
       try { json = await resp.json(); }

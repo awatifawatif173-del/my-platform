@@ -75,6 +75,9 @@ interface CodSyncBody {
   sellerTag?: string;
   /** Marks the row as a diagnostic test in the sync log. */
   test?: boolean;
+  /** Public Supabase creds from the client (anon key) so the credential lookup
+   *  works even when the function has no env vars of its own. */
+  sb?: { url?: string; key?: string };
   order: InternalOrder;
 }
 
@@ -169,12 +172,17 @@ function jsonHeaders() {
 
 interface Cred { api_key: string; api_secret: string }
 
-function serverSupabase() {
-  const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
+/** Build a Supabase client. Prefers the server's own env (service-role is
+ *  best — it bypasses RLS); falls back to the public creds the client passed in
+ *  (anon key reads apps_integrations via its permissive RLS), so the lookup
+ *  works even with zero function env vars configured. */
+function serverSupabase(fromClient?: { url?: string; key?: string }) {
+  const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || fromClient?.url || '';
   const key =
     process.env.SUPABASE_SERVICE_ROLE_KEY ||
     process.env.SUPABASE_ANON_KEY ||
-    process.env.VITE_SUPABASE_ANON_KEY || '';
+    process.env.VITE_SUPABASE_ANON_KEY ||
+    fromClient?.key || '';
   if (!url || !key) return null;
   return createClient(url, key, { auth: { persistSession: false } });
 }
@@ -237,7 +245,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   const sellerTag = (parsed.sellerTag || '').trim().toLowerCase() || 'us';
   const isTest = parsed.test === true;
   const orderId = parsed.order.id || parsed.order.orderId || '(no-id)';
-  const supabase = serverSupabase();
+  const supabase = serverSupabase(parsed.sb);
 
   const def = PROVIDERS[provider];
   if (!def) {
