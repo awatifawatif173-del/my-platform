@@ -124,15 +124,47 @@ function normalizedItems(o: InternalOrder, total: number) {
   });
 }
 
-/** The `…/apicreate?key=&secret=&source=SHEET` family (COD in Africa, CodPay, ShipCOD, Boxleo, ML Ship Africa). */
-function buildApiCreate(def: ProviderDef, cred: Cred, o: InternalOrder) {
+function jsonHeaders(extra?: Record<string, string>) {
+  return { 'Content-Type': 'application/json', 'Accept': 'application/json', 'User-Agent': USER_AGENT, ...(extra ?? {}) };
+}
+
+async function safeText(resp: Response): Promise<string> {
+  try { return (await resp.text()).slice(0, 800); } catch { return ''; }
+}
+
+interface SendResult { status: number; response: string; viaToken?: boolean; payload: unknown }
+
+/** Get a short-lived bearer token from a carrier's apilogin endpoint. */
+async function apiLogin(base: string, key: string, secret: string): Promise<{ token: string; status: number; raw: string }> {
+  try {
+    const r = await fetch(`${base}/api/users/apilogin`, {
+      method: 'POST', headers: jsonHeaders(), body: JSON.stringify({ key, secret }),
+    });
+    const raw = await safeText(r);
+    let token = '';
+    try { token = (JSON.parse(raw) as { token?: string }).token || ''; } catch { /* non-json */ }
+    return { token, status: r.status, raw };
+  } catch (e) {
+    return { token: '', status: 0, raw: String(e) };
+  }
+}
+
+/**
+ * The `…/api/orders/apicreate` family (COD in Africa, CodPay, ShipCOD, Boxleo,
+ * ML Ship Africa — same white-label COD platform).
+ *
+ * Auth is resilient: try key+secret in the query string first; if the carrier
+ * answers 401 / "provide a token", transparently do the documented token flow
+ * (POST /api/users/apilogin → x-auth-token header) and resend. `source` goes in
+ * BOTH the query and the body so either auth mode is satisfied.
+ */
+async function sendApiCreate(def: ProviderDef, cred: Cred, o: InternalOrder): Promise<SendResult> {
   const total = num(o.totalPrice ?? o.total);
   const country = o.countryCode || o.country || 'GA';
-  const items = normalizedItems(o, total);
-  let url = `${def.endpoint}?key=${encodeURIComponent(cred.api_key)}&secret=${encodeURIComponent(cred.api_secret)}&source=SHEET`;
-  if (def.countryInQuery) url += `&country=${encodeURIComponent(country)}`;
+  const items = normalizedItems(o, total).map((it) => ({ name: it.name, sku: it.sku, code: it.code, quantity: it.quantity, price: it.price }));
   const body = {
     orderId: o.id || o.orderId || '',
+    source: 'SHEET',
     fullName: o.customerName || o.fullName || '',
     phone: o.phone || '',
     country,
@@ -140,13 +172,39 @@ function buildApiCreate(def: ProviderDef, cred: Cred, o: InternalOrder) {
     address: o.cityAddress || o.address || '',
     total,
     storeName: o.storeName || 'Cauri Shop',
-    items: items.map((it) => ({ name: it.name, sku: it.sku, code: it.code, quantity: it.quantity, price: it.price })),
+    items,
   };
-  return { url, headers: jsonHeaders(), body };
+  const base = (() => { try { return new URL(def.endpoint).origin; } catch { return ''; } })();
+
+  // Attempt 1 — query auth (key+secret in URL), as in the carriers' Apps Script.
+  let url = `${def.endpoint}?key=${encodeURIComponent(cred.api_key)}&secret=${encodeURIComponent(cred.api_secret)}&source=SHEET`;
+  if (def.countryInQuery) url += `&country=${encodeURIComponent(country)}`;
+  const resp1 = await fetch(url, { method: 'POST', headers: jsonHeaders(), body: JSON.stringify(body) });
+  const text1 = await safeText(resp1);
+  const needsToken = resp1.status === 401 || resp1.status === 403
+    || /provide a token|access denied|x-auth-token|unauthor/i.test(text1);
+  if (!needsToken) return { status: resp1.status, response: text1, viaToken: false, payload: body };
+
+  // Attempt 2 — token flow: apilogin → x-auth-token → resend.
+  if (base) {
+    const login = await apiLogin(base, cred.api_key, cred.api_secret);
+    if (login.token) {
+      let url2 = def.endpoint;
+      if (def.countryInQuery) url2 += `?country=${encodeURIComponent(country)}`;
+      const resp2 = await fetch(url2, {
+        method: 'POST', headers: jsonHeaders({ 'x-auth-token': login.token }), body: JSON.stringify(body),
+      });
+      const text2 = await safeText(resp2);
+      return { status: resp2.status, response: text2, viaToken: true, payload: body };
+    }
+    // Couldn't get a token — surface the apilogin failure (usually bad key/secret).
+    return { status: login.status || resp1.status, response: `apilogin failed (HTTP ${login.status}): ${login.raw}`, viaToken: true, payload: body };
+  }
+  return { status: resp1.status, response: text1, viaToken: false, payload: body };
 }
 
 /** CodZoss — POST /api/v1/orders-create, api_token in the body, single product. */
-function buildCodzos(def: ProviderDef, cred: Cred, o: InternalOrder) {
+async function sendCodzos(def: ProviderDef, cred: Cred, o: InternalOrder): Promise<SendResult> {
   const total = num(o.totalPrice ?? o.total);
   const items = normalizedItems(o, total);
   const first = items[0];
@@ -163,11 +221,8 @@ function buildCodzos(def: ProviderDef, cred: Cred, o: InternalOrder) {
   };
   if (first.variant) body.variant = first.variant;
   if (o.note) body.note = o.note;
-  return { url: def.endpoint, headers: jsonHeaders(), body };
-}
-
-function jsonHeaders() {
-  return { 'Content-Type': 'application/json', 'Accept': 'application/json', 'User-Agent': USER_AGENT };
+  const resp = await fetch(def.endpoint, { method: 'POST', headers: jsonHeaders(), body: JSON.stringify(body) });
+  return { status: resp.status, response: await safeText(resp), payload: body };
 }
 
 interface Cred { api_key: string; api_secret: string }
@@ -286,25 +341,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     return;
   }
 
-  // Build the carrier-specific request.
-  const built = def.kind === 'codzos'
-    ? buildCodzos(def, cred, parsed.order)
-    : buildApiCreate(def, cred, parsed.order);
-
+  // Build + send the carrier-specific request (apicreate auto-falls back to the
+  // token flow when the carrier demands one).
   try {
-    const resp = await fetch(built.url, {
-      method: 'POST',
-      headers: built.headers,
-      body: JSON.stringify(built.body),
-    });
-    let responseText = '';
-    try { responseText = (await resp.text()).slice(0, 800); } catch { /* ignore */ }
-    await logSync(supabase, { order_id: orderId, provider, seller_tag: sellerTag, outcome: resp.ok ? 'sent' : 'error', http_status: resp.status, response: responseText, is_test: isTest });
+    const sent = def.kind === 'codzos'
+      ? await sendCodzos(def, cred, parsed.order)
+      : await sendApiCreate(def, cred, parsed.order);
+    const ok = sent.status >= 200 && sent.status < 300;
+    await logSync(supabase, { order_id: orderId, provider, seller_tag: sellerTag, outcome: ok ? 'sent' : 'error', http_status: sent.status, response: sent.response, is_test: isTest });
     res.status(200).json({
-      ok: resp.ok, provider, sellerTag, orderId, httpStatus: resp.status, response: responseText,
-      // Echo the request endpoint (key/secret stripped) + payload so a test shows
-      // exactly what was sent to the carrier.
-      sent: isTest ? { endpoint: def.endpoint, payload: built.body } : undefined,
+      ok, provider, sellerTag, orderId, httpStatus: sent.status, response: sent.response,
+      viaToken: sent.viaToken,
+      sent: isTest ? { endpoint: def.endpoint, payload: sent.payload } : undefined,
     });
   } catch (err) {
     await logSync(supabase, { order_id: orderId, provider, seller_tag: sellerTag, outcome: 'error', reason: 'network: ' + String(err), is_test: isTest });
