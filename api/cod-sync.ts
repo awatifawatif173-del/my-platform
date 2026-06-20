@@ -40,7 +40,7 @@ interface VercelResponse {
 const USER_AGENT = 'CauriShop-Sync/1.0 (+https://qas.ma)';
 
 // Bump on every meaningful change so a Test result proves which build is live.
-const ENGINE_VERSION = 'cod-sync/v7-token-probe';
+const ENGINE_VERSION = 'cod-sync/v8-auth-probe';
 
 type ProviderKind = 'apicreate' | 'codzos' | 'unknown';
 interface ProviderDef { kind: ProviderKind; endpoint: string; countryInQuery?: boolean }
@@ -146,15 +146,19 @@ function isSuccess(httpStatus: number, text: string): boolean {
   return true;
 }
 
-/** Pull a bearer token out of an apilogin response across the shapes seen in
- *  the wild: {token}, {content:{token}}, or {content:"<token>"}. */
+/** Pull a bearer token out of an apilogin response. Guards against the wrapped
+ *  error envelope {content:"...", status:400} that this platform returns — an
+ *  error message must NEVER be mistaken for a token. */
 function extractToken(text: string): string {
   try {
-    const j = JSON.parse(text) as { token?: unknown; content?: unknown };
+    const j = JSON.parse(text) as { token?: unknown; content?: unknown; status?: unknown };
+    // Wrapped error envelope (inner status >= 400) → definitely not a token.
+    if (typeof j.status === 'number' && (j.status < 200 || j.status >= 300)) return '';
     if (typeof j.token === 'string' && j.token.length > 6) return j.token;
     const c = j.content;
     if (c && typeof c === 'object' && typeof (c as { token?: unknown }).token === 'string') return (c as { token: string }).token;
-    if (typeof c === 'string' && c.length > 12 && !/invalid|denied|error|fail/i.test(c)) return c;
+    // A bare token string: long, NO spaces, not an error phrase.
+    if (typeof c === 'string' && c.length >= 16 && !/\s/.test(c) && !/invalid|denied|error|fail|required|unauthor/i.test(c)) return c;
   } catch { /* not JSON */ }
   return '';
 }
@@ -185,14 +189,21 @@ async function tryLogin(url: string, label: string, headers: Record<string, stri
 async function multiApiLogin(base: string, key: string, secret: string, trace: string[]): Promise<string> {
   const url = `${base}/api/users/apilogin`;
   const J = { 'Content-Type': 'application/json' };
-  const attempts: Array<[string, Record<string, string>, string]> = [
-    ['apilogin apiKey/apiSecret', J, JSON.stringify({ apiKey: key, apiSecret: secret })],
-    ['apilogin apikey/apisecret', J, JSON.stringify({ apikey: key, apisecret: secret })],
-    ['apilogin apiKey form', { 'Content-Type': 'application/x-www-form-urlencoded' }, `apiKey=${encodeURIComponent(key)}&apiSecret=${encodeURIComponent(secret)}`],
-    ['apilogin key/secret', J, JSON.stringify({ key, secret })],
+  const FORM = { 'Content-Type': 'application/x-www-form-urlencoded' };
+  const qs = `key=${encodeURIComponent(key)}&secret=${encodeURIComponent(secret)}`;
+  // [label, url, headers, body] — cover body / query / header credential placement.
+  const attempts: Array<[string, string, Record<string, string>, string]> = [
+    ['apilogin body key/secret', url, J, JSON.stringify({ key, secret })],
+    ['apilogin query key/secret', `${url}?${qs}`, J, '{}'],
+    ['apilogin form key/secret', url, FORM, qs],
+    ['apilogin header key/secret', url, { ...J, key, secret }, '{}'],
+    ['apilogin header X-API', url, { ...J, 'X-API-Key': key, 'X-API-Secret': secret }, '{}'],
+    ['apilogin header api-key', url, { ...J, 'api-key': key, 'api-secret': secret }, '{}'],
+    ['apilogin body apiKey/apiSecret', url, J, JSON.stringify({ apiKey: key, apiSecret: secret })],
+    ['apilogin body+query', `${url}?${qs}`, J, JSON.stringify({ key, secret })],
   ];
-  for (const [label, headers, body] of attempts) {
-    const tok = await tryLogin(url, label, headers, body, trace);
+  for (const [label, u, headers, body] of attempts) {
+    const tok = await tryLogin(u, label, headers, body, trace);
     if (tok) return tok;
   }
   return '';
