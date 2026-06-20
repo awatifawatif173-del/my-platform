@@ -250,6 +250,9 @@ const FR = {
   'apps.carrier.desc': 'Saisissez la clé et le secret de chaque vendeur. Les commandes des produits assignés à ce transporteur lui sont envoyées automatiquement.',
   'apps.carrier.todo': 'Intégration non encore finalisée (endpoint API à confirmer). Les clés sont enregistrées en attendant.',
   'apps.carrier.apiToken': 'Token API',
+  'apps.carrier.test': 'Tester',
+  'apps.carrier.testHint': 'Envoie une commande de test au transporteur et affiche sa réponse exacte.',
+  'apps.carrier.recent': 'Derniers envois',
 
   // Settings
   'settings.title': 'Paramètres',
@@ -569,6 +572,9 @@ const EN: Dict = {
   'apps.carrier.desc': 'Enter each seller\'s key and secret. Orders for products assigned to this carrier are sent to it automatically.',
   'apps.carrier.todo': 'Integration not fully wired yet (API endpoint to confirm). Keys are saved in the meantime.',
   'apps.carrier.apiToken': 'API Token',
+  'apps.carrier.test': 'Test',
+  'apps.carrier.testHint': 'Sends a test order to the carrier and shows its exact response.',
+  'apps.carrier.recent': 'Recent sends',
 
   'settings.title': 'Settings',
   'settings.subtitle': 'Account & security.',
@@ -880,6 +886,9 @@ const AR: Dict = {
   'apps.carrier.desc': 'أدخل المفتاح والسر لكل بائع. تُرسَل طلبات المنتجات المخصّصة لهذا الناقل إليه تلقائياً.',
   'apps.carrier.todo': 'التكامل غير مكتمل بعد (يجب تأكيد رابط API). يتم حفظ المفاتيح في انتظار ذلك.',
   'apps.carrier.apiToken': 'رمز API',
+  'apps.carrier.test': 'اختبار',
+  'apps.carrier.testHint': 'يرسل طلب اختبار إلى الناقل ويعرض رده الدقيق.',
+  'apps.carrier.recent': 'آخر الإرسالات',
 
   'settings.title': 'الإعدادات',
   'settings.subtitle': 'الحساب والأمان.',

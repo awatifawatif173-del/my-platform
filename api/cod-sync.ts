@@ -73,6 +73,11 @@ interface InternalOrder {
 interface CodSyncBody {
   provider?: string;
   sellerTag?: string;
+  /** Marks the row as a diagnostic test in the sync log. */
+  test?: boolean;
+  /** Public Supabase creds from the client (anon key) so the credential lookup
+   *  works even when the function has no env vars of its own. */
+  sb?: { url?: string; key?: string };
   order: InternalOrder;
 }
 
@@ -167,12 +172,17 @@ function jsonHeaders() {
 
 interface Cred { api_key: string; api_secret: string }
 
-function serverSupabase() {
-  const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
+/** Build a Supabase client. Prefers the server's own env (service-role is
+ *  best — it bypasses RLS); falls back to the public creds the client passed in
+ *  (anon key reads apps_integrations via its permissive RLS), so the lookup
+ *  works even with zero function env vars configured. */
+function serverSupabase(fromClient?: { url?: string; key?: string }) {
+  const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || fromClient?.url || '';
   const key =
     process.env.SUPABASE_SERVICE_ROLE_KEY ||
     process.env.SUPABASE_ANON_KEY ||
-    process.env.VITE_SUPABASE_ANON_KEY || '';
+    process.env.VITE_SUPABASE_ANON_KEY ||
+    fromClient?.key || '';
   if (!url || !key) return null;
   return createClient(url, key, { auth: { persistSession: false } });
 }
@@ -199,6 +209,26 @@ async function lookupCredential(
   return null;
 }
 
+/** Best-effort audit log (migration 0016). Never throws; missing table = no-op. */
+async function logSync(
+  supabase: SupabaseClientT | null,
+  row: { order_id: string; provider: string; seller_tag: string; outcome: string; http_status?: number; reason?: string; response?: string; is_test: boolean },
+): Promise<void> {
+  if (!supabase) return;
+  try {
+    await supabase.from('carrier_sync_logs').insert({
+      order_id: row.order_id,
+      provider: row.provider,
+      seller_tag: row.seller_tag,
+      outcome: row.outcome,
+      http_status: row.http_status ?? null,
+      reason: row.reason ?? null,
+      response: (row.response ?? '').slice(0, 1000),
+      is_test: row.is_test,
+    });
+  } catch { /* table missing / RLS — diagnostics are best-effort */ }
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
@@ -213,24 +243,29 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
 
   const provider = (parsed.provider || 'cod_in_africa').trim().toLowerCase();
   const sellerTag = (parsed.sellerTag || '').trim().toLowerCase() || 'us';
+  const isTest = parsed.test === true;
   const orderId = parsed.order.id || parsed.order.orderId || '(no-id)';
+  const supabase = serverSupabase(parsed.sb);
 
   const def = PROVIDERS[provider];
   if (!def) {
-    console.warn('[cod-sync] unknown provider; skipping', { provider, orderId });
+    await logSync(supabase, { order_id: orderId, provider, seller_tag: sellerTag, outcome: 'skipped', reason: 'unknown_provider', is_test: isTest });
     res.status(200).json({ ok: true, skipped: true, reason: 'unknown_provider', provider });
     return;
   }
   if (def.kind === 'unknown' || !def.endpoint) {
-    console.warn('[cod-sync] provider endpoint not wired yet; skipping', { provider, orderId });
+    await logSync(supabase, { order_id: orderId, provider, seller_tag: sellerTag, outcome: 'skipped', reason: 'provider_not_wired', is_test: isTest });
     res.status(200).json({ ok: true, skipped: true, reason: 'provider_not_wired', provider });
     return;
   }
 
-  const supabase = serverSupabase();
   if (!supabase) {
+    // Can't log either — the env is missing. Surface it loudly to the caller.
     console.warn('[cod-sync] Supabase env not configured; skipping', { provider, sellerTag, orderId });
-    res.status(200).json({ ok: true, skipped: true, reason: 'supabase_env_missing' });
+    res.status(200).json({
+      ok: false, skipped: true, reason: 'supabase_env_missing', provider,
+      hint: 'Set SUPABASE_URL (or VITE_SUPABASE_URL) + a key (SUPABASE_SERVICE_ROLE_KEY or VITE_SUPABASE_ANON_KEY) in Vercel env, then redeploy.',
+    });
     return;
   }
 
@@ -238,33 +273,41 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   try {
     cred = await lookupCredential(supabase, provider, sellerTag);
   } catch (err) {
-    console.error('[cod-sync] credential lookup failed', { provider, sellerTag, orderId, err: String(err) });
-    res.status(200).json({ ok: true, skipped: true, reason: 'lookup_failed' });
+    await logSync(supabase, { order_id: orderId, provider, seller_tag: sellerTag, outcome: 'error', reason: 'lookup_failed: ' + String(err), is_test: isTest });
+    res.status(200).json({ ok: false, skipped: true, reason: 'lookup_failed', error: String(err) });
     return;
   }
   if (!cred) {
-    console.log('[cod-sync] no active credentials; skipping', { provider, sellerTag, orderId });
-    res.status(200).json({ ok: true, skipped: true, reason: 'no_active_credentials', provider, sellerTag });
+    await logSync(supabase, { order_id: orderId, provider, seller_tag: sellerTag, outcome: 'skipped', reason: 'no_active_credentials', is_test: isTest });
+    res.status(200).json({
+      ok: false, skipped: true, reason: 'no_active_credentials', provider, sellerTag,
+      hint: `No active credentials for (${provider}, ${sellerTag}). Add them under Apps → ${provider} and toggle Actif.`,
+    });
     return;
   }
 
   // Build the carrier-specific request.
-  const req2 = def.kind === 'codzos'
+  const built = def.kind === 'codzos'
     ? buildCodzos(def, cred, parsed.order)
     : buildApiCreate(def, cred, parsed.order);
 
   try {
-    const resp = await fetch(req2.url, {
+    const resp = await fetch(built.url, {
       method: 'POST',
-      headers: req2.headers,
-      body: JSON.stringify(req2.body),
+      headers: built.headers,
+      body: JSON.stringify(built.body),
     });
     let responseText = '';
-    try { responseText = (await resp.text()).slice(0, 500); } catch { /* ignore */ }
-    console.log('[cod-sync] pushed', { provider, sellerTag, orderId, status: resp.status, ok: resp.ok });
-    res.status(200).json({ ok: resp.ok, provider, sellerTag, orderId, httpStatus: resp.status, response: responseText });
+    try { responseText = (await resp.text()).slice(0, 800); } catch { /* ignore */ }
+    await logSync(supabase, { order_id: orderId, provider, seller_tag: sellerTag, outcome: resp.ok ? 'sent' : 'error', http_status: resp.status, response: responseText, is_test: isTest });
+    res.status(200).json({
+      ok: resp.ok, provider, sellerTag, orderId, httpStatus: resp.status, response: responseText,
+      // Echo the request endpoint (key/secret stripped) + payload so a test shows
+      // exactly what was sent to the carrier.
+      sent: isTest ? { endpoint: def.endpoint, payload: built.body } : undefined,
+    });
   } catch (err) {
-    console.error('[cod-sync] network error', { provider, sellerTag, orderId, err: String(err) });
+    await logSync(supabase, { order_id: orderId, provider, seller_tag: sellerTag, outcome: 'error', reason: 'network: ' + String(err), is_test: isTest });
     res.status(200).json({ ok: false, provider, sellerTag, orderId, error: String(err) });
   }
 }
