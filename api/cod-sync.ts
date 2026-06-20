@@ -40,7 +40,7 @@ interface VercelResponse {
 const USER_AGENT = 'CauriShop-Sync/1.0 (+https://qas.ma)';
 
 // Bump on every meaningful change so a Test result proves which build is live.
-const ENGINE_VERSION = 'cod-sync/v6-exact-replica';
+const ENGINE_VERSION = 'cod-sync/v7-token-probe';
 
 type ProviderKind = 'apicreate' | 'codzos' | 'unknown';
 interface ProviderDef { kind: ProviderKind; endpoint: string; countryInQuery?: boolean }
@@ -161,13 +161,14 @@ function extractToken(text: string): string {
 
 interface SendResult { ok: boolean; status: number; response: string; viaToken?: boolean; payload: unknown; trace: string[] }
 
-/** One apilogin attempt — records its result in the trace, returns a token or ''. */
+/** One apilogin attempt — records its result (always with the raw body so the
+ *  token structure is visible) and returns a token or ''. */
 async function tryLogin(url: string, label: string, headers: Record<string, string>, body: string, trace: string[]): Promise<string> {
   try {
     const r = await fetch(url, { method: 'POST', headers, body });
     const raw = await safeText(r);
     const token = extractToken(raw);
-    trace.push(`${label} → HTTP ${r.status} token=${token ? 'yes' : 'no'}${token ? '' : ' :: ' + raw.slice(0, 90)}`);
+    trace.push(`${label} → HTTP ${r.status} token=${token ? 'yes' : 'no'} :: ${raw.slice(0, 130)}`);
     return token;
   } catch (e) {
     trace.push(`${label} → ERROR ${String(e).slice(0, 70)}`);
@@ -176,26 +177,52 @@ async function tryLogin(url: string, label: string, headers: Record<string, stri
 }
 
 /**
- * Get a bearer token, trying every plausible request shape the white-label COD
- * platform might expect. Whichever returns a token wins; each attempt is traced
- * so the exact accepted/rejected format is visible. If every shape is rejected
- * with the same auth error, the credentials themselves are invalid.
+ * Get a bearer token. The platform's docs are wrong about the field names —
+ * empirically apilogin accepts `apiKey`/`apiSecret`, not `key`/`secret`. We try
+ * the working shapes first, then the documented ones as fallback. Each attempt
+ * is traced (with the raw body) so the exact accepted shape + token are visible.
  */
 async function multiApiLogin(base: string, key: string, secret: string, trace: string[]): Promise<string> {
   const url = `${base}/api/users/apilogin`;
-  const jsonBody = JSON.stringify({ key, secret });
+  const J = { 'Content-Type': 'application/json' };
   const attempts: Array<[string, Record<string, string>, string]> = [
-    ['apilogin json+ua', { 'Content-Type': 'application/json', 'User-Agent': USER_AGENT }, jsonBody],
-    ['apilogin json no-ua', { 'Content-Type': 'application/json' }, jsonBody],
-    ['apilogin json charset', { 'Content-Type': 'application/json;charset=utf-8', 'User-Agent': USER_AGENT }, jsonBody],
-    ['apilogin form', { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': USER_AGENT }, `key=${encodeURIComponent(key)}&secret=${encodeURIComponent(secret)}`],
-    ['apilogin altnames', { 'Content-Type': 'application/json' }, JSON.stringify({ apiKey: key, apiSecret: secret })],
+    ['apilogin apiKey/apiSecret', J, JSON.stringify({ apiKey: key, apiSecret: secret })],
+    ['apilogin apikey/apisecret', J, JSON.stringify({ apikey: key, apisecret: secret })],
+    ['apilogin apiKey form', { 'Content-Type': 'application/x-www-form-urlencoded' }, `apiKey=${encodeURIComponent(key)}&apiSecret=${encodeURIComponent(secret)}`],
+    ['apilogin key/secret', J, JSON.stringify({ key, secret })],
   ];
   for (const [label, headers, body] of attempts) {
     const tok = await tryLogin(url, label, headers, body, trace);
     if (tok) return tok;
   }
   return '';
+}
+
+/**
+ * Create the order with a bearer token, trying the ways a token can be carried
+ * (the docs say the `x-auth-token` header, but "Invalid token" suggests another
+ * carrier convention). Stops at the first success so at most one order is made.
+ */
+async function multiCreate(def: ProviderDef, token: string, key: string, secret: string, tokenBody: Record<string, unknown>, country: string, trace: string[]): Promise<{ ok: boolean; status: number; response: string }> {
+  const q = def.countryInQuery ? `?country=${encodeURIComponent(country)}` : '';
+  const variants: Array<[string, string, Record<string, string>, string]> = [
+    ['create x-auth-token', `${def.endpoint}${q}`, { 'Content-Type': 'application/json;charset=utf-8', 'x-auth-token': token }, JSON.stringify(tokenBody)],
+    ['create x-auth-token+keys', `${def.endpoint}${q}`, { 'Content-Type': 'application/json;charset=utf-8', 'x-auth-token': token }, JSON.stringify({ ...tokenBody, apiKey: key, apiSecret: secret })],
+    ['create Bearer', `${def.endpoint}${q}`, { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, JSON.stringify(tokenBody)],
+    ['create ?token=', `${def.endpoint}?token=${encodeURIComponent(token)}${def.countryInQuery ? `&country=${encodeURIComponent(country)}` : ''}`, { 'Content-Type': 'application/json' }, JSON.stringify(tokenBody)],
+  ];
+  for (const [label, url, headers, body] of variants) {
+    try {
+      const r = await fetch(url, { method: 'POST', headers, body });
+      const text = await safeText(r);
+      const ok = isSuccess(r.status, text);
+      trace.push(`${label} → HTTP ${r.status}${ok ? ' ✓' : ' :: ' + text.slice(0, 90)}`);
+      if (ok) return { ok: true, status: r.status, response: text };
+    } catch (e) {
+      trace.push(`${label} → ERROR ${String(e).slice(0, 60)}`);
+    }
+  }
+  return { ok: false, status: 400, response: 'Toutes les variantes de création ont échoué (voir trace).' };
 }
 
 /**
@@ -246,17 +273,8 @@ async function sendApiCreate(def: ProviderDef, cred: Cred, o: InternalOrder): Pr
     if (!token) {
       return { ok: false, status: 401, response: 'apilogin: aucune stratégie n’a renvoyé de token (voir trace) — clé/secret probablement invalides.', viaToken: true, payload: webhookBody, trace };
     }
-    let url2 = def.endpoint;
-    if (def.countryInQuery) url2 += `?country=${encodeURIComponent(country)}`;
-    const resp2 = await fetch(url2, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json;charset=utf-8', 'x-auth-token': token },
-      body: JSON.stringify(tokenBody),
-    });
-    const text2 = await safeText(resp2);
-    const ok2 = isSuccess(resp2.status, text2);
-    trace.push(`create+x-auth-token → HTTP ${resp2.status}${ok2 ? ' ✓' : ' :: ' + text2.slice(0, 90)}`);
-    return { ok: ok2, status: resp2.status, response: text2, viaToken: true, payload: tokenBody, trace };
+    const created = await multiCreate(def, token, cred.api_key, cred.api_secret, tokenBody, country, trace);
+    return { ok: created.ok, status: created.status, response: created.response, viaToken: true, payload: tokenBody, trace };
   }
   return { ok: false, status: resp1.status, response: text1, viaToken: false, payload: webhookBody, trace };
 }
