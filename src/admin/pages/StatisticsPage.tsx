@@ -4,12 +4,15 @@ import { Calendar, ChevronDown, Clock, Maximize2, Minimize2, Monitor, Package, S
 import { Card } from '../components/ui/Card';
 import { Sparkline } from '../components/ui/Sparkline';
 import { useLocale } from '../contexts/LocaleContext';
-import { fetchEnabledMarkets } from '../data/markets';
 import { fetchProducts, fetchOrders } from '../data/db';
 import type { AdminProduct, AdminOrder } from '../data/mock';
-import { presetRange, type DatePreset } from '../components/FilterBar';
+import { presetRange, FilterSelect, type DatePreset, type FilterOption } from '../components/FilterBar';
 import { fetchConversionStats, fetchDeviceBreakdown, type ConversionStats, type DeviceBreakdown } from '../../lib/views';
 import { countryFromMarket } from '../../lib/flags';
+import { allCountries, countryByCode } from '../../lib/countries';
+
+/** Every country in the world, as searchable options for the market filter. */
+const MARKET_OPTIONS: FilterOption[] = allCountries().map((c) => ({ value: c.code, label: c.name, emoji: c.flag }));
 
 type ZoomLevel = 'day' | 'hour' | 'minute' | 'month' | 'year';
 const DATE_OPTIONS = ["Aujourd'hui", 'Hier', 'Ce mois', 'Le mois dernier', 'Cette année'];
@@ -55,13 +58,11 @@ function buildTrend(orders: AdminOrder[], zoom: ZoomLevel): number[] {
   return arr;
 }
 
-interface MarketOption { code: string; name: string; flag: string }
 interface ProductOption { id: string; name: string; image: string }
 
 export function StatisticsPage() {
   const { t } = useLocale();
   const [date, setDate] = useState("Ce mois");
-  const [marketsList, setMarketsList] = useState<MarketOption[]>([]);
   const [productsList, setProductsList] = useState<ProductOption[]>([]);
   const [market, setMarket] = useState<string>('all');
   const [product, setProduct] = useState<string>('all');
@@ -73,9 +74,8 @@ export function StatisticsPage() {
   const [devices, setDevices] = useState<DeviceBreakdown>({ mobile: 0, desktop: 0, tablet: 0, total: 0 });
 
   useEffect(() => {
-    Promise.all([fetchEnabledMarkets(), fetchProducts(), fetchOrders()])
-      .then(([mkts, prods, ords]) => {
-        setMarketsList(mkts.map((m) => ({ code: m.country_code, name: m.country_name, flag: m.flag_emoji })));
+    Promise.all([fetchProducts(), fetchOrders()])
+      .then(([prods, ords]) => {
         setProductsList((prods as AdminProduct[]).map((p) => ({ id: p.id, name: p.name, image: p.image })));
         setOrders(ords);
       })
@@ -84,7 +84,7 @@ export function StatisticsPage() {
 
   const preset: DatePreset = DATE_TO_PRESET[date] ?? 'month';
   const since = presetRange(preset)?.start;
-  const selectedMarket = marketsList.find((m) => m.code === market);
+  const selectedMarket = market !== 'all' ? countryByCode(market) : undefined;
   const selectedProduct = productsList.find((p) => p.id === product);
 
   // Conversion + device stats from product_views, scoped to period + product.
@@ -144,10 +144,13 @@ export function StatisticsPage() {
       {/* Filter bar */}
       <Card padded={false}>
         <div className="p-4 flex flex-wrap items-center gap-2">
-          <MarketDropdown
-            markets={marketsList}
+          <FilterSelect
+            icon={<span className="text-sm leading-none">🌍</span>}
             value={market}
             onChange={setMarket}
+            options={MARKET_OPTIONS}
+            allLabel="Tous les marchés"
+            searchable
           />
           <ProductDropdown
             products={productsList}
@@ -336,64 +339,6 @@ export function StatisticsPage() {
 }
 
 /* ── Custom Dropdowns ─────────────────────────────────────────── */
-
-function MarketDropdown({ markets, value, onChange }: { markets: MarketOption[]; value: string; onChange: (v: string) => void }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  const selected = markets.find((m) => m.code === value);
-
-  useEffect(() => {
-    const onClick = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
-    window.addEventListener('mousedown', onClick);
-    return () => window.removeEventListener('mousedown', onClick);
-  }, []);
-
-  return (
-    <div ref={ref} className="relative">
-      <button
-        onClick={() => setOpen((o) => !o)}
-        className="inline-flex items-center gap-2 h-9 px-3 rounded-xl bg-[var(--admin-input)] border border-[var(--admin-border)] text-xs font-semibold text-[var(--admin-text)] hover:border-[#FF9800]/40 transition"
-      >
-        <span className="text-base leading-none">{selected ? selected.flag : '🌍'}</span>
-        <span className="max-w-[100px] truncate">{selected ? selected.name : 'Tous les marchés'}</span>
-        <ChevronDown className={['w-3.5 h-3.5 text-[var(--admin-muted)] transition-transform', open ? 'rotate-180' : ''].join(' ')} />
-      </button>
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            initial={{ opacity: 0, y: -4, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -4, scale: 0.96 }}
-            transition={{ duration: 0.15 }}
-            className="absolute top-full mt-1 left-0 z-40 min-w-[220px] rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] shadow-2xl overflow-hidden"
-          >
-            <div className="max-h-64 overflow-y-auto py-1.5">
-              <button
-                onClick={() => { onChange('all'); setOpen(false); }}
-                className={['w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold transition-colors', value === 'all' ? 'bg-[#FF9800]/10 text-[#FF9800]' : 'text-[var(--admin-text)] hover:bg-[var(--admin-hover)]'].join(' ')}
-              >
-                <span className="text-base leading-none">🌍</span>
-                <span>Tous les marchés</span>
-                {value === 'all' && <span className="ml-auto">✓</span>}
-              </button>
-              {markets.map((m) => (
-                <button
-                  key={m.code}
-                  onClick={() => { onChange(m.code); setOpen(false); }}
-                  className={['w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold transition-colors', value === m.code ? 'bg-[#FF9800]/10 text-[#FF9800]' : 'text-[var(--admin-text)] hover:bg-[var(--admin-hover)]'].join(' ')}
-                >
-                  <span className="text-base leading-none w-6 text-center">{m.flag}</span>
-                  <span className="flex-1 text-left">{m.name}</span>
-                  {value === m.code && <span className="ml-auto text-[10px]">✓</span>}
-                </button>
-              ))}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
-  );
-}
 
 function ProductDropdown({ products, value, onChange }: { products: ProductOption[]; value: string; onChange: (v: string) => void }) {
   const [open, setOpen] = useState(false);

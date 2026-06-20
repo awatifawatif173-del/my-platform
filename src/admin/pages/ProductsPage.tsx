@@ -20,13 +20,14 @@ import { activeCampaignIds, isCampaignActive, onCampaignStatusChange } from '../
 import { supabase } from '../../lib/supabase';
 import { uploadImageFile, persistImage, persistImages, persistHtmlImages } from '../../lib/storage';
 import { colorName } from '../../lib/colorName';
-import { currencyForCountry } from '../../lib/currency';
+import { currencyForCountry, currencyName } from '../../lib/currency';
 import { getAiConfig, setAiConfig, isAiConfigured, AI_PROVIDERS, type AiProvider } from '../lib/aiConfig';
 import { generateProductWithAI, type PipelineProgress, type PipelineStage } from '../lib/ai-generator';
 import { ExportButton } from '../components/ExportButton';
 import type { ExportColumn } from '../lib/export';
-import { COUNTRIES } from '../../lib/countries';
+import { allCountries, countryByCode } from '../../lib/countries';
 import { flagEmoji } from '../../lib/flags';
+import { CountrySelect } from '../components/CountrySelect';
 import { SELLERS, DEFAULT_SELLER } from '../../lib/sellers';
 import { CARRIERS, DEFAULT_CARRIER } from '../../lib/carriers';
 import { FilterSelect, type FilterOption } from '../components/FilterBar';
@@ -48,13 +49,26 @@ const STATUS_FILTER_OPTIONS: FilterOption[] = [
   { value: 'active', label: 'Actif' },
   { value: 'draft', label: 'Brouillon' },
 ];
-const COUNTRY_FILTER_OPTIONS: FilterOption[] = COUNTRIES.map((c) => ({ value: c.code, label: c.name, emoji: c.flag }));
+const COUNTRY_FILTER_OPTIONS: FilterOption[] = allCountries().map((c) => ({ value: c.code, label: c.name, emoji: c.flag }));
 const SELLER_FILTER_OPTIONS: FilterOption[] = SELLERS.map((s) => ({ value: s.id, label: s.label, emoji: s.emoji }));
 // Workspace owner filter — drives "Tous les vendeurs" + Ismail/Simo/Younes.
 const OWNER_FILTER_OPTIONS: FilterOption[] = SELLER_ACCOUNTS.map((u) => ({
   value: u.username,
   label: u.displayName,
 }));
+
+/** Small badge under the Market field: shows the official currency that the
+ *  chosen market resolves to (e.g. RD Congo → Franc congolais · FC). */
+function CurrencyBadge({ country, label }: { country: string; label: string }) {
+  if (!country) return null;
+  const cur = currencyForCountry(country);
+  return (
+    <div className="mt-1.5 flex items-center gap-1.5 text-[10px] font-bold text-[#FF9800]">
+      <span className="text-xs leading-none">💱</span>
+      <span>{label} : {currencyName(cur.code)} · {cur.symbol} ({cur.code})</span>
+    </div>
+  );
+}
 
 interface Color { name: string; hex: string; }
 interface Upsell { label: string; quantity: number; price: number; }
@@ -431,7 +445,7 @@ export function ProductsPage() {
                         {p.country ? (
                           <span
                             className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--admin-text)] whitespace-nowrap"
-                            title={COUNTRIES.find((c) => c.code === p.country)?.name ?? p.country}
+                            title={countryByCode(p.country)?.name ?? p.country}
                           >
                             <span className="text-base leading-none">{flagEmoji(p.country)}</span>
                             {p.country.toUpperCase()}
@@ -675,7 +689,7 @@ function ProductModal({
     setAiGenerating(true);
     setAiProgress({ stage: 'analyzing', message: 'Démarrage du pipeline visuel…', percent: 0 });
     try {
-      const marketName = COUNTRIES.find((c) => c.code === form.country)?.name ?? '';
+      const marketName = countryByCode(form.country)?.name ?? '';
       const result = await generateProductWithAI(aiImage, aiUrl, (p) => setAiProgress(p), { marketName });
       setForm((f) => ({
         ...f,
@@ -866,16 +880,13 @@ function ProductModal({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <Field label={t('products.modal.market')}>
-                <select
+                <CountrySelect
                   value={form.country}
-                  onChange={(e) => set('country', e.target.value)}
-                  className="admin-input"
-                >
-                  <option value="">— {t('products.modal.market')} —</option>
-                  {COUNTRIES.map((c) => (
-                    <option key={c.code} value={c.code}>{c.flag} {c.name} ({c.code})</option>
-                  ))}
-                </select>
+                  onChange={(code) => set('country', code)}
+                  placeholder={t('products.modal.selectCountry')}
+                  searchPlaceholder={t('markets.search')}
+                />
+                <CurrencyBadge country={form.country} label={t('products.modal.currency')} />
                 <p className="text-[10px] text-[var(--admin-muted)] mt-1">
                   {t('products.modal.marketHintAi')}
                 </p>
@@ -993,16 +1004,13 @@ function ProductModal({
                 <div className="space-y-4">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <Field label={t('products.modal.market')}>
-                      <select
+                      <CountrySelect
                         value={form.country}
-                        onChange={(e) => set('country', e.target.value)}
-                        className="admin-input"
-                      >
-                        <option value="">— {t('products.modal.market')} —</option>
-                        {COUNTRIES.map((c) => (
-                          <option key={c.code} value={c.code}>{c.flag} {c.name} ({c.code})</option>
-                        ))}
-                      </select>
+                        onChange={(code) => set('country', code)}
+                        placeholder={t('products.modal.selectCountry')}
+                        searchPlaceholder={t('markets.search')}
+                      />
+                      <CurrencyBadge country={form.country} label={t('products.modal.currency')} />
                       <p className="text-[10px] text-[var(--admin-muted)] mt-1">
                         {t('products.modal.marketHint')}
                       </p>
