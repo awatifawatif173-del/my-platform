@@ -100,6 +100,34 @@ export async function deleteAppCredential(id: string): Promise<void> {
   if (error) console.error('[appsIntegrations] delete', error);
 }
 
+export interface CarrierSyncLog {
+  id: string;
+  order_id: string;
+  provider: string;
+  seller_tag: string;
+  outcome: string;        // 'sent' | 'skipped' | 'error'
+  http_status: number | null;
+  reason: string | null;
+  response: string | null;
+  is_test: boolean;
+  created_at: string;
+}
+
+/** Recent sync attempts for a carrier (audit log, migration 0016). */
+export async function fetchRecentSyncLogs(provider: string, limit = 8): Promise<CarrierSyncLog[]> {
+  const { data, error } = await supabase
+    .from('carrier_sync_logs')
+    .select('*')
+    .eq('provider', provider)
+    .order('created_at', { ascending: false })
+    .limit(limit);
+  if (error) {
+    if (!isMissingTable(error)) console.error('[appsIntegrations] syncLogs', error);
+    return [];
+  }
+  return (data ?? []) as CarrierSyncLog[];
+}
+
 /** Set of app_slugs that have at least one active, fully-filled credential.
  *  Drives the "Active" badges on the Apps hub. Empty on a missing table. */
 export async function fetchActiveAppSlugs(): Promise<Set<string>> {

@@ -1,14 +1,41 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams, Navigate } from 'react-router-dom';
-import { ArrowLeft, KeyRound, Loader2, Check, Eye, EyeOff, AlertTriangle, Trash2 } from 'lucide-react';
+import { ArrowLeft, KeyRound, Loader2, Check, Eye, EyeOff, AlertTriangle, Trash2, Send, RefreshCw } from 'lucide-react';
 import { Card } from '../components/ui/Card';
 import { useLocale } from '../contexts/LocaleContext';
 import { SELLERS } from '../../lib/sellers';
 import { getCarrier } from '../../lib/carriers';
 import {
   fetchAppCredentials, upsertAppCredential, deleteAppCredential,
-  type AppCredential,
+  fetchRecentSyncLogs, type AppCredential, type CarrierSyncLog,
 } from '../data/appsIntegrations';
+
+interface TestResult {
+  ok: boolean;
+  skipped?: boolean;
+  reason?: string;
+  hint?: string;
+  httpStatus?: number;
+  response?: string;
+  error?: string;
+}
+
+/** Turn a raw /api/cod-sync result into a short human verdict. */
+function verdict(r: TestResult): { tone: 'ok' | 'warn' | 'err'; title: string; detail: string } {
+  if (r.reason === 'supabase_env_missing')
+    return { tone: 'err', title: 'Serveur non configuré', detail: r.hint || 'Variables Supabase manquantes côté serveur (Vercel).' };
+  if (r.reason === 'no_active_credentials')
+    return { tone: 'warn', title: 'Aucune clé active', detail: r.hint || 'Enregistrez la clé/secret et activez le compte.' };
+  if (r.reason === 'provider_not_wired' || r.reason === 'unknown_provider')
+    return { tone: 'warn', title: 'Endpoint non câblé', detail: 'Ce transporteur n’a pas encore d’endpoint configuré.' };
+  if (r.error) return { tone: 'err', title: 'Erreur réseau', detail: r.error };
+  if (typeof r.httpStatus === 'number') {
+    if (r.ok) return { tone: 'ok', title: `Transporteur OK (HTTP ${r.httpStatus})`, detail: 'Commande transmise. Vérifiez le tableau de bord du transporteur.' };
+    if (r.httpStatus === 401 || r.httpStatus === 403) return { tone: 'err', title: `Clé/secret refusés (HTTP ${r.httpStatus})`, detail: 'Vérifiez la clé API et le secret.' };
+    return { tone: 'warn', title: `Réponse ${r.httpStatus}`, detail: r.response || 'Voir la réponse brute du transporteur ci-dessous.' };
+  }
+  return { tone: 'warn', title: 'Réponse inconnue', detail: JSON.stringify(r).slice(0, 200) };
+}
 
 interface RowState {
   api_key: string;
@@ -37,11 +64,20 @@ export function CarrierConfigPage() {
   const [rows, setRows] = useState<Record<string, RowState>>(() =>
     Object.fromEntries(SELLERS.map((s) => [s.id, emptyRow()])),
   );
+  const [testing, setTesting] = useState<string | null>(null);
+  const [testResults, setTestResults] = useState<Record<string, TestResult>>({});
+  const [logs, setLogs] = useState<CarrierSyncLog[]>([]);
+
+  function loadLogs() {
+    if (!provider) return;
+    fetchRecentSyncLogs(provider.slug).then(setLogs);
+  }
 
   useEffect(() => {
     if (!provider) return;
     let cancelled = false;
     setLoading(true);
+    setTestResults({});
     fetchAppCredentials(provider.slug).then((creds: AppCredential[]) => {
       if (cancelled) return;
       setRows(() => {
@@ -56,12 +92,15 @@ export function CarrierConfigPage() {
       });
       setLoading(false);
     });
+    fetchRecentSyncLogs(provider.slug).then((l) => { if (!cancelled) setLogs(l); });
     return () => { cancelled = true; };
   }, [provider]);
 
   if (!provider) return <Navigate to="/admin/apps" replace />;
 
   const needsSecret = provider.needsSecret;
+  // Only COD in Africa / CodPay have two accounts; the rest are single-account.
+  const sellerRows = provider.multiSeller ? SELLERS : SELLERS.filter((s) => s.id === 'us');
 
   function patch(sellerId: string, p: Partial<RowState>) {
     setRows((r) => ({ ...r, [sellerId]: { ...r[sellerId], ...p } }));
@@ -88,6 +127,43 @@ export function CarrierConfigPage() {
     const found = creds.find((c) => c.seller_tag === sellerId);
     if (found) await deleteAppCredential(found.id);
     patch(sellerId, emptyRow());
+  }
+
+  /** Send a synthetic order through /api/cod-sync and show the exact result —
+   *  this is the diagnostic that reveals WHY a real order isn't arriving. */
+  async function runTest(sellerId: string) {
+    if (!provider) return;
+    setTesting(sellerId);
+    setTestResults((r) => ({ ...r, [sellerId]: undefined as unknown as TestResult }));
+    const stamp = Date.now().toString(36).toUpperCase();
+    const order = {
+      id: `TEST-${stamp}`,
+      customerName: 'TEST Cauri Shop',
+      phone: '+225 0700000000',
+      countryCode: provider.testCountry || 'CI',
+      city: 'Test City',
+      address: 'Adresse de test, Test City',
+      total: 1000,
+      storeName: 'Cauri Shop',
+      items: [{ sku: 'TEST-SKU', name: 'Produit de test', quantity: 1, price: 1000 }],
+    };
+    try {
+      const resp = await fetch('/api/cod-sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ provider: provider.slug, sellerTag: sellerId, test: true, order }),
+      });
+      let json: TestResult;
+      try { json = await resp.json(); }
+      catch { json = { ok: false, error: `Réponse non-JSON (HTTP ${resp.status}). L'endpoint /api/cod-sync est-il déployé ?` }; }
+      if (!resp.ok && resp.status >= 500) json = { ok: false, error: `La fonction /api/cod-sync a renvoyé HTTP ${resp.status}.` };
+      setTestResults((r) => ({ ...r, [sellerId]: json }));
+    } catch (err) {
+      setTestResults((r) => ({ ...r, [sellerId]: { ok: false, error: `Impossible d'atteindre /api/cod-sync : ${String(err)}` } }));
+    } finally {
+      setTesting(null);
+      loadLogs();
+    }
   }
 
   return (
@@ -133,7 +209,7 @@ export function CarrierConfigPage() {
         </div>
       ) : (
         <div className="space-y-4">
-          {SELLERS.map((s) => {
+          {sellerRows.map((s) => {
             const row = rows[s.id];
             return (
               <Card key={s.id} className="space-y-3">
@@ -198,26 +274,85 @@ export function CarrierConfigPage() {
                   )}
                 </div>
 
-                <div className="flex items-center justify-between gap-2 pt-1">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                   {row.existing ? (
                     <button onClick={() => remove(s.id)} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-red-600 bg-red-500/10 hover:bg-red-500/20 transition">
                       <Trash2 className="w-3.5 h-3.5" /> {t('apps.cod.delete')}
                     </button>
                   ) : <span />}
-                  <button
-                    onClick={() => save(s.id)}
-                    disabled={row.saving || !row.api_key.trim() || (needsSecret && !row.api_secret.trim())}
-                    className="inline-flex items-center gap-2 px-5 py-2 rounded-xl text-sm font-extrabold text-white shadow-md hover:opacity-90 disabled:opacity-50 active:scale-95 transition"
-                    style={{ background: `linear-gradient(135deg, ${provider.color}, ${provider.color}cc)` }}
-                  >
-                    {row.saving ? <Loader2 className="w-4 h-4 animate-spin" /> : row.saved ? <Check className="w-4 h-4" /> : <KeyRound className="w-4 h-4" />}
-                    {row.saving ? t('apps.cod.saving') : row.saved ? t('apps.cod.saved') : t('apps.cod.save')}
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => runTest(s.id)}
+                      disabled={testing === s.id || !row.api_key.trim()}
+                      title={t('apps.carrier.testHint')}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-[var(--admin-text)] bg-[var(--admin-hover)] hover:bg-[var(--admin-border)] disabled:opacity-50 transition"
+                    >
+                      {testing === s.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+                      {t('apps.carrier.test')}
+                    </button>
+                    <button
+                      onClick={() => save(s.id)}
+                      disabled={row.saving || !row.api_key.trim() || (needsSecret && !row.api_secret.trim())}
+                      className="inline-flex items-center gap-2 px-5 py-2 rounded-xl text-sm font-extrabold text-white shadow-md hover:opacity-90 disabled:opacity-50 active:scale-95 transition"
+                      style={{ background: `linear-gradient(135deg, ${provider.color}, ${provider.color}cc)` }}
+                    >
+                      {row.saving ? <Loader2 className="w-4 h-4 animate-spin" /> : row.saved ? <Check className="w-4 h-4" /> : <KeyRound className="w-4 h-4" />}
+                      {row.saving ? t('apps.cod.saving') : row.saved ? t('apps.cod.saved') : t('apps.cod.save')}
+                    </button>
+                  </div>
                 </div>
+
+                {testResults[s.id] && (() => {
+                  const v = verdict(testResults[s.id]);
+                  const tone = v.tone === 'ok'
+                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700'
+                    : v.tone === 'warn'
+                      ? 'bg-amber-500/10 border-amber-500/30 text-amber-700'
+                      : 'bg-red-500/10 border-red-500/30 text-red-700';
+                  return (
+                    <div className={`rounded-xl border p-3 text-xs ${tone}`}>
+                      <p className="font-extrabold">{v.title}</p>
+                      <p className="mt-0.5 font-medium opacity-90">{v.detail}</p>
+                      {testResults[s.id].response && (
+                        <pre className="mt-2 max-h-32 overflow-auto rounded-lg bg-black/5 p-2 text-[10px] leading-relaxed whitespace-pre-wrap break-all text-[var(--admin-text-soft)]">
+                          {testResults[s.id].response}
+                        </pre>
+                      )}
+                    </div>
+                  );
+                })()}
               </Card>
             );
           })}
         </div>
+      )}
+
+      {/* Recent sync attempts (real + test) — the audit trail. */}
+      {logs.length > 0 && (
+        <Card className="space-y-2">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-extrabold text-[var(--admin-text)]">{t('apps.carrier.recent')}</h3>
+            <button onClick={loadLogs} className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--admin-muted)] hover:text-[var(--admin-text)]">
+              <RefreshCw className="w-3 h-3" /> {t('orders.refresh')}
+            </button>
+          </div>
+          <div className="divide-y divide-[var(--admin-border)]">
+            {logs.map((l) => (
+              <div key={l.id} className="flex items-center gap-2 py-1.5 text-xs">
+                <span className={[
+                  'w-2 h-2 rounded-full shrink-0',
+                  l.outcome === 'sent' ? 'bg-emerald-500' : l.outcome === 'skipped' ? 'bg-amber-500' : 'bg-red-500',
+                ].join(' ')} />
+                <span className="font-mono text-[var(--admin-text-soft)] truncate max-w-[120px]">{l.order_id}</span>
+                <span className="text-[var(--admin-muted)]">{l.seller_tag}</span>
+                {l.is_test && <span className="text-[9px] font-bold uppercase px-1 rounded bg-[var(--admin-hover)] text-[var(--admin-muted)]">test</span>}
+                <span className="ml-auto font-bold text-[var(--admin-text)]">
+                  {l.http_status ? `HTTP ${l.http_status}` : (l.reason || l.outcome)}
+                </span>
+              </div>
+            ))}
+          </div>
+        </Card>
       )}
 
       <p className="text-[11px] text-[var(--admin-muted)] leading-relaxed">🔒 {t('apps.cod.security')}</p>
