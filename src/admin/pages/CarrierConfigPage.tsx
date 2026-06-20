@@ -32,9 +32,10 @@ function verdict(r: TestResult): { tone: 'ok' | 'warn' | 'err'; title: string; d
   if (r.reason === 'provider_not_wired' || r.reason === 'unknown_provider')
     return { tone: 'warn', title: 'Endpoint non câblé', detail: 'Ce transporteur n’a pas encore d’endpoint configuré.' };
   if (r.error) return { tone: 'err', title: 'Erreur réseau', detail: r.error };
+  const invalidCreds = /invalid access data|invalid (api )?(key|secret|access)|access denied/i.test(r.response || '');
   if (typeof r.httpStatus === 'number') {
     if (r.ok) return { tone: 'ok', title: `Transporteur OK (HTTP ${r.httpStatus})`, detail: 'Commande transmise. Vérifiez le tableau de bord du transporteur.' };
-    if (r.httpStatus === 401 || r.httpStatus === 403) return { tone: 'err', title: `Clé/secret refusés (HTTP ${r.httpStatus})`, detail: 'Vérifiez la clé API et le secret.' };
+    if (r.httpStatus === 401 || r.httpStatus === 403 || invalidCreds) return { tone: 'err', title: 'Clé/secret refusés par le transporteur', detail: 'Recopiez le secret EXACT depuis les réglages API du transporteur (bouton Copier) — ne le retapez pas. Le secret collé depuis une doc est souvent périmé.' };
     return { tone: 'warn', title: `Réponse ${r.httpStatus}`, detail: r.response || 'Voir la réponse brute du transporteur ci-dessous.' };
   }
   return { tone: 'warn', title: 'Réponse inconnue', detail: JSON.stringify(r).slice(0, 200) };
