@@ -35,12 +35,12 @@ interface VercelResponse {
   end(): void;
 }
 
-// Browser-like UA so a carrier WAF doesn't reject a "headless" request.
-const USER_AGENT =
-  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
+// Honest UA (the working Google Apps Script integration doesn't spoof a
+// browser, and a fake browser UA from a datacenter IP can trip bot filters).
+const USER_AGENT = 'CauriShop-Sync/1.0 (+https://qas.ma)';
 
 // Bump on every meaningful change so a Test result proves which build is live.
-const ENGINE_VERSION = 'cod-sync/v4-truthful-status';
+const ENGINE_VERSION = 'cod-sync/v5-multi-auth';
 
 type ProviderKind = 'apicreate' | 'codzos' | 'unknown';
 interface ProviderDef { kind: ProviderKind; endpoint: string; countryInQuery?: boolean }
@@ -161,17 +161,41 @@ function extractToken(text: string): string {
 
 interface SendResult { ok: boolean; status: number; response: string; viaToken?: boolean; payload: unknown; trace: string[] }
 
-/** Get a short-lived bearer token from a carrier's apilogin endpoint. */
-async function apiLogin(base: string, key: string, secret: string): Promise<{ token: string; status: number; raw: string }> {
+/** One apilogin attempt — records its result in the trace, returns a token or ''. */
+async function tryLogin(url: string, label: string, headers: Record<string, string>, body: string, trace: string[]): Promise<string> {
   try {
-    const r = await fetch(`${base}/api/users/apilogin`, {
-      method: 'POST', headers: jsonHeaders(), body: JSON.stringify({ key, secret }),
-    });
+    const r = await fetch(url, { method: 'POST', headers, body });
     const raw = await safeText(r);
-    return { token: extractToken(raw), status: r.status, raw };
+    const token = extractToken(raw);
+    trace.push(`${label} → HTTP ${r.status} token=${token ? 'yes' : 'no'}${token ? '' : ' :: ' + raw.slice(0, 90)}`);
+    return token;
   } catch (e) {
-    return { token: '', status: 0, raw: String(e) };
+    trace.push(`${label} → ERROR ${String(e).slice(0, 70)}`);
+    return '';
   }
+}
+
+/**
+ * Get a bearer token, trying every plausible request shape the white-label COD
+ * platform might expect. Whichever returns a token wins; each attempt is traced
+ * so the exact accepted/rejected format is visible. If every shape is rejected
+ * with the same auth error, the credentials themselves are invalid.
+ */
+async function multiApiLogin(base: string, key: string, secret: string, trace: string[]): Promise<string> {
+  const url = `${base}/api/users/apilogin`;
+  const jsonBody = JSON.stringify({ key, secret });
+  const attempts: Array<[string, Record<string, string>, string]> = [
+    ['apilogin json+ua', { 'Content-Type': 'application/json', 'User-Agent': USER_AGENT }, jsonBody],
+    ['apilogin json no-ua', { 'Content-Type': 'application/json' }, jsonBody],
+    ['apilogin json charset', { 'Content-Type': 'application/json;charset=utf-8', 'User-Agent': USER_AGENT }, jsonBody],
+    ['apilogin form', { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': USER_AGENT }, `key=${encodeURIComponent(key)}&secret=${encodeURIComponent(secret)}`],
+    ['apilogin altnames', { 'Content-Type': 'application/json' }, JSON.stringify({ apiKey: key, apiSecret: secret })],
+  ];
+  for (const [label, headers, body] of attempts) {
+    const tok = await tryLogin(url, label, headers, body, trace);
+    if (tok) return tok;
+  }
+  return '';
 }
 
 /**
@@ -208,26 +232,25 @@ async function sendApiCreate(def: ProviderDef, cred: Cred, o: InternalOrder): Pr
   const resp1 = await fetch(url, { method: 'POST', headers: jsonHeaders(), body: JSON.stringify(body) });
   const text1 = await safeText(resp1);
   const ok1 = isSuccess(resp1.status, text1);
-  trace.push(`query-auth → HTTP ${resp1.status}${ok1 ? ' ✓' : ''}`);
+  trace.push(`query-auth → HTTP ${resp1.status}${ok1 ? ' ✓' : ' :: ' + text1.slice(0, 90)}`);
   if (ok1) return { ok: true, status: resp1.status, response: text1, viaToken: false, payload: body, trace };
 
-  // Attempt 2 — token flow: apilogin → x-auth-token → resend.
+  // Attempt 2 — token flow: try every apilogin shape → x-auth-token → resend.
   if (base) {
-    const login = await apiLogin(base, cred.api_key, cred.api_secret);
-    trace.push(`apilogin (${base}/api/users/apilogin) → HTTP ${login.status}, token=${login.token ? 'yes' : 'no'}`);
-    if (!login.token) {
-      // Couldn't get a token — almost always an invalid key/secret. Report a
-      // real failure status (not apilogin's HTTP 200) so the verdict is honest.
-      return { ok: false, status: 401, response: `apilogin: ${login.raw || 'no token'}`, viaToken: true, payload: body, trace };
+    const token = await multiApiLogin(base, cred.api_key, cred.api_secret, trace);
+    if (!token) {
+      // No shape yielded a token. Since the server parses the body and still
+      // rejects it, the credentials themselves are almost certainly invalid.
+      return { ok: false, status: 401, response: 'apilogin: aucune stratégie n’a renvoyé de token (voir trace) — clé/secret probablement invalides.', viaToken: true, payload: body, trace };
     }
     let url2 = def.endpoint;
     if (def.countryInQuery) url2 += `?country=${encodeURIComponent(country)}`;
     const resp2 = await fetch(url2, {
-      method: 'POST', headers: jsonHeaders({ 'x-auth-token': login.token }), body: JSON.stringify(body),
+      method: 'POST', headers: jsonHeaders({ 'x-auth-token': token }), body: JSON.stringify(body),
     });
     const text2 = await safeText(resp2);
     const ok2 = isSuccess(resp2.status, text2);
-    trace.push(`create+x-auth-token → HTTP ${resp2.status}${ok2 ? ' ✓' : ''}`);
+    trace.push(`create+x-auth-token → HTTP ${resp2.status}${ok2 ? ' ✓' : ' :: ' + text2.slice(0, 90)}`);
     return { ok: ok2, status: resp2.status, response: text2, viaToken: true, payload: body, trace };
   }
   return { ok: false, status: resp1.status, response: text1, viaToken: false, payload: body, trace };
