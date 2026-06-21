@@ -1,28 +1,22 @@
 /**
  * Cauri Shop → Google Sheet → ML SHIP AFRICA   (ONE carrier · ONE account)
  * ───────────────────────────────────────────────────────────────────────────
- * This Web App belongs to the ML SHIP AFRICA sheet ONLY. (Each carrier/service
- * gets its OWN sheet with its OWN copy of this file.)
+ * PASTE THIS WHOLE FILE (replace everything). Then:
+ *   1) Put your ML Ship SECRET in CONFIG.secret below (ML Ship → Settings → API,
+ *      use the Copy button). The KEY is already filled.
+ *   2) Save (💾).
+ *   3) Deploy → Manage deployments → ✏️ (Edit) → Version: NEW VERSION →
+ *      Execute as: ME · Who has access: ANYONE  (NOT "Anyone with Google
+ *      account" — that blocks the store's anonymous POST!) → Deploy.
+ *   4) Copy the /exec URL.
  *
- * The store posts:  { "rows": [ { orderId, productId, customerName, phone,
- *   cityAddress, totalPrice, quantity, storeName, countryCode, ... }, ... ] }
- * For every row it: (1) appends it to the sheet, (2) forwards it to ML Ship.
+ * BROWSER TESTS (open these URLs — no real order needed):
+ *   .../exec                 → {"ok":true,"status":"ready"}        (app is live)
+ *   .../exec?test=write      → writes ONE test row to the sheet    (sheet write OK)
+ *   .../exec?test=forward    → forwards a test order to ML Ship     (carrier OK)
  *
- * Why through Apps Script? ML Ship's API rejects calls from datacenter IPs
- * ("provide a token") but accepts them from Google Apps Script's IP. So the
- * order is sent from here, Google-side. It tries the simple webhook first, then
- * the documented token flow (apilogin → x-auth-token) as a fallback.
- *
- * SETUP
- *   1) Paste this whole file in the sheet's Apps Script (Extensions > Apps Script).
- *   2) Put your ML Ship SECRET in CONFIG.secret below (ML Ship → Settings → API,
- *      use the Copy button — don't retype it). The KEY is already filled.
- *   3) Deploy → New deployment → Web app · Execute as: Me · Access: Anyone →
- *      Deploy → Authorize → copy the /exec URL.
- *   4) Vercel → Settings → Environment Variables → VITE_SHEET_WEBHOOK_URL = that
- *      /exec URL → Save → Redeploy.
- *   5) (Test) pick `testForward` → Run → open "Executions" to see ML Ship's
- *      exact response, without placing a real order.
+ * Then: Vercel → Settings → Environment Variables → VITE_SHEET_WEBHOOK_URL =
+ * that /exec URL → Save → REDEPLOY the site (VITE vars are build-time!).
  */
 
 var CONFIG = {
@@ -42,35 +36,41 @@ var HEADERS = [
   'Total Price', 'QUANTITY', 'STORE NAME', 'COUNTRY CODE'
 ];
 
+// ── Entry points ────────────────────────────────────────────────────────────
+function doGet(e) {
+  var t = (e && e.parameter && e.parameter.test) ? String(e.parameter.test) : '';
+  if (t === 'write')   return json({ ok: true, wrote: writeSample() });
+  if (t === 'forward') return json({ ok: true, forward: forwardToMlShip(sampleOrder()) });
+  return json({ ok: true, status: 'ready' });
+}
+
 function doPost(e) {
   var lock = LockService.getScriptLock();
   try {
     lock.waitLock(20000);
 
-    var ss = SpreadsheetApp.getActiveSpreadsheet();
-    var body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    var raw = (e && e.postData && e.postData.contents) || '{}';
+    var body = JSON.parse(raw);
     var rows = body.rows || (body.orderId ? [body] : []);
 
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
     var sheet = getOrCreateSheet(ss, CONFIG.tab);
     var headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
 
     var results = [];
-    rows.forEach(function (d) {
-      // STEP 1 — write the row to the sheet FIRST. This must always succeed,
-      // independently of the carrier forward below.
+    for (var i = 0; i < rows.length; i++) {
+      var d = rows[i];
+      // STEP 1 — write the row to the sheet FIRST (must always succeed).
       try {
         sheet.appendRow(headers.map(function (h) { return valueForHeader(h, d); }));
       } catch (e1) {
         results.push({ orderId: d.orderId, sheetError: String(e1) });
-        return;
+        continue;
       }
-      // STEP 2 — forward to ML Ship. A forward failure NEVER affects the row
-      // that is already safely in the sheet.
-      var fwd;
-      try { fwd = forwardToMlShip(d); } catch (e2) { fwd = { orderId: d.orderId, error: String(e2) }; }
-      results.push(fwd);
-    });
-
+      // STEP 2 — forward to ML Ship (a failure never affects the saved row).
+      try { results.push(forwardToMlShip(d)); }
+      catch (e2) { results.push({ orderId: d.orderId, forwardError: String(e2) }); }
+    }
     return json({ ok: true, added: rows.length, results: results });
   } catch (err) {
     return json({ ok: false, error: String(err) });
@@ -79,15 +79,13 @@ function doPost(e) {
   }
 }
 
-function doGet() { return json({ ok: true, status: 'ready' }); }
-
-/** Forward ONE order to ML Ship: webhook first, token flow as fallback. */
+// ── Forwarding to ML Ship ─────────────────────────────────────────────────
 function forwardToMlShip(d) {
   var payload = {
-    orderId:   String(d.orderId),
+    orderId:   String(d.orderId == null ? '' : d.orderId),
     source:    CONFIG.source,
     fullName:  d.customerName,
-    phone:     String(d.phone),
+    phone:     String(d.phone == null ? '' : d.phone),
     country:   d.countryCode,
     city:      d.cityAddress,
     address:   d.cityAddress,
@@ -97,7 +95,7 @@ function forwardToMlShip(d) {
               quantity: Number(d.quantity) || 1, price: Number(d.totalPrice) || 0 }]
   };
 
-  // 1) Webhook (key + secret in the URL) — the simple method.
+  // 1) Webhook (key + secret in the URL).
   var url = CONFIG.base + '?key=' + encodeURIComponent(CONFIG.key)
           + '&secret=' + encodeURIComponent(CONFIG.secret)
           + '&source=' + encodeURIComponent(CONFIG.source);
@@ -106,19 +104,19 @@ function forwardToMlShip(d) {
     payload: JSON.stringify(payload), muteHttpExceptions: true, headers: { 'User-Agent': UA }
   });
   var code = r.getResponseCode(), text = r.getContentText();
-  Logger.log('webhook ' + payload.orderId + ' → HTTP ' + code + ' ' + text);
+  Logger.log('webhook ' + payload.orderId + ' -> HTTP ' + code + ' ' + text);
   if (code >= 200 && code < 300 && !/provide a token|invalid|denied/i.test(text)) {
     return { orderId: payload.orderId, via: 'webhook', status: code, body: text };
   }
 
-  // 2) Token flow: apilogin → x-auth-token → create.
+  // 2) Token flow: apilogin -> x-auth-token -> create.
   var lr = UrlFetchApp.fetch(CONFIG.login, {
     method: 'post', contentType: 'application/json',
     payload: JSON.stringify({ key: CONFIG.key, secret: CONFIG.secret }),
     muteHttpExceptions: true, headers: { 'User-Agent': UA }
   });
   var token = extractToken(lr.getContentText());
-  Logger.log('apilogin ' + payload.orderId + ' → HTTP ' + lr.getResponseCode()
+  Logger.log('apilogin ' + payload.orderId + ' -> HTTP ' + lr.getResponseCode()
     + ' token=' + (token ? 'yes' : 'no') + ' ' + lr.getContentText());
   if (token) {
     var r2 = UrlFetchApp.fetch(CONFIG.base, {
@@ -126,13 +124,12 @@ function forwardToMlShip(d) {
       payload: JSON.stringify(payload), muteHttpExceptions: true,
       headers: { 'x-auth-token': token, 'User-Agent': UA }
     });
-    Logger.log('create+token ' + payload.orderId + ' → HTTP ' + r2.getResponseCode() + ' ' + r2.getContentText());
+    Logger.log('create+token ' + payload.orderId + ' -> HTTP ' + r2.getResponseCode() + ' ' + r2.getContentText());
     return { orderId: payload.orderId, via: 'token', status: r2.getResponseCode(), body: r2.getContentText() };
   }
   return { orderId: payload.orderId, via: 'webhook', status: code, body: text };
 }
 
-/** Pull a token from an apilogin response (ignores {content,status:400} errors). */
 function extractToken(text) {
   try {
     var j = JSON.parse(text);
@@ -144,30 +141,28 @@ function extractToken(text) {
   return '';
 }
 
-/** STEP-1 TEST — append a sample row to the sheet WITHOUT touching the carrier.
- *  Run this; a row must appear in the "Orders" tab. Confirms the sheet write. */
-function testWrite() {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var sheet = getOrCreateSheet(ss, CONFIG.tab);
-  var headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
-  var d = {
-    orderId: 'TEST-WRITE-' + new Date().getTime(), productId: 'SKU-TEST',
+// ── Test helpers (run from the editor OR via .../exec?test=…) ───────────────
+function sampleOrder() {
+  return {
+    orderId: 'TEST-' + new Date().getTime(), productId: 'TEST-SKU',
     customerName: 'Client Test', phone: '0700000000', cityAddress: 'Abidjan',
     totalPrice: 1000, quantity: 1, storeName: 'Cauri Shop', countryCode: 'CI'
   };
+}
+
+function writeSample() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = getOrCreateSheet(ss, CONFIG.tab);
+  var headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+  var d = sampleOrder();
   sheet.appendRow(headers.map(function (h) { return valueForHeader(h, d); }));
-  Logger.log('Wrote test row to "' + CONFIG.tab + '". Open the sheet to confirm.');
+  return d.orderId;
 }
 
-/** STEP-2 TEST — forward to ML Ship without a real order (see "Executions"). */
-function testForward() {
-  Logger.log(JSON.stringify(forwardToMlShip({
-    orderId: 'TEST-DIAG', productId: 'TEST-SKU', customerName: 'Test Client',
-    phone: '+225 0700000000', cityAddress: 'Abidjan', totalPrice: 1000,
-    quantity: 1, storeName: 'Cauri Shop', countryCode: 'CI'
-  })));
-}
+function testWrite()   { Logger.log('Wrote row: ' + writeSample()); }
+function testForward() { Logger.log(JSON.stringify(forwardToMlShip(sampleOrder()))); }
 
+// ── Sheet helpers ─────────────────────────────────────────────────────────
 function getOrCreateSheet(ss, name) {
   var sheet = ss.getSheetByName(name);
   if (!sheet) {
