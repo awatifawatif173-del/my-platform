@@ -23,8 +23,10 @@ export interface SheetItem {
   sku?: string;
   /** ISO country code set on the product (primary source for COUNTRY CODE). */
   country?: string;
-  /** Seller account set on the product (which Codinafrica account fulfils it). */
+  /** Seller account set on the product (which carrier account fulfils it). */
   seller?: string;
+  /** Carrier slug (cod_in_africa, ml_ship_africa, codpay…) → routes the forward. */
+  carrier?: string;
   /** Chosen color label (e.g. "Blanc" / "Noir") → COLOR column. */
   color?: string;
   /** Chosen size (e.g. "M") → SIZE column. */
@@ -61,8 +63,10 @@ export interface SheetRow {
   quantity: number;
   storeName: string;
   countryCode: string;
-  /** Seller account that fulfils this line (Codinafrica account id). Default 'us'. */
+  /** Seller account that fulfils this line (carrier account id). Default 'us'. */
   seller: string;
+  /** Carrier slug that routes the forward in the Apps Script relay. */
+  carrier: string;
   /** Chosen color label for this line (empty when the product has no colors). */
   color: string;
   /** Chosen size for this line (empty when the product has no sizes). */
@@ -165,6 +169,8 @@ export function buildSheetRows(
       countryCode: it.country || phoneCountry || countryCode,
       // Seller account set on the product (defaults to the primary account).
       seller: it.seller || 'us',
+      // Carrier the order is forwarded to (defaults to COD in Africa).
+      carrier: it.carrier || 'cod_in_africa',
       // Chosen variant — lets the merchant see/aggregate orders per color & size.
       color: it.color ?? '',
       size: it.size ?? '',

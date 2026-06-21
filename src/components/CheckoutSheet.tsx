@@ -5,7 +5,6 @@ import { formatFcfa } from '../lib/format';
 import { ThankYouOverlay } from './ThankYouOverlay';
 import { insertOrder, insertLead } from '../admin/data/db';
 import { syncOrderToSheet } from '../lib/sheetSync';
-import { syncOrderToCarrier } from '../lib/codSync';
 import { fireEvent } from '../lib/pixels';
 import { recordConversion } from '../lib/views';
 
@@ -149,12 +148,11 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA', currenc
       })),
     });
     void insertLead({ name: form.fullName, phone: form.phone, city, source: 'checkout' });
-    // Push the order into the merchant's Google Sheet (decoupled, non-blocking,
-    // no-op until VITE_SHEET_WEBHOOK_URL is set — never affects order saving).
+    // Forward the order through the Google Apps Script relay (writes to the Sheet
+    // AND forwards to the right carrier from Google's IP — the method that the
+    // carriers accept). Single forwarder, so no double-send. Decoupled, never
+    // blocks checkout, no-op until VITE_SHEET_WEBHOOK_URL is set.
     syncOrderToSheet({ orderRef, fullName: form.fullName, phone: form.phone, addressCity: form.addressCity, items, currency: currencyCode });
-    // Native direct carrier sync (COD in Africa). Server-side, per-seller creds,
-    // skips silently when not configured. Also fully decoupled from saving.
-    syncOrderToCarrier({ orderRef, fullName: form.fullName, phone: form.phone, addressCity: form.addressCity, items });
     // Attribute this purchase to its product page(s) for the conversion rate.
     recordConversion(items.map((it) => it.productId));
     // Fire pixel events (Lead on submit, Purchase on confirm)
