@@ -56,8 +56,19 @@ function doPost(e) {
 
     var results = [];
     rows.forEach(function (d) {
-      sheet.appendRow(headers.map(function (h) { return valueForHeader(h, d); }));
-      results.push(forwardToMlShip(d));
+      // STEP 1 — write the row to the sheet FIRST. This must always succeed,
+      // independently of the carrier forward below.
+      try {
+        sheet.appendRow(headers.map(function (h) { return valueForHeader(h, d); }));
+      } catch (e1) {
+        results.push({ orderId: d.orderId, sheetError: String(e1) });
+        return;
+      }
+      // STEP 2 — forward to ML Ship. A forward failure NEVER affects the row
+      // that is already safely in the sheet.
+      var fwd;
+      try { fwd = forwardToMlShip(d); } catch (e2) { fwd = { orderId: d.orderId, error: String(e2) }; }
+      results.push(fwd);
     });
 
     return json({ ok: true, added: rows.length, results: results });
@@ -133,7 +144,22 @@ function extractToken(text) {
   return '';
 }
 
-/** Run this manually to test ML Ship without a real order (see "Executions"). */
+/** STEP-1 TEST — append a sample row to the sheet WITHOUT touching the carrier.
+ *  Run this; a row must appear in the "Orders" tab. Confirms the sheet write. */
+function testWrite() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = getOrCreateSheet(ss, CONFIG.tab);
+  var headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+  var d = {
+    orderId: 'TEST-WRITE-' + new Date().getTime(), productId: 'SKU-TEST',
+    customerName: 'Client Test', phone: '0700000000', cityAddress: 'Abidjan',
+    totalPrice: 1000, quantity: 1, storeName: 'Cauri Shop', countryCode: 'CI'
+  };
+  sheet.appendRow(headers.map(function (h) { return valueForHeader(h, d); }));
+  Logger.log('Wrote test row to "' + CONFIG.tab + '". Open the sheet to confirm.');
+}
+
+/** STEP-2 TEST — forward to ML Ship without a real order (see "Executions"). */
 function testForward() {
   Logger.log(JSON.stringify(forwardToMlShip({
     orderId: 'TEST-DIAG', productId: 'TEST-SKU', customerName: 'Test Client',
