@@ -337,9 +337,9 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA', currenc
                   type="submit"
                   disabled={submitting}
                   className={[
-                    'w-full mt-1 inline-flex items-center justify-center gap-2',
-                    'text-white font-extrabold py-3.5 rounded-2xl text-base',
-                    'transition-all duration-300',
+                    'w-full mt-1 inline-flex flex-col items-center justify-center gap-0.5 leading-tight',
+                    'text-white font-extrabold py-2.5 rounded-2xl',
+                    'transition-all duration-300 cauri-confirm-pulse',
                     'active:scale-[0.99]',
                     'disabled:cursor-not-allowed disabled:active:scale-100',
                     isValid
@@ -348,16 +348,24 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA', currenc
                   ].join(' ')}
                 >
                   {submitting ? (
-                    <>
-                      <Loader2 className="w-5 h-5 animate-spin" />
-                      Confirmation…
-                    </>
+                    <span className="inline-flex items-center gap-2 text-base py-1">
+                      <Loader2 className="w-5 h-5 animate-spin" /> Confirmation…
+                    </span>
                   ) : (
                     <>
-                      Confirmer la commande · {formatFcfa(total, currencyCode)} {currency}
+                      <span className="text-[15px]">Confirmer la commande</span>
+                      <span className="text-lg tabular-nums">{formatFcfa(total, currencyCode)} {currency}</span>
                     </>
                   )}
                 </button>
+                <style>{`
+                  @keyframes cauriConfirmPulse {
+                    0%, 100% { box-shadow: 0 6px 18px rgba(255,152,0,0.30); }
+                    50%      { box-shadow: 0 8px 26px rgba(255,152,0,0.55); }
+                  }
+                  .cauri-confirm-pulse { animation: cauriConfirmPulse 2s ease-in-out infinite; }
+                  @media (prefers-reduced-motion: reduce) { .cauri-confirm-pulse { animation: none; } }
+                `}</style>
                 <p className="text-center text-[11px] text-[#7A5C40] font-bold uppercase tracking-wider pb-1">
                   Vous payerez uniquement à la réception
                 </p>
