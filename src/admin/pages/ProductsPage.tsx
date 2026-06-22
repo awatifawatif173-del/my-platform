@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import {
   Package, Plus, Search, Trash2, Edit2, Star, X, Loader2, Wand2,
   Upload, Link2, Eye, AlertTriangle, Check, Filter, Copy, Megaphone,
-  Settings, ArrowLeft, Sparkles, KeyRound,
+  Settings, ArrowLeft, Sparkles, KeyRound, ChevronLeft, ChevronRight,
 } from 'lucide-react';
 import { Card } from '../components/ui/Card';
 import { useLocale } from '../contexts/LocaleContext';
@@ -57,7 +57,7 @@ const OWNER_FILTER_OPTIONS: FilterOption[] = SELLER_ACCOUNTS.map((u) => ({
 }));
 
 interface Color { name: string; hex: string; }
-interface Upsell { label: string; quantity: number; price: number; }
+interface Upsell { label: string; quantity: number; price: number; unit?: string; }
 
 interface ProductFormData {
   name: string;
@@ -265,7 +265,8 @@ export function ProductsPage() {
       const copy: Product = {
         ...full,
         id: `prod_${stamp}`,
-        name: `${full.name} (copie)`,
+        // Keep the title clean (no "(copie)"); only the slug stays unique.
+        name: full.name,
         seo_slug: `${baseSlug}-copie-${stamp.toString(36)}`,
         status: 'draft',
         sales: 0,
@@ -933,7 +934,7 @@ function ProductModal({
                 )}
               </div>
               <input ref={aiImageFileRef} type="file" accept="image/*" className="hidden"
-                onChange={async (e) => { const f = e.target.files?.[0]; if (f) await handleAiImageUpload(f); e.target.value = ''; }} />
+                onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void handleAiImageUpload(f); }} />
             </Field>
 
             <Field label={t('products.ai.url')}>
@@ -1071,23 +1072,57 @@ function ProductModal({
                     {(form.images.length > 0 || imageUploading) ? (
                       <div className="grid grid-cols-3 gap-2 mb-1">
                         {form.images.map((src, i) => (
-                          <div key={`img-${i}-${src.slice(0, 16)}`} className="relative group aspect-square rounded-xl overflow-hidden border border-[var(--admin-border)] bg-[var(--admin-input)]">
+                          <div key={`img-${i}-${src.slice(0, 16)}`} className={[
+                            'relative group aspect-square rounded-xl overflow-hidden bg-[var(--admin-input)] border-2',
+                            i === 0 ? 'border-[#FF9800]' : 'border-[var(--admin-border)]',
+                          ].join(' ')}>
                             <img src={src} alt={`photo ${i + 1}`} className="w-full h-full object-cover" />
+                            {/* Remove — ONLY this X removes the image (always visible, never on click of the image). */}
                             <button
                               type="button"
                               onClick={() => setForm((f) => {
                                 const imgs = f.images.filter((_, j) => j !== i);
                                 return { ...f, images: imgs, image: imgs[0] ?? '' };
                               })}
-                              aria-label="Retirer"
-                              className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/70 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition"
+                              aria-label="Retirer cette photo"
+                              title="Retirer cette photo"
+                              className="absolute top-1 right-1 w-6 h-6 rounded-full bg-black/65 hover:bg-red-500 text-white flex items-center justify-center transition shadow"
                             >
-                              <X className="w-3 h-3" />
+                              <X className="w-3.5 h-3.5" />
                             </button>
-                            {i === 0 && (
-                              <span className="absolute bottom-1 left-1 text-[9px] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#FF9800] text-white">
-                                Principale
+                            {/* Reorder ‹ › */}
+                            <div className="absolute top-1 left-1 flex gap-0.5">
+                              <button
+                                type="button" disabled={i === 0}
+                                onClick={() => setForm((f) => { const n = [...f.images]; [n[i - 1], n[i]] = [n[i], n[i - 1]]; return { ...f, images: n, image: n[0] ?? '' }; })}
+                                aria-label="Déplacer à gauche" title="Déplacer à gauche"
+                                className="w-5 h-5 rounded bg-black/55 hover:bg-black/80 text-white flex items-center justify-center disabled:opacity-0 transition"
+                              >
+                                <ChevronLeft className="w-3 h-3" />
+                              </button>
+                              <button
+                                type="button" disabled={i === form.images.length - 1}
+                                onClick={() => setForm((f) => { const n = [...f.images]; [n[i + 1], n[i]] = [n[i], n[i + 1]]; return { ...f, images: n, image: n[0] ?? '' }; })}
+                                aria-label="Déplacer à droite" title="Déplacer à droite"
+                                className="w-5 h-5 rounded bg-black/55 hover:bg-black/80 text-white flex items-center justify-center disabled:opacity-0 transition"
+                              >
+                                <ChevronRight className="w-3 h-3" />
+                              </button>
+                            </div>
+                            {/* Principal badge / set-principal */}
+                            {i === 0 ? (
+                              <span className="absolute bottom-1 left-1 inline-flex items-center gap-1 text-[9px] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#FF9800] text-white">
+                                <Star className="w-2.5 h-2.5 fill-current" /> Principale
                               </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setForm((f) => { const n = [...f.images]; const [m] = n.splice(i, 1); n.unshift(m); return { ...f, images: n, image: n[0] ?? '' }; })}
+                                title="Définir comme image principale"
+                                className="absolute bottom-1 left-1 inline-flex items-center gap-1 text-[9px] font-bold px-1.5 py-0.5 rounded bg-black/65 hover:bg-[#FF9800] text-white transition"
+                              >
+                                <Star className="w-2.5 h-2.5" /> Principale
+                              </button>
                             )}
                           </div>
                         ))}
@@ -1119,7 +1154,7 @@ function ProductModal({
                       </div>
                     )}
                     <input ref={imageFileRef} type="file" accept="image/*" multiple className="hidden"
-                      onChange={async (e) => { if (e.target.files?.length) await handleImagesUpload(e.target.files); e.target.value = ''; }} />
+                      onChange={(e) => { const files = e.target.files ? Array.from(e.target.files) : []; e.target.value = ''; if (files.length) void handleImagesUpload(files); }} />
                     {imageUploading && (
                       <p className="mt-1.5 inline-flex items-center gap-1.5 text-[11px] font-bold text-[#FF9800]">
                         <Loader2 className="w-3 h-3 animate-spin" /> Conversion en WebP & envoi…
@@ -1299,16 +1334,23 @@ function ProductModal({
                   <VariantSection label={t('products.variants.upsells')} emoji="🚀" enabled={form.has_upsells} onToggle={(v) => set('has_upsells', v)}>
                     <div className="space-y-2">
                       {form.upsells.map((u, i) => (
-                        <div key={i} className="flex items-center gap-2">
+                        <div key={i} className="flex flex-wrap items-center gap-2">
                           <input
                             type="text" value={u.label}
                             onChange={(e) => { const n = [...form.upsells]; n[i] = { ...n[i], label: e.target.value }; set('upsells', n); }}
-                            placeholder={t('products.variants.upsellPh')} className="admin-input flex-1 text-xs"
+                            placeholder={t('products.variants.upsellPh')} className="admin-input flex-1 min-w-[140px] text-xs"
                           />
                           <input
                             type="number" value={u.quantity}
                             onChange={(e) => { const n = [...form.upsells]; n[i] = { ...n[i], quantity: Number(e.target.value) }; set('upsells', n); }}
-                            placeholder={t('products.variants.upsellQty')} className="admin-input w-16 text-xs"
+                            placeholder={t('products.variants.upsellQty')} className="admin-input w-14 text-xs"
+                            title={t('products.variants.upsellQty')}
+                          />
+                          <input
+                            type="text" value={u.unit ?? ''}
+                            onChange={(e) => { const n = [...form.upsells]; n[i] = { ...n[i], unit: e.target.value }; set('upsells', n); }}
+                            placeholder={t('products.variants.upsellUnit')} className="admin-input w-24 text-xs"
+                            title={t('products.variants.upsellUnitHint')}
                           />
                           <input
                             type="number" value={u.price}
@@ -1321,7 +1363,7 @@ function ProductModal({
                           </button>
                         </div>
                       ))}
-                      <button onClick={() => set('upsells', [...form.upsells, { label: '', quantity: 2, price: 0 }])}
+                      <button onClick={() => set('upsells', [...form.upsells, { label: '', quantity: 2, price: 0, unit: '' }])}
                         className="text-xs font-bold text-[#FF9800] hover:underline">{t('products.variants.upsellAdd')}</button>
                     </div>
                   </VariantSection>
