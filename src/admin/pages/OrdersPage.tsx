@@ -50,6 +50,9 @@ export function OrdersPage() {
   const [ownerFilter, setOwnerFilter] = useState('all');
   // Default scope is TODAY so the first paint is a tiny, instant query.
   const [datePreset, setDatePreset] = useState<DatePreset>('today');
+  // Custom date range (used when datePreset === 'custom'). ISO yyyy-mm-dd.
+  const [customFrom, setCustomFrom] = useState('');
+  const [customTo, setCustomTo] = useState('');
   const [productOptions, setProductOptions] = useState<FilterOption[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const [detailOrder, setDetailOrder] = useState<AdminOrder | null>(null);
@@ -68,8 +71,23 @@ export function OrdersPage() {
   // orders, which we no longer load). Country options come from the static map.
   useEffect(() => {
     void fetchProducts().then((prods) => {
-      const names = [...new Set(prods.map((p) => p.name).filter(Boolean))].sort((a, b) => a.localeCompare(b));
-      setProductOptions(names.map((n) => ({ value: n, label: n })));
+      // Group products by name and collect the market(s) each name sells in, so
+      // a product that exists in several markets shows them under its name.
+      const byName = new Map<string, Set<string>>();
+      for (const p of prods) {
+        if (!p.name) continue;
+        const set = byName.get(p.name) ?? new Set<string>();
+        if (p.country) set.add(p.country);
+        byName.set(p.name, set);
+      }
+      const opts: FilterOption[] = [...byName.entries()]
+        .sort((a, b) => a[0].localeCompare(b[0]))
+        .map(([name, ccs]) => ({
+          value: name,
+          label: name,
+          sublabel: [...ccs].map((cc) => `${flagEmoji(cc)} ${COUNTRY_NAMES_FR[cc] ?? cc}`).join(' · ') || undefined,
+        }));
+      setProductOptions(opts);
     });
   }, []);
 
@@ -82,16 +100,26 @@ export function OrdersPage() {
 
   // The shared server-side filter scope (everything except the status pill).
   const baseParams = useMemo(() => {
-    const range = presetRange(datePreset);
+    let start: Date | undefined;
+    let end: Date | undefined;
+    if (datePreset === 'custom') {
+      start = customFrom ? new Date(customFrom) : undefined;
+      // Make the end date inclusive of the whole chosen day.
+      end = customTo ? new Date(new Date(customTo).getTime() + 86_400_000) : undefined;
+    } else {
+      const range = presetRange(datePreset);
+      start = range?.start;
+      end = range?.end;
+    }
     return {
-      start: range?.start,
-      end: range?.end,
+      start,
+      end,
       search: debouncedQuery || undefined,
       product: productFilter !== 'all' ? productFilter : undefined,
       markets: countryFilter !== 'all' ? marketsForCountry(countryFilter) : undefined,
       owner: ownerFilter !== 'all' ? ownerFilter : undefined,
     };
-  }, [datePreset, debouncedQuery, productFilter, countryFilter, ownerFilter]);
+  }, [datePreset, customFrom, customTo, debouncedQuery, productFilter, countryFilter, ownerFilter]);
 
   // One page of rows + the per-status counts for the current scope, server-side.
   // `loading` gates only the first paint; later fetches show the lighter
@@ -149,7 +177,7 @@ export function OrdersPage() {
     (ownerFilter !== 'all' ? 1 : 0);
   function clearFilters() {
     setActiveStatus('all'); setProductFilter('all'); setCountryFilter('all'); setDatePreset('all'); setQuery('');
-    setDebouncedQuery(''); setOwnerFilter('all'); setPage(1);
+    setDebouncedQuery(''); setOwnerFilter('all'); setCustomFrom(''); setCustomTo(''); setPage(1);
   }
 
   const allSelected = rows.length > 0 && rows.every((o) => selected.has(o.id));
@@ -275,13 +303,30 @@ export function OrdersPage() {
           <FilterSelect
             icon={<MapPin className="w-3.5 h-3.5 text-[var(--admin-muted)]" />}
             value={countryFilter} onChange={changeCountry} options={countryOptions}
-            allLabel="Tous les pays"
+            allLabel="Tous les marchés" searchable width="w-60"
           />
           <FilterSelect
             icon={<Clock className="w-3.5 h-3.5 text-[var(--admin-muted)]" />}
             value={datePreset === 'all' ? 'all' : datePreset} onChange={(v) => changeDate(v as DatePreset)} options={DATE_PRESET_OPTIONS}
             allLabel="Toutes les dates" width="w-48"
           />
+          {datePreset === 'custom' && (
+            <div className="inline-flex items-center gap-1.5 h-9 px-2 rounded-xl bg-[var(--admin-input)] border border-[var(--admin-border)]">
+              <input
+                type="date" value={customFrom} max={customTo || undefined}
+                onChange={(e) => { setCustomFrom(e.target.value); setPage(1); }}
+                className="h-7 px-2 rounded-lg bg-[var(--admin-surface)] border border-[var(--admin-border)] text-xs text-[var(--admin-text)] outline-none focus:border-[#FF9800]/50"
+                aria-label="Date de début"
+              />
+              <span className="text-[var(--admin-muted)] text-xs">→</span>
+              <input
+                type="date" value={customTo} min={customFrom || undefined}
+                onChange={(e) => { setCustomTo(e.target.value); setPage(1); }}
+                className="h-7 px-2 rounded-lg bg-[var(--admin-surface)] border border-[var(--admin-border)] text-xs text-[var(--admin-text)] outline-none focus:border-[#FF9800]/50"
+                aria-label="Date de fin"
+              />
+            </div>
+          )}
           <FilterSelect
             icon={<span className="text-sm leading-none">👤</span>}
             value={ownerFilter} onChange={changeOwner}
