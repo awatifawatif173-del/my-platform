@@ -78,7 +78,9 @@ export function ThankYouOverlay({ orderRef, total, currency = 'FCFA', customerNa
     [],
   );
 
-  const firstName = (customerName || '').trim().split(/\s+/)[0];
+  // Greet with the customer's full name — but cap very long names to the first
+  // two words so the card title never wraps awkwardly.
+  const greetName = (customerName || '').trim().split(/\s+/).filter(Boolean).slice(0, 2).join(' ');
 
   /* Play sound + trigger confetti on mount */
   useEffect(() => {
@@ -163,12 +165,12 @@ export function ThankYouOverlay({ orderRef, total, currency = 'FCFA', customerNa
         initial={{ scale: 0.88, opacity: 0, y: 16 }}
         animate={{ scale: 1, opacity: 1, y: 0 }}
         transition={{ delay: 0.12, type: 'spring', damping: 22, stiffness: 280 }}
-        className="relative w-full max-w-sm bg-white rounded-3xl shadow-2xl border border-black/5 overflow-hidden"
+        className="relative w-full max-w-xs bg-white rounded-3xl shadow-2xl border border-black/5 overflow-hidden"
       >
         {/* Top accent strip */}
         <div className="h-1.5 w-full bg-gradient-to-r from-[#FF9800] via-[#F97316] to-[#E07B25]" />
 
-        <div className="px-5 pt-5 pb-4 text-center">
+        <div className="px-4 pt-4 pb-3 text-center">
           {/* Animated check */}
           <motion.div
             initial={{ scale: 0 }}
@@ -183,7 +185,7 @@ export function ThankYouOverlay({ orderRef, total, currency = 'FCFA', customerNa
 
           <p className="text-[10px] font-bold uppercase tracking-[0.25em] text-[#FF9800] mb-0.5">Commande validée</p>
           <h2 id="thank-you-title" className="font-extrabold text-xl text-[#2C1A0E] leading-tight">
-            Merci{firstName ? `, ${firstName}` : ''} !
+            Merci{greetName ? `, ${greetName}` : ''} !
           </h2>
           <p className="text-[#7A5C40] text-xs font-medium mt-1 leading-relaxed">
             Votre commande est entre de bonnes mains. Nous vous appelons sous 24h.

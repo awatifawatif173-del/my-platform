@@ -5,7 +5,6 @@ import { formatFcfa } from '../lib/format';
 import { ThankYouOverlay } from './ThankYouOverlay';
 import { insertOrder, insertLead } from '../admin/data/db';
 import { syncOrderToSheet } from '../lib/sheetSync';
-import { syncOrderToCarrier } from '../lib/codSync';
 import { fireEvent } from '../lib/pixels';
 import { recordConversion } from '../lib/views';
 
@@ -149,12 +148,11 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA', currenc
       })),
     });
     void insertLead({ name: form.fullName, phone: form.phone, city, source: 'checkout' });
-    // Push the order into the merchant's Google Sheet (decoupled, non-blocking,
-    // no-op until VITE_SHEET_WEBHOOK_URL is set — never affects order saving).
+    // Forward the order through the Google Apps Script relay (writes to the Sheet
+    // AND forwards to the right carrier from Google's IP — the method that the
+    // carriers accept). Single forwarder, so no double-send. Decoupled, never
+    // blocks checkout, no-op until VITE_SHEET_WEBHOOK_URL is set.
     syncOrderToSheet({ orderRef, fullName: form.fullName, phone: form.phone, addressCity: form.addressCity, items, currency: currencyCode });
-    // Native direct carrier sync (COD in Africa). Server-side, per-seller creds,
-    // skips silently when not configured. Also fully decoupled from saving.
-    syncOrderToCarrier({ orderRef, fullName: form.fullName, phone: form.phone, addressCity: form.addressCity, items });
     // Attribute this purchase to its product page(s) for the conversion rate.
     recordConversion(items.map((it) => it.productId));
     // Fire pixel events (Lead on submit, Purchase on confirm)
@@ -299,8 +297,8 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA', currenc
                   onChange={(v) => update('fullName', v)}
                   error={touched.fullName ? errors.fullName : undefined}
                   onBlur={() => setTouched((t) => ({ ...t, fullName: true }))}
-                  autoComplete="name"
-                  placeholder="Aïcha Diallo"
+                  autoComplete="off"
+                  placeholder="Votre nom complet"
                 />
                 <Field
                   label="Téléphone"
@@ -310,8 +308,8 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA', currenc
                   onChange={(v) => update('phone', v)}
                   error={touched.phone ? errors.phone : undefined}
                   onBlur={() => setTouched((t) => ({ ...t, phone: true }))}
-                  autoComplete="tel"
-                  placeholder="+212 6 00 00 00 00"
+                  autoComplete="off"
+                  placeholder="Votre numéro de téléphone"
                 />
                 <Field
                   label="Adresse & Ville"
@@ -319,8 +317,8 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA', currenc
                   onChange={(v) => update('addressCity', v)}
                   error={touched.addressCity ? errors.addressCity : undefined}
                   onBlur={() => setTouched((t) => ({ ...t, addressCity: true }))}
-                  autoComplete="street-address"
-                  placeholder="123 Rue de la Liberté, Casablanca"
+                  autoComplete="off"
+                  placeholder="Votre adresse et ville"
                 />
 
                 {/* Trust strip */}
@@ -339,9 +337,9 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA', currenc
                   type="submit"
                   disabled={submitting}
                   className={[
-                    'w-full mt-1 inline-flex items-center justify-center gap-2',
-                    'text-white font-extrabold py-3.5 rounded-2xl text-base',
-                    'transition-all duration-300',
+                    'w-full mt-1 inline-flex flex-col items-center justify-center gap-0.5 leading-tight',
+                    'text-white font-extrabold py-2.5 rounded-2xl',
+                    'transition-all duration-300 cauri-confirm-pulse',
                     'active:scale-[0.99]',
                     'disabled:cursor-not-allowed disabled:active:scale-100',
                     isValid
@@ -350,16 +348,24 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA', currenc
                   ].join(' ')}
                 >
                   {submitting ? (
-                    <>
-                      <Loader2 className="w-5 h-5 animate-spin" />
-                      Confirmation…
-                    </>
+                    <span className="inline-flex items-center gap-2 text-base py-1">
+                      <Loader2 className="w-5 h-5 animate-spin" /> Confirmation…
+                    </span>
                   ) : (
                     <>
-                      Confirmer la commande · {formatFcfa(total, currencyCode)} {currency}
+                      <span className="text-[15px]">Confirmer la commande</span>
+                      <span className="text-lg tabular-nums">{formatFcfa(total, currencyCode)} {currency}</span>
                     </>
                   )}
                 </button>
+                <style>{`
+                  @keyframes cauriConfirmPulse {
+                    0%, 100% { box-shadow: 0 6px 18px rgba(255,152,0,0.30); }
+                    50%      { box-shadow: 0 8px 26px rgba(255,152,0,0.55); }
+                  }
+                  .cauri-confirm-pulse { animation: cauriConfirmPulse 2s ease-in-out infinite; }
+                  @media (prefers-reduced-motion: reduce) { .cauri-confirm-pulse { animation: none; } }
+                `}</style>
                 <p className="text-center text-[11px] text-[#7A5C40] font-bold uppercase tracking-wider pb-1">
                   Vous payerez uniquement à la réception
                 </p>
@@ -414,9 +420,17 @@ const Field = forwardRef<HTMLInputElement, FieldProps>(function Field(
       <input
         ref={ref}
         id={id}
+        // No `name` + a randomised non-semantic id + autoComplete off so the
+        // browser/Google never pops saved-info suggestions over the field.
+        name={`f_${id}`}
         type={type}
         inputMode={inputMode}
-        autoComplete={autoComplete}
+        autoComplete={autoComplete || 'off'}
+        autoCorrect="off"
+        autoCapitalize="off"
+        spellCheck={false}
+        data-lpignore="true"
+        data-form-type="other"
         value={value}
         placeholder={placeholder}
         onChange={(e) => onChange(e.target.value)}

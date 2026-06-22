@@ -40,7 +40,7 @@ interface VercelResponse {
 const USER_AGENT = 'CauriShop-Sync/1.0 (+https://qas.ma)';
 
 // Bump on every meaningful change so a Test result proves which build is live.
-const ENGINE_VERSION = 'cod-sync/v8-auth-probe';
+const ENGINE_VERSION = 'cod-sync/v9-secret-rejected';
 
 type ProviderKind = 'apicreate' | 'codzos' | 'unknown';
 interface ProviderDef { kind: ProviderKind; endpoint: string; countryInQuery?: boolean }
@@ -282,7 +282,7 @@ async function sendApiCreate(def: ProviderDef, cred: Cred, o: InternalOrder): Pr
   if (base) {
     const token = await multiApiLogin(base, cred.api_key, cred.api_secret, trace);
     if (!token) {
-      return { ok: false, status: 401, response: 'apilogin: aucune stratégie n’a renvoyé de token (voir trace) — clé/secret probablement invalides.', viaToken: true, payload: webhookBody, trace };
+      return { ok: false, status: 401, response: 'ML Ship a refusé la clé/secret (apilogin → "invalid access data"). Le SECRET est invalide ou périmé. Recopiez-le depuis ML Ship → Settings → API (bouton Copier), ou cliquez Regenerate, puis réessayez.', viaToken: true, payload: webhookBody, trace };
     }
     const created = await multiCreate(def, token, cred.api_key, cred.api_secret, tokenBody, country, trace);
     return { ok: created.ok, status: created.status, response: created.response, viaToken: true, payload: tokenBody, trace };

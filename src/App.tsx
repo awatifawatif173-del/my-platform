@@ -7,6 +7,7 @@ import { ProductPage } from './pages/ProductPage';
 import { GeoBlock } from './components/GeoBlock';
 import { startTracking } from './lib/tracking';
 import { initStorefrontPixels, trackPageView } from './lib/pixels';
+import { StorefrontChromeProvider } from './components/StorefrontChrome';
 
 // Landing pages (Home, Product) stay eager so ad traffic paints instantly.
 // Secondary pages are split out of the initial bundle.
@@ -42,16 +43,18 @@ function PublicLayout() {
 
   return (
     <GeoBlock>
-      <PixelPageViews />
-      <div className="font-body bg-background text-foreground min-h-0 flex flex-col">
-        <Header />
-        <main className="flex-1">
-          <Suspense fallback={<div className="min-h-[50vh]" aria-hidden="true" />}>
-            <Outlet />
-          </Suspense>
-        </main>
-        <Footer />
-      </div>
+      <StorefrontChromeProvider>
+        <PixelPageViews />
+        <div className="font-body bg-background text-foreground min-h-0 flex flex-col">
+          <Header />
+          <main className="flex-1">
+            <Suspense fallback={<div className="min-h-[50vh]" aria-hidden="true" />}>
+              <Outlet />
+            </Suspense>
+          </main>
+          <Footer />
+        </div>
+      </StorefrontChromeProvider>
     </GeoBlock>
   );
 }

@@ -48,6 +48,7 @@ interface ProductRow {
   owner: string | null;
   matricule: string | null;
   carrier: string | null;
+  hide_nav: boolean | null;
   created_at: string;
 }
 
@@ -84,6 +85,8 @@ export interface Product {
   matricule: string;
   /** Carrier slug that fulfils this product's orders (cod_in_africa, codpay…). */
   carrier: string;
+  /** Hide the storefront top nav on this product page (focused landing). */
+  hide_nav: boolean;
 }
 
 // ──────────────────────────────────────────────────────────────
@@ -132,6 +135,7 @@ function rowToProduct(r: ProductRow): Product {
     owner: r.owner ?? 'ismail',
     matricule: r.matricule ?? '',
     carrier: r.carrier ?? '',
+    hide_nav: r.hide_nav ?? false,
   };
 }
 
@@ -492,7 +496,7 @@ async function writeProduct(payload: Record<string, unknown>, id?: string): Prom
     if (col && col in body) { delete body[col]; continue; }
     // Column name not parseable — drop known-optional new columns and retry.
     let dropped = false;
-    for (const c of ['country', 'seller', 'images', 'owner', 'matricule', 'size_skus', 'carrier']) if (c in body) { delete body[c]; dropped = true; }
+    for (const c of ['country', 'seller', 'images', 'owner', 'matricule', 'size_skus', 'carrier', 'hide_nav']) if (c in body) { delete body[c]; dropped = true; }
     if (!dropped) { console.error('[db] writeProduct (unresolved column)', error); return; }
   }
   console.error('[db] writeProduct: too many missing columns');

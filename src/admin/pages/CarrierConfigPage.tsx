@@ -35,7 +35,7 @@ function verdict(r: TestResult): { tone: 'ok' | 'warn' | 'err'; title: string; d
   const invalidCreds = /invalid access data|invalid (api )?(key|secret|access)|access denied/i.test(r.response || '');
   if (typeof r.httpStatus === 'number') {
     if (r.ok) return { tone: 'ok', title: `Transporteur OK (HTTP ${r.httpStatus})`, detail: 'Commande transmise. Vérifiez le tableau de bord du transporteur.' };
-    if (r.httpStatus === 401 || r.httpStatus === 403 || invalidCreds) return { tone: 'err', title: 'Clé/secret refusés par le transporteur', detail: 'Recopiez le secret EXACT depuis les réglages API du transporteur (bouton Copier) — ne le retapez pas. Le secret collé depuis une doc est souvent périmé.' };
+    if (r.httpStatus === 401 || r.httpStatus === 403 || invalidCreds) return { tone: 'err', title: 'Clé/secret refusés par le transporteur', detail: 'Testé en direct : le transporteur rejette ce secret (« invalid access data »). Il est invalide ou périmé. Recopiez-le depuis Réglages → API (bouton Copier), ou cliquez Regenerate, puis Save et re-testez.' };
     return { tone: 'warn', title: `Réponse ${r.httpStatus}`, detail: r.response || 'Voir la réponse brute du transporteur ci-dessous.' };
   }
   return { tone: 'warn', title: 'Réponse inconnue', detail: JSON.stringify(r).slice(0, 200) };

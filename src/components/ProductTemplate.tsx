@@ -57,7 +57,7 @@ interface AnyProduct {
   /** Per-size SKU map (multi-SKU products) — overrides the product SKU when the
    *  selected size has its own carrier/COD reference. */
   sizeSkus?: Record<string, string>;
-  upsells?: { label: string; quantity: number; price: number }[];
+  upsells?: { label: string; quantity: number; price: number; unit?: string }[];
 }
 
 interface NormalizedOffer {
@@ -69,6 +69,8 @@ interface NormalizedOffer {
   savings: number;
   badge?: string;
   quantity: number;
+  /** Merchant-defined unit word shown in the offer subtitle (e.g. "pièce"). */
+  unitLabel: string;
 }
 
 interface NormalizedProduct {
@@ -135,6 +137,7 @@ function normalize(product: AnyProduct | undefined): NormalizedProduct {
       savings: o.savings,
       badge: o.badge,
       quantity: 1,
+      unitLabel: 'unité',
     }));
   } else if (product?.upsells && product.upsells.length > 0) {
     // Render ONLY the explicitly defined upsells — no auto "1 Unité" ghost entry.
@@ -142,15 +145,19 @@ function normalize(product: AnyProduct | undefined): NormalizedProduct {
     const baseUnitOriginal = baseOriginalPrice ?? Math.round(referenceUnitPrice * 1.4);
     offers = product.upsells.map((u, i) => {
       const original = u.quantity * baseUnitOriginal;
+      // Merchant-typed unit word ("pièce", "sachet", "قطعة"…); falls back to
+      // "unité" only when none was set. No automatic "s" so other languages work.
+      const unitLabel = (u.unit && u.unit.trim()) || 'unité';
       return {
         id: `upsell-${i}`,
         title: u.label,
-        subtitle: `${u.quantity} unité${u.quantity > 1 ? 's' : ''}`,
+        subtitle: `${u.quantity} ${unitLabel}${!u.unit && u.quantity > 1 ? 's' : ''}`,
         price: u.price,
         originalPrice: original,
         savings: Math.max(0, original - u.price),
         badge: i === 1 ? 'Le plus choisi' : undefined,
         quantity: u.quantity,
+        unitLabel,
       };
     });
   }
@@ -235,11 +242,9 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
     });
   }, [data.description]);
 
-  const [selectedOfferId, setSelectedOfferId] = useState<string>(() => {
-    if (data.offers.length === 0) return '';
-    const preferred = data.offers.find((o) => o.badge === 'Le plus choisi');
-    return preferred?.id ?? data.offers[1]?.id ?? data.offers[0].id;
-  });
+  // No offer pre-selected — the shopper picks the pack they want themselves.
+  const [selectedOfferId, setSelectedOfferId] = useState<string>('');
+  const offersRef = useRef<HTMLDivElement>(null);
   // Track the color by INDEX (names are optional in the admin and are often
   // blank or duplicated — keying selection by name made every swatch compare
   // equal, so nothing was selectable). The label is resolved from the name or,
@@ -269,9 +274,20 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
   }, []);
   const fireAtcRef = useRef(false);
 
+  // Auto-advance the main image every 6s with a smooth fade. Restarts whenever
+  // the shopper navigates manually (activeImage changes) and pauses while the
+  // checkout is open. Disabled for single-image products.
+  useEffect(() => {
+    if (data.images.length < 2 || checkoutOpen) return;
+    const t = setTimeout(() => goToImage(activeImage + 1), 6000);
+    return () => clearTimeout(t);
+  }, [activeImage, data.images.length, checkoutOpen, goToImage]);
+
   const selectedOffer = data.hasOffers
-    ? data.offers.find((o) => o.id === selectedOfferId) ?? data.offers[0]
+    ? data.offers.find((o) => o.id === selectedOfferId) ?? null
     : null;
+  // True when offers exist but the shopper hasn't picked one yet.
+  const needsOfferChoice = data.hasOffers && !selectedOffer;
 
   const unitPrice = selectedOffer?.price ?? data.basePrice;
   const lineTotal = unitPrice * quantity;
@@ -562,10 +578,11 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
             {/* ── Offers / Upsells ── */}
             {data.hasOffers ? (
               <>
-                <div className="text-[11px] sm:text-xs font-medium text-[#3E2723]/70 tracking-wide mt-0.5">
+                <div className="flex items-center gap-1.5 text-[11px] sm:text-xs font-bold text-[#3E2723]/80 tracking-wide mt-0.5">
+                  <span className="inline-flex w-4 h-4 items-center justify-center rounded-full bg-[#FF9800] text-white text-[10px] font-extrabold">1</span>
                   Choisissez votre offre :
                 </div>
-                <div className="flex flex-col gap-2" role="radiogroup" aria-label="Choisir l'offre">
+                <div ref={offersRef} className="flex flex-col gap-2 scroll-mt-20" role="radiogroup" aria-label="Choisir l'offre">
                   {data.offers.map((offer) => {
                     const isSelected = selectedOfferId === offer.id;
                     return (
@@ -601,13 +618,18 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
                             <span className="block text-[11px] sm:text-xs text-[#3E2723]/70 truncate leading-tight">{offer.subtitle}</span>
                           )}
                         </span>
-                        <span className="text-right">
-                          <span className="block text-[14px] sm:text-[15px] font-medium text-[#3E2723] leading-none mb-1">
-                            {formatFcfa(offer.price, currency.code)} <span className="text-[10px] sm:text-[11px] text-[#3E2723]/60">{CURRENCY_SYMBOL}</span>
+                        <span className="text-right shrink-0">
+                          <span className="block text-lg sm:text-xl font-extrabold text-[#3E2723] leading-none mb-0.5 tabular-nums">
+                            {formatFcfa(offer.price, currency.code)} <span className="text-[11px] sm:text-xs font-bold text-[#3E2723]/60">{CURRENCY_SYMBOL}</span>
                           </span>
+                          {offer.originalPrice && offer.originalPrice > offer.price && (
+                            <span className="block text-[11px] text-[#3E2723]/45 line-through leading-none mb-0.5 tabular-nums">
+                              {formatFcfa(offer.originalPrice, currency.code)} {CURRENCY_SYMBOL}
+                            </span>
+                          )}
                           {offer.savings > 0 && (
-                            <span className="block text-[11px] sm:text-xs font-medium text-[#2E7D32] leading-none">
-                              Économisez {formatFcfa(offer.savings, currency.code)} {CURRENCY_SYMBOL}
+                            <span className="inline-block text-[10px] sm:text-[11px] font-extrabold text-[#2E7D32] leading-none bg-[#2E7D32]/10 px-1.5 py-0.5 rounded-full">
+                              −{formatFcfa(offer.savings, currency.code)} {CURRENCY_SYMBOL}
                             </span>
                           )}
                         </span>
@@ -654,12 +676,26 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
               </div>
               <button
                 type="button"
-                onClick={openCheckout}
+                onClick={() => {
+                  // If offers exist but none picked, guide the shopper to choose
+                  // first (gentle scroll + highlight) instead of opening checkout.
+                  if (needsOfferChoice) {
+                    offersRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    return;
+                  }
+                  openCheckout();
+                }}
                 onPointerEnter={() => setCheckoutMounted(true)}
-                className="flex-1 bg-[#FF9800] text-white border-none rounded-xl py-2.5 px-3 text-[13px] sm:text-sm font-medium cursor-pointer flex items-center justify-center gap-1.5 hover:bg-[#E68A00] active:scale-[0.99] transition shadow-sm shadow-[#FF9800]/30"
+                className={[
+                  'flex-1 bg-[#FF9800] text-white border-none rounded-xl py-2.5 px-3 text-[13px] sm:text-sm font-bold cursor-pointer',
+                  'flex items-center justify-center gap-1.5 hover:bg-[#E68A00] active:scale-[0.99] transition shadow-sm shadow-[#FF9800]/30',
+                  needsOfferChoice ? '' : 'cauri-cta-pulse',
+                ].join(' ')}
               >
                 <ShoppingCart className="w-3.5 h-3.5" />
-                Commander · {formatFcfa(lineTotal, currency.code)} {CURRENCY_SYMBOL}
+                {needsOfferChoice
+                  ? 'Choisissez votre offre'
+                  : <>Commander · {formatFcfa(lineTotal, currency.code)} {CURRENCY_SYMBOL}</>}
               </button>
             </div>
 
@@ -668,6 +704,14 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
               <TrustBadge icon={<Truck className="w-4 h-4 sm:w-5 sm:h-5 text-[#FF9800]" />} label="Livraison 24-72h" />
               <TrustBadge icon={<BadgeCheck className="w-4 h-4 sm:w-5 sm:h-5 text-[#FF9800]" />} label="Garantie satisfaction" />
             </div>
+            <style>{`
+              @keyframes cauriCtaPulse {
+                0%, 100% { transform: scale(1); box-shadow: 0 2px 10px rgba(255,152,0,0.28); }
+                50%      { transform: scale(1.012); box-shadow: 0 6px 20px rgba(255,152,0,0.55); }
+              }
+              .cauri-cta-pulse { animation: cauriCtaPulse 2s ease-in-out infinite; }
+              @media (prefers-reduced-motion: reduce) { .cauri-cta-pulse { animation: none; } }
+            `}</style>
           </div>
         </div>
 
@@ -828,18 +872,24 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
 
       {/* ── Sticky Mobile Buy Button ── */}
       {showSticky && (
-        <div className="fixed bottom-0 left-0 right-0 z-[100] px-4 py-3 bg-white/95 backdrop-blur-sm border-t border-[#3E2723]/10 shadow-[0_-4px_24px_rgba(0,0,0,0.08)] md:hidden">
+        <div className="fixed bottom-0 left-0 right-0 z-[100] px-5 py-2.5 bg-white/95 backdrop-blur-sm border-t border-[#3E2723]/10 shadow-[0_-4px_24px_rgba(0,0,0,0.08)] md:hidden">
           <button
             type="button"
             onClick={() => {
               setCheckoutMounted(true);
+              if (needsOfferChoice) {
+                offersRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                return;
+              }
               ctaSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
               setTimeout(openCheckout, 550);
             }}
-            className="w-full bg-[#FF9800] text-white rounded-2xl py-3.5 text-sm font-extrabold flex items-center justify-center gap-2 cauri-sticky-cta"
+            className="mx-auto max-w-sm w-full bg-[#FF9800] text-white rounded-2xl py-2.5 text-[15px] font-extrabold flex items-center justify-center gap-2 cauri-sticky-cta"
           >
             <ShoppingCart className="w-4 h-4" />
-            Commander · {formatFcfa(lineTotal)} FCFA
+            {needsOfferChoice
+              ? 'Choisissez votre offre'
+              : <>Commander · {formatFcfa(lineTotal, currency.code)} {CURRENCY_SYMBOL}</>}
           </button>
           <style>{`
             @keyframes stickyCTAPulse {

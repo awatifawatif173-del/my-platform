@@ -1,79 +1,76 @@
 /**
- * Cauri Shop → Google Sheet (per-seller tabs) → COD in Africa (Codinafrica).
+ * Cauri Shop → Google Sheet → ML SHIP AFRICA   (ONE carrier · ONE account)
+ * ───────────────────────────────────────────────────────────────────────────
+ * PASTE THIS WHOLE FILE (replace everything). Then:
+ *   1) Put your ML Ship SECRET in CONFIG.secret below (ML Ship → Settings → API,
+ *      use the Copy button). The KEY is already filled.
+ *   2) Save (💾).
+ *   3) Deploy → Manage deployments → ✏️ (Edit) → Version: NEW VERSION →
+ *      Execute as: ME · Who has access: ANYONE  (NOT "Anyone with Google
+ *      account" — that blocks the store's anonymous POST!) → Deploy.
+ *   4) Copy the /exec URL.
  *
- * The storefront posts a JSON payload shaped EXACTLY as:
- *   { "rows": [ { orderId, date, productId, customerName, phone, cityAddress,
- *                 totalPrice, quantity, storeName, countryCode, seller }, ... ] }
- * (see src/lib/sheetSync.ts → buildSheetRows / syncOrderToSheet). Each row is
- * ONE order line and carries a `seller` field ("us" | "hamza") that decides:
- *   • which sheet TAB the row is written to  → "Seller us" / "Seller hamza"
- *   • which Codinafrica account the order is forwarded to (key/secret/url)
+ * BROWSER TESTS (open these URLs — no real order needed):
+ *   .../exec                 → {"ok":true,"status":"ready"}        (app is live)
+ *   .../exec?test=write      → writes ONE test row to the sheet    (sheet write OK)
+ *   .../exec?test=forward    → forwards a test order to ML Ship     (carrier OK)
  *
- * doPost() does EVERYTHING in one execution: append the row to the seller's tab
- * AND forward it to that seller's Codinafrica account. No spreadsheet trigger.
- *
- * SETUP (see GOOGLE_SHEETS_SETUP.md):
- *   1) Paste this whole file. Fill key/secret for each seller in SELLERS below.
- *   2) The spreadsheet should have two tabs named exactly "Seller us" and
- *      "Seller hamza" (the script also creates+seeds them if missing).
- *   3) Deploy → New deployment → Web app (Execute as: Me · Access: Anyone).
- *      Copy the /exec URL → VITE_SHEET_WEBHOOK_URL on Vercel → redeploy site.
- *
- * Each tab's columns (Codinafrica-compatible — keep this order):
- *   ORDER ID | PRODUCT ID | CONSTUMER NAME | PHONE NUMBER | CITY/ADRESSE |
- *   Total Price | QUANTITY | STORE NAME | COUNTRY CODE   [| SELLER (optional)]
+ * Then: Vercel → Settings → Environment Variables → VITE_SHEET_WEBHOOK_URL =
+ * that /exec URL → Save → REDEPLOY the site (VITE vars are build-time!).
  */
 
-// ⚙️ One Codinafrica account per seller. Fill in the key/secret from the carrier.
-var SELLERS = {
-  'us': {
-    tab: 'Seller us',
-    url: 'https://api.codinafrica.com/api/orders/apicreate'
-       + '?key=PUT_US_KEY_HERE&secret=PUT_US_SECRET_HERE&source=SHEET'
-  },
-  'hamza': {
-    tab: 'Seller hamza',
-    url: 'https://api.codinafrica.com/api/orders/apicreate'
-       + '?key=PUT_HAMZA_KEY_HERE&secret=PUT_HAMZA_SECRET_HERE&source=SHEET'
-  }
+var CONFIG = {
+  base:   'https://api.mlshipafrica.app/api/orders/apicreate',
+  login:  'https://api.mlshipafrica.app/api/users/apilogin',
+  key:    'pv58sgmmn9qnmqpmsxm3zgzpqtyjnxq0szqilv0j',
+  secret: 'PUT_YOUR_ML_SHIP_SECRET',   // ← ML Ship → Settings → API (Copy button)
+  tab:    'Orders',
+  source: 'SHEET'
 };
 
-// Seller used when a row has no (or an unrecognised) seller value.
-var DEFAULT_SELLER = 'us';
+var UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 '
+       + '(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
 
-// Used only to seed headers when a tab is empty / freshly created.
-var DEFAULT_HEADERS = [
+var HEADERS = [
   'ORDER ID', 'PRODUCT ID', 'CONSTUMER NAME', 'PHONE NUMBER', 'CITY/ADRESSE',
   'Total Price', 'QUANTITY', 'STORE NAME', 'COUNTRY CODE'
 ];
 
+// ── Entry points ────────────────────────────────────────────────────────────
+function doGet(e) {
+  var t = (e && e.parameter && e.parameter.test) ? String(e.parameter.test) : '';
+  if (t === 'write')   return json({ ok: true, wrote: writeSample() });
+  if (t === 'forward') return json({ ok: true, forward: forwardToMlShip(sampleOrder()) });
+  return json({ ok: true, status: 'ready' });
+}
+
 function doPost(e) {
   var lock = LockService.getScriptLock();
   try {
-    lock.waitLock(20000); // serialize concurrent orders
+    lock.waitLock(20000);
 
-    var ss = SpreadsheetApp.getActiveSpreadsheet();
-    var body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
-    // The storefront sends { rows: [...] }. Stay backward-compatible with a
-    // single flat order object too.
+    var raw = (e && e.postData && e.postData.contents) || '{}';
+    var body = JSON.parse(raw);
     var rows = body.rows || (body.orderId ? [body] : []);
 
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var sheet = getOrCreateSheet(ss, CONFIG.tab);
+    var headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+
     var results = [];
-    rows.forEach(function (d) {
-      var key = String(d && d.seller != null ? d.seller : DEFAULT_SELLER)
-                  .toLowerCase().trim();
-      var cfg = SELLERS[key] || SELLERS[DEFAULT_SELLER];
-
-      // Write to the seller's own tab, using that tab's own header row.
-      var sheet = getOrCreateSheet(ss, cfg.tab);
-      var headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
-      var rowArr = headers.map(function (h) { return valueForHeader(h, d); });
-      sheet.appendRow(rowArr);
-
-      // Forward to that seller's Codinafrica account immediately.
-      results.push(forwardToCodinafrica(d, cfg.url, cfg.tab));
-    });
-
+    for (var i = 0; i < rows.length; i++) {
+      var d = rows[i];
+      // STEP 1 — write the row to the sheet FIRST (must always succeed).
+      try {
+        sheet.appendRow(headers.map(function (h) { return valueForHeader(h, d); }));
+      } catch (e1) {
+        results.push({ orderId: d.orderId, sheetError: String(e1) });
+        continue;
+      }
+      // STEP 2 — forward to ML Ship (a failure never affects the saved row).
+      try { results.push(forwardToMlShip(d)); }
+      catch (e2) { results.push({ orderId: d.orderId, forwardError: String(e2) }); }
+    }
     return json({ ok: true, added: rows.length, results: results });
   } catch (err) {
     return json({ ok: false, error: String(err) });
@@ -82,105 +79,105 @@ function doPost(e) {
   }
 }
 
-// Open the /exec URL in a browser to confirm the Web App is live.
-function doGet() {
-  return json({ ok: true, status: 'ready' });
+// ── Forwarding to ML Ship ─────────────────────────────────────────────────
+function forwardToMlShip(d) {
+  var payload = {
+    orderId:   String(d.orderId == null ? '' : d.orderId),
+    source:    CONFIG.source,
+    fullName:  d.customerName,
+    phone:     String(d.phone == null ? '' : d.phone),
+    country:   d.countryCode,
+    city:      d.cityAddress,
+    address:   d.cityAddress,
+    total:     Number(d.totalPrice) || 0,
+    storeName: d.storeName,
+    items: [{ name: d.productId, code: d.productId,
+              quantity: Number(d.quantity) || 1, price: Number(d.totalPrice) || 0 }]
+  };
+
+  // 1) Webhook (key + secret in the URL).
+  var url = CONFIG.base + '?key=' + encodeURIComponent(CONFIG.key)
+          + '&secret=' + encodeURIComponent(CONFIG.secret)
+          + '&source=' + encodeURIComponent(CONFIG.source);
+  var r = UrlFetchApp.fetch(url, {
+    method: 'post', contentType: 'application/json',
+    payload: JSON.stringify(payload), muteHttpExceptions: true, headers: { 'User-Agent': UA }
+  });
+  var code = r.getResponseCode(), text = r.getContentText();
+  Logger.log('webhook ' + payload.orderId + ' -> HTTP ' + code + ' ' + text);
+  if (code >= 200 && code < 300 && !/provide a token|invalid|denied/i.test(text)) {
+    return { orderId: payload.orderId, via: 'webhook', status: code, body: text };
+  }
+
+  // 2) Token flow: apilogin -> x-auth-token -> create.
+  var lr = UrlFetchApp.fetch(CONFIG.login, {
+    method: 'post', contentType: 'application/json',
+    payload: JSON.stringify({ key: CONFIG.key, secret: CONFIG.secret }),
+    muteHttpExceptions: true, headers: { 'User-Agent': UA }
+  });
+  var token = extractToken(lr.getContentText());
+  Logger.log('apilogin ' + payload.orderId + ' -> HTTP ' + lr.getResponseCode()
+    + ' token=' + (token ? 'yes' : 'no') + ' ' + lr.getContentText());
+  if (token) {
+    var r2 = UrlFetchApp.fetch(CONFIG.base, {
+      method: 'post', contentType: 'application/json;charset=utf-8',
+      payload: JSON.stringify(payload), muteHttpExceptions: true,
+      headers: { 'x-auth-token': token, 'User-Agent': UA }
+    });
+    Logger.log('create+token ' + payload.orderId + ' -> HTTP ' + r2.getResponseCode() + ' ' + r2.getContentText());
+    return { orderId: payload.orderId, via: 'token', status: r2.getResponseCode(), body: r2.getContentText() };
+  }
+  return { orderId: payload.orderId, via: 'webhook', status: code, body: text };
 }
 
-/** Get a tab by name (case/space-insensitive); create + seed headers if missing. */
+function extractToken(text) {
+  try {
+    var j = JSON.parse(text);
+    if (typeof j.status === 'number' && (j.status < 200 || j.status >= 300)) return '';
+    if (typeof j.token === 'string' && j.token.length > 6) return j.token;
+    if (j.content && typeof j.content === 'object' && typeof j.content.token === 'string') return j.content.token;
+    if (typeof j.content === 'string' && j.content.length >= 16 && !/\s|invalid|denied|error|required/i.test(j.content)) return j.content;
+  } catch (e) {}
+  return '';
+}
+
+// ── Test helpers (run from the editor OR via .../exec?test=…) ───────────────
+function sampleOrder() {
+  return {
+    orderId: 'TEST-' + new Date().getTime(), productId: 'TEST-SKU',
+    customerName: 'Client Test', phone: '0700000000', cityAddress: 'Abidjan',
+    totalPrice: 1000, quantity: 1, storeName: 'Cauri Shop', countryCode: 'CI'
+  };
+}
+
+function writeSample() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = getOrCreateSheet(ss, CONFIG.tab);
+  var headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+  var d = sampleOrder();
+  sheet.appendRow(headers.map(function (h) { return valueForHeader(h, d); }));
+  return d.orderId;
+}
+
+function testWrite()   { Logger.log('Wrote row: ' + writeSample()); }
+function testForward() { Logger.log(JSON.stringify(forwardToMlShip(sampleOrder()))); }
+
+// ── Sheet helpers ─────────────────────────────────────────────────────────
 function getOrCreateSheet(ss, name) {
   var sheet = ss.getSheetByName(name);
   if (!sheet) {
-    var target = normName(name);
-    var all = ss.getSheets();
+    var target = normName(name), all = ss.getSheets();
     for (var i = 0; i < all.length; i++) {
       if (normName(all[i].getName()) === target) { sheet = all[i]; break; }
     }
   }
   if (!sheet) sheet = ss.insertSheet(name);
-  if (sheet.getLastRow() === 0) sheet.appendRow(DEFAULT_HEADERS);
+  if (sheet.getLastRow() === 0) sheet.appendRow(HEADERS);
   return sheet;
 }
 
-function normName(s) { return String(s).toLowerCase().replace(/\s+/g, ' ').trim(); }
-
-/**
- * Forward ONE order line to the seller's Codinafrica account. Built from the
- * canonical row OBJECT (not array positions), so an extra or re-ordered sheet
- * column can never shift the carrier mapping.
- */
-function forwardToCodinafrica(d, url, tab) {
-  var data = {
-    'orderId':   d.orderId,
-    'fullName':  d.customerName,
-    'phone':     d.phone,
-    'country':   d.countryCode,
-    'city':      d.cityAddress,
-    'address':   d.cityAddress,
-    'total':     d.totalPrice,
-    'storeName': d.storeName,
-    'items': [{
-      'name':     d.productId,
-      'code':     d.productId,
-      'quantity': d.quantity,
-      'price':    d.totalPrice
-    }]
-  };
-
-  var options = {
-    'method': 'post',
-    'contentType': 'application/json',
-    'payload': JSON.stringify(data),
-    'muteHttpExceptions': true,
-    'headers': {
-      'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/113.0.0.0 Safari/537.36'
-    }
-  };
-
-  try {
-    var resp = UrlFetchApp.fetch(url, options);
-    Logger.log('[' + tab + '] Order ' + data.orderId + ' → HTTP '
-      + resp.getResponseCode() + ' ' + resp.getContentText());
-    return { tab: tab, orderId: data.orderId, status: resp.getResponseCode(), body: resp.getContentText() };
-  } catch (error) {
-    Logger.log('[' + tab + '] Failed ' + data.orderId + ': ' + error);
-    return { tab: tab, orderId: data.orderId, error: String(error) };
-  }
-}
-
-/**
- * Legacy on-change trigger target — no longer used (doPost forwards directly).
- * Kept as a harmless no-op so any leftover "on change" trigger does NOT error.
- */
-function sendOrder(e) { /* intentionally does nothing now */ }
-
-/**
- * TEST both carrier accounts without placing a real order.
- * In the editor: pick `testForward` → Run, then open "Executions" to see each
- * Codinafrica HTTP response (one per seller).
- */
-function testForward() {
-  ['us', 'hamza'].forEach(function (key) {
-    var cfg = SELLERS[key];
-    var sample = {
-      orderId: 'TEST-' + key.toUpperCase(),
-      productId: 'SKU123',
-      customerName: 'Test Client',
-      phone: '+241 060000000',
-      cityAddress: 'Libreville - Libreville',
-      totalPrice: 21600,
-      quantity: 1,
-      storeName: 'Cauri Shop',
-      countryCode: 'GA',
-      seller: key
-    };
-    Logger.log(JSON.stringify(forwardToCodinafrica(sample, cfg.url, cfg.tab)));
-  });
-}
-
-/** Map a sheet header to the right value from the incoming row object. */
 function valueForHeader(header, d) {
-  var k = String(header).toUpperCase().replace(/[^A-Z]/g, ''); // normalize
+  var k = String(header).toUpperCase().replace(/[^A-Z]/g, '');
   if (k.indexOf('ORDER') === 0 || k === 'REF' || k === 'REFERENCE') return blank(d.orderId);
   if (k.indexOf('PRODUCT') === 0 || k === 'SKU' || k === 'PRODUCTID') return blank(d.productId);
   if (k.indexOf('CONSTUMER') === 0 || k.indexOf('CUSTOMER') === 0 || k === 'NAME' || k === 'CLIENT' || k === 'NOM') return blank(d.customerName);
@@ -189,24 +186,13 @@ function valueForHeader(header, d) {
   if (k.indexOf('QUANT') === 0 || k === 'QTE' || k === 'QTY') return num(d.quantity);
   if (k.indexOf('STORE') >= 0 || k.indexOf('BOUTIQUE') >= 0 || k.indexOf('MAGASIN') >= 0) return blank(d.storeName);
   if (k.indexOf('COUNTRY') >= 0 || k.indexOf('PAYS') >= 0) return blank(d.countryCode);
-  // Optional SELLER / VENDEUR column (the routing account; appended at the end).
-  if (k.indexOf('SELLER') >= 0 || k.indexOf('VENDEUR') >= 0) return blank(d.seller);
-  // Optional variant columns — add "COLOR" (or "COULEUR") and "SIZE" (or
-  // "TAILLE") headers to a tab to capture the chosen variant per order line.
-  if (k.indexOf('COLOR') >= 0 || k.indexOf('COULEUR') >= 0) return blank(d.color);
-  if (k.indexOf('SIZE') >= 0 || k.indexOf('TAILLE') >= 0 || k.indexOf('POINTURE') >= 0) return blank(d.size);
-  // Optional CURRENCY column — ISO 4217 of the market the order belongs to.
-  if (k === 'CURRENCY' || k === 'CURRENCYCODE' || k === 'DEVISE') return blank(d.currency);
   if (k.indexOf('CITY') >= 0 || k.indexOf('ADRESSE') >= 0 || k.indexOf('ADDRESS') >= 0 || k.indexOf('VILLE') >= 0) return blank(d.cityAddress);
   if (k.indexOf('DATE') >= 0) return blank(d.date);
   return '';
 }
 
+function normName(s) { return String(s).toLowerCase().replace(/\s+/g, ' ').trim(); }
 function blank(v) { return v == null ? '' : v; }
 function num(v) { return v == null ? '' : v; }
-
-function json(obj) {
-  return ContentService
-    .createTextOutput(JSON.stringify(obj))
-    .setMimeType(ContentService.MimeType.JSON);
-}
+function json(obj) { return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON); }
+function sendOrder(e) { /* legacy on-change trigger target — no-op */ }

@@ -13,6 +13,8 @@ export interface FilterOption {
   label: string;
   emoji?: string;
   image?: string;
+  /** Small secondary line under the label (e.g. the product's market(s)). */
+  sublabel?: string;
 }
 
 /** A compact chip dropdown used across the admin filter bars. */
@@ -39,7 +41,7 @@ export function FilterSelect({
 
   const selected = options.find((o) => o.value === value);
   const list = searchable && q
-    ? options.filter((o) => o.label.toLowerCase().includes(q.toLowerCase()))
+    ? options.filter((o) => `${o.label} ${o.sublabel ?? ''}`.toLowerCase().includes(q.toLowerCase()))
     : options;
 
   return (
@@ -85,6 +87,7 @@ export function FilterSelect({
                   label={o.label}
                   emoji={o.emoji}
                   image={o.image}
+                  sublabel={o.sublabel}
                 />
               ))}
               {list.length === 0 && <p className="text-xs text-center py-4 text-[var(--admin-muted)]">Aucun résultat</p>}
@@ -96,17 +99,20 @@ export function FilterSelect({
   );
 }
 
-function OptionRow({ active, onClick, label, emoji, image }: { active: boolean; onClick: () => void; label: string; emoji?: string; image?: string }) {
+function OptionRow({ active, onClick, label, emoji, image, sublabel }: { active: boolean; onClick: () => void; label: string; emoji?: string; image?: string; sublabel?: string }) {
   return (
     <button
       onClick={onClick}
       className={['w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold transition-colors text-left', active ? 'bg-[#FF9800]/10 text-[#FF9800]' : 'text-[var(--admin-text)] hover:bg-[var(--admin-hover)]'].join(' ')}
     >
-      {emoji ? <span className="text-base leading-none w-5 text-center">{emoji}</span>
+      {emoji ? <span className="text-base leading-none w-5 text-center shrink-0">{emoji}</span>
         : image ? <img src={image} alt="" className="w-6 h-6 rounded object-cover shrink-0 bg-[var(--admin-hover)]" />
         : null}
-      <span className="flex-1 truncate">{label}</span>
-      {active && <span className="ml-auto text-[10px]">✓</span>}
+      <span className="flex-1 min-w-0">
+        <span className="block truncate">{label}</span>
+        {sublabel && <span className="block truncate text-[10px] font-medium text-[var(--admin-muted)] mt-0.5">{sublabel}</span>}
+      </span>
+      {active && <span className="ml-auto text-[10px] shrink-0">✓</span>}
     </button>
   );
 }
@@ -114,7 +120,7 @@ function OptionRow({ active, onClick, label, emoji, image }: { active: boolean; 
 // ──────────────────────────────────────────────────────────────
 // Date period helpers (shared by Orders, Statistics, Dashboard)
 // ──────────────────────────────────────────────────────────────
-export type DatePreset = 'all' | 'today' | 'yesterday' | '7d' | 'month' | 'lastMonth' | 'year';
+export type DatePreset = 'all' | 'today' | 'yesterday' | '7d' | 'month' | 'lastMonth' | 'year' | 'custom';
 
 export const DATE_PRESETS: { value: DatePreset; label: string }[] = [
   { value: 'all', label: 'Toutes les dates' },
@@ -124,6 +130,7 @@ export const DATE_PRESETS: { value: DatePreset; label: string }[] = [
   { value: 'month', label: 'Ce mois' },
   { value: 'lastMonth', label: 'Le mois dernier' },
   { value: 'year', label: 'Cette année' },
+  { value: 'custom', label: 'Personnalisé…' },
 ];
 
 /** Inclusive [start, end) window for a preset, or null for 'all'. */
