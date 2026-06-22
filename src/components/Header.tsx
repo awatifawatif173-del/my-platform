@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { X } from 'lucide-react';
+import { useStorefrontChrome, BrandedTicker } from './StorefrontChrome';
 
 const NAV_LINKS = [
   { to: '/', label: 'Accueil', match: (p: string) => p === '/' },
@@ -12,6 +13,7 @@ const NAV_LINKS = [
 export function Header() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const { pathname } = useLocation();
+  const { hideNav } = useStorefrontChrome();
 
   // Close drawer on route change
   useEffect(() => { setIsMenuOpen(false); }, [pathname]);
@@ -41,30 +43,34 @@ export function Header() {
             />
           </Link>
 
-          {/* ── CENTER (Visible Nav Links) ── */}
-          <nav
-            className="flex-1 flex items-center justify-center gap-0.5 sm:gap-1.5 px-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden whitespace-nowrap font-sans"
-            aria-label="Navigation principale"
-          >
-            {NAV_LINKS.map(({ to, label, match }) => {
-              const isActive = match(pathname);
-              return (
-                <Link
-                  key={to}
-                  to={to}
-                  aria-current={isActive ? 'page' : undefined}
-                  className={[
-                    'px-2.5 py-[3px] rounded-md text-[10px] sm:text-xs md:text-[13px] font-bold transition-all duration-200',
-                    isActive
-                      ? 'bg-[#FF9800] text-white shadow-sm shadow-[#FF9800]/30'
-                      : 'text-[#3E2723] hover:bg-[#FF9800]/15 hover:text-[#3E2723]',
-                  ].join(' ')}
-                >
-                  {label}
-                </Link>
-              );
-            })}
-          </nav>
+          {/* ── CENTER — nav links, OR branded phrases when the page hides the nav ── */}
+          {hideNav ? (
+            <BrandedTicker />
+          ) : (
+            <nav
+              className="flex-1 flex items-center justify-center gap-0.5 sm:gap-1.5 px-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden whitespace-nowrap font-sans"
+              aria-label="Navigation principale"
+            >
+              {NAV_LINKS.map(({ to, label, match }) => {
+                const isActive = match(pathname);
+                return (
+                  <Link
+                    key={to}
+                    to={to}
+                    aria-current={isActive ? 'page' : undefined}
+                    className={[
+                      'px-2.5 py-[3px] rounded-md text-[10px] sm:text-xs md:text-[13px] font-bold transition-all duration-200',
+                      isActive
+                        ? 'bg-[#FF9800] text-white shadow-sm shadow-[#FF9800]/30'
+                        : 'text-[#3E2723] hover:bg-[#FF9800]/15 hover:text-[#3E2723]',
+                    ].join(' ')}
+                  >
+                    {label}
+                  </Link>
+                );
+              })}
+            </nav>
+          )}
 
           {/* ── RIGHT (Hamburger Menu) ── */}
           <div className="w-7 h-7 sm:w-8 sm:h-8 flex-shrink-0 flex items-center justify-end text-[#3E2723]">

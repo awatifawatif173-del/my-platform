@@ -7,14 +7,23 @@ import { fetchStorefrontFullProductBySlug, type StorefrontFullProduct } from '..
 import { recordProductView } from '../lib/views';
 import { fireEvent } from '../lib/pixels';
 import { currencyForCountry } from '../lib/currency';
+import { useStorefrontChrome } from '../components/StorefrontChrome';
 
 export function ProductPage() {
   const { slug } = useParams<{ slug: string }>();
+  const { setHideNav } = useStorefrontChrome();
 
   const advancedProduct = products.find((p) => p.slug === slug || p.id === slug);
 
   const [dbProduct, setDbProduct] = useState<StorefrontFullProduct | null>(null);
   const [loading, setLoading] = useState(!advancedProduct);
+
+  // Hide the top nav (show branded phrases) when this product is set to a
+  // focused landing. Always restore the nav when leaving the product page.
+  useEffect(() => {
+    setHideNav(!!dbProduct?.hideNav);
+    return () => setHideNav(false);
+  }, [dbProduct?.hideNav, setHideNav]);
 
   useEffect(() => {
     if (advancedProduct || !slug) {

@@ -90,6 +90,8 @@ interface ProductFormData {
   has_upsells: boolean;
   upsells: Upsell[];
   download_url: string;
+  /** Hide the storefront top nav on this product page (branded landing). */
+  hide_nav: boolean;
 }
 
 type ModalMode = 'physical' | 'ai';
@@ -133,6 +135,7 @@ const emptyForm = (defaultOwner = 'ismail'): ProductFormData => ({
   has_size_skus: false, size_skus: {},
   has_upsells: false, upsells: [],
   download_url: '',
+  hide_nav: false,
 });
 
 export function ProductsPage() {
@@ -651,11 +654,12 @@ function ProductModal({
         has_upsells: !!(i.upsells?.length),
         upsells: i.upsells ?? [],
         download_url: i.download_url ?? '',
+        hide_nav: !!i.hide_nav,
       };
     }
     return emptyForm(defaultOwner ?? 'ismail');
   });
-  const [tab, setTab] = useState<'info' | 'variants' | 'seo'>('info');
+  const [tab, setTab] = useState<'info' | 'variants' | 'seo' | 'settings'>('info');
   const [saving, setSaving] = useState(false);
   const [imageUploading, setImageUploading] = useState(false);
   const [uploadingCount, setUploadingCount] = useState(0);
@@ -772,6 +776,7 @@ function ProductModal({
           ? Object.fromEntries(form.sizes.filter((s) => form.size_skus[s]?.trim()).map((s) => [s, form.size_skus[s].trim()]))
           : {},
         upsells: form.has_upsells ? form.upsells : [],
+        hide_nav: form.hide_nav,
         download_url: form.type === 'digital' ? form.download_url : '',
         sales: initial?.sales ?? 0,
         views: initial?.views ?? 0,
@@ -973,6 +978,7 @@ function ProductModal({
                 { key: 'info' as const, label: t('products.modal.tabInfo') },
                 { key: 'variants' as const, label: t('products.modal.tabVariants') },
                 { key: 'seo' as const, label: t('products.modal.tabSeo') },
+                { key: 'settings' as const, label: t('products.modal.tabSettings') },
               ]).map(({ key, label }) => (
                 <button
                   key={key}
@@ -1393,6 +1399,25 @@ function ProductModal({
                       <p className="text-[var(--admin-muted)] mt-0.5 line-clamp-2">{form.seo_desc}</p>
                     </div>
                   )}
+                </div>
+              )}
+
+              {tab === 'settings' && (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--admin-border)] bg-[var(--admin-input)] px-4 py-3.5">
+                    <div className="min-w-0">
+                      <span className="block text-sm font-extrabold text-[var(--admin-text)]">{t('products.modal.hideNav')}</span>
+                      <span className="block text-[11px] text-[var(--admin-muted)] mt-0.5 leading-relaxed">
+                        {t('products.modal.hideNavHint')}
+                      </span>
+                    </div>
+                    <ToggleSwitch enabled={form.hide_nav} onToggle={(v) => set('hide_nav', v)} />
+                  </div>
+                  <div className="rounded-xl bg-[#FF9800]/8 border border-[#FF9800]/20 p-3.5">
+                    <p className="text-[11px] text-[var(--admin-text-soft)] leading-relaxed">
+                      {t('products.modal.hideNavNote')}
+                    </p>
+                  </div>
                 </div>
               )}
             </div>

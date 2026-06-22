@@ -24,6 +24,7 @@ interface ProductRow {
   seller: string | null;
   owner: string | null;
   carrier: string | null;
+  hide_nav: boolean | null;
 }
 
 export interface StoreConfigRow {
@@ -69,6 +70,8 @@ export interface StorefrontFullProduct {
   owner: string;
   /** Carrier slug that fulfils this product's orders (drives the COD sync). */
   carrier: string;
+  /** Hide the top nav on this product page (focused, ad-style landing). */
+  hideNav: boolean;
 }
 
 /**
@@ -120,6 +123,7 @@ function rowToFullProduct(r: ProductRow): StorefrontFullProduct {
     seller: r.seller ?? 'us',
     owner: r.owner ?? 'ismail',
     carrier: r.carrier ?? '',
+    hideNav: r.hide_nav ?? false,
   };
 }
 
