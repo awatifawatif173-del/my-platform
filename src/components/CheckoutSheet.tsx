@@ -297,8 +297,8 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA', currenc
                   onChange={(v) => update('fullName', v)}
                   error={touched.fullName ? errors.fullName : undefined}
                   onBlur={() => setTouched((t) => ({ ...t, fullName: true }))}
-                  autoComplete="name"
-                  placeholder="Aïcha Diallo"
+                  autoComplete="off"
+                  placeholder="Votre nom complet"
                 />
                 <Field
                   label="Téléphone"
@@ -308,8 +308,8 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA', currenc
                   onChange={(v) => update('phone', v)}
                   error={touched.phone ? errors.phone : undefined}
                   onBlur={() => setTouched((t) => ({ ...t, phone: true }))}
-                  autoComplete="tel"
-                  placeholder="+212 6 00 00 00 00"
+                  autoComplete="off"
+                  placeholder="Votre numéro de téléphone"
                 />
                 <Field
                   label="Adresse & Ville"
@@ -317,8 +317,8 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA', currenc
                   onChange={(v) => update('addressCity', v)}
                   error={touched.addressCity ? errors.addressCity : undefined}
                   onBlur={() => setTouched((t) => ({ ...t, addressCity: true }))}
-                  autoComplete="street-address"
-                  placeholder="123 Rue de la Liberté, Casablanca"
+                  autoComplete="off"
+                  placeholder="Votre adresse et ville"
                 />
 
                 {/* Trust strip */}
@@ -412,9 +412,17 @@ const Field = forwardRef<HTMLInputElement, FieldProps>(function Field(
       <input
         ref={ref}
         id={id}
+        // No `name` + a randomised non-semantic id + autoComplete off so the
+        // browser/Google never pops saved-info suggestions over the field.
+        name={`f_${id}`}
         type={type}
         inputMode={inputMode}
-        autoComplete={autoComplete}
+        autoComplete={autoComplete || 'off'}
+        autoCorrect="off"
+        autoCapitalize="off"
+        spellCheck={false}
+        data-lpignore="true"
+        data-form-type="other"
         value={value}
         placeholder={placeholder}
         onChange={(e) => onChange(e.target.value)}
