@@ -100,6 +100,27 @@ export async function deleteAppCredential(id: string): Promise<void> {
   if (error) console.error('[appsIntegrations] delete', error);
 }
 
+// ── Per-carrier Google-Sheet webhook URL (stored on store_config, no secrets) ──
+export async function fetchCarrierWebhook(slug: string): Promise<string> {
+  const { data, error } = await supabase.from('store_config').select('carrier_webhooks').maybeSingle();
+  if (error) { console.error('[appsIntegrations] fetchCarrierWebhook', error); return ''; }
+  const map = (data?.carrier_webhooks && typeof data.carrier_webhooks === 'object') ? data.carrier_webhooks as Record<string, string> : {};
+  return map[slug] ?? '';
+}
+
+export async function saveCarrierWebhook(slug: string, url: string): Promise<{ ok: boolean; error?: string }> {
+  const { data } = await supabase.from('store_config').select('id, carrier_webhooks').maybeSingle();
+  const map: Record<string, string> = (data?.carrier_webhooks && typeof data.carrier_webhooks === 'object')
+    ? { ...(data.carrier_webhooks as Record<string, string>) } : {};
+  if (url.trim()) map[slug] = url.trim(); else delete map[slug];
+  const { error } = await supabase.from('store_config').upsert({ id: data?.id ?? 1, carrier_webhooks: map }, { onConflict: 'id' });
+  if (error) {
+    console.error('[appsIntegrations] saveCarrierWebhook', error);
+    return { ok: false, error: isMissingTable(error) ? 'TABLE_MISSING' : error.message };
+  }
+  return { ok: true };
+}
+
 export interface CarrierSyncLog {
   id: string;
   order_id: string;

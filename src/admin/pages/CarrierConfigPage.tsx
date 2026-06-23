@@ -8,7 +8,8 @@ import { getCarrier } from '../../lib/carriers';
 import { publicSupabaseCreds } from '../../lib/codSync';
 import {
   fetchAppCredentials, upsertAppCredential, deleteAppCredential,
-  fetchRecentSyncLogs, type AppCredential, type CarrierSyncLog,
+  fetchRecentSyncLogs, fetchCarrierWebhook, saveCarrierWebhook,
+  type AppCredential, type CarrierSyncLog,
 } from '../data/appsIntegrations';
 
 interface TestResult {
@@ -71,6 +72,10 @@ export function CarrierConfigPage() {
   const [testing, setTesting] = useState<string | null>(null);
   const [testResults, setTestResults] = useState<Record<string, TestResult>>({});
   const [logs, setLogs] = useState<CarrierSyncLog[]>([]);
+  // Per-carrier Google-Sheet Web App URL — orders for this carrier are routed here.
+  const [webhookUrl, setWebhookUrl] = useState('');
+  const [webhookSaving, setWebhookSaving] = useState(false);
+  const [webhookSaved, setWebhookSaved] = useState(false);
 
   function loadLogs() {
     if (!provider) return;
@@ -97,8 +102,17 @@ export function CarrierConfigPage() {
       setLoading(false);
     });
     fetchRecentSyncLogs(provider.slug).then((l) => { if (!cancelled) setLogs(l); });
+    fetchCarrierWebhook(provider.slug).then((u) => { if (!cancelled) setWebhookUrl(u); });
     return () => { cancelled = true; };
   }, [provider]);
+
+  async function saveWebhook() {
+    if (!provider) return;
+    setWebhookSaving(true); setWebhookSaved(false);
+    const res = await saveCarrierWebhook(provider.slug, webhookUrl);
+    setWebhookSaving(false); setWebhookSaved(res.ok);
+    if (res.ok) setTimeout(() => setWebhookSaved(false), 1800);
+  }
 
   if (!provider) return <Navigate to="/admin/apps" replace />;
 
@@ -190,6 +204,34 @@ export function CarrierConfigPage() {
         <p className="text-sm text-[var(--admin-text-soft)] leading-relaxed">
           {t('apps.carrier.desc')} {provider.hint ? <span className="text-[var(--admin-muted)]">· {provider.hint}</span> : null}
         </p>
+      </Card>
+
+      {/* Google-Sheet relay URL — routes THIS carrier's orders to ITS OWN sheet. */}
+      <Card className="space-y-2">
+        <div className="flex items-center gap-2">
+          <span className="text-base">📄</span>
+          <h3 className="text-sm font-extrabold text-[var(--admin-text)]">{t('apps.carrier.sheetUrl')}</h3>
+        </div>
+        <p className="text-[11px] text-[var(--admin-muted)] leading-relaxed">{t('apps.carrier.sheetUrlHint')}</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="url"
+            value={webhookUrl}
+            onChange={(e) => { setWebhookUrl(e.target.value); setWebhookSaved(false); }}
+            placeholder="https://script.google.com/macros/s/…/exec"
+            className="admin-input flex-1 min-w-[220px] text-xs font-mono"
+            autoComplete="off"
+          />
+          <button
+            onClick={saveWebhook}
+            disabled={webhookSaving}
+            className="inline-flex items-center gap-2 px-5 py-2 rounded-xl text-sm font-extrabold text-white shadow-md hover:opacity-90 disabled:opacity-50 active:scale-95 transition"
+            style={{ background: `linear-gradient(135deg, ${provider.color}, ${provider.color}cc)` }}
+          >
+            {webhookSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : webhookSaved ? <Check className="w-4 h-4" /> : <KeyRound className="w-4 h-4" />}
+            {webhookSaving ? t('apps.cod.saving') : webhookSaved ? t('apps.cod.saved') : t('apps.cod.save')}
+          </button>
+        </div>
       </Card>
 
       {provider.todo && (

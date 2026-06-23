@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { setCarrierWebhooks } from './sheetSync';
 import type { Product } from '../components/ProductCard';
 
 interface ProductRow {
@@ -39,6 +40,8 @@ export interface StoreConfigRow {
   desktop_slider_images: string[];
   mobile_slider_images: string[];
   featured_product_ids: string[];
+  /** Per-carrier Google-Sheet webhook URLs { carrier_slug: url }. */
+  carrier_webhooks: Record<string, string>;
 }
 
 export interface StorefrontFullProduct {
@@ -254,7 +257,11 @@ export async function fetchStoreConfig(): Promise<StoreConfigRow | null> {
     mobile_slider_images: Array.isArray(data.mobile_slider_images) ? data.mobile_slider_images
       : Array.isArray(data.hero_images) ? data.hero_images : [],
     featured_product_ids: Array.isArray(data.featured_product_ids) ? data.featured_product_ids : [],
+    carrier_webhooks: (data.carrier_webhooks && typeof data.carrier_webhooks === 'object') ? data.carrier_webhooks : {},
   };
   storeConfigCache = { data: cfg, ts: Date.now() };
+  // Feed the per-carrier sheet URLs to the order-sync router so each carrier's
+  // orders land in its own sheet.
+  setCarrierWebhooks(cfg.carrier_webhooks);
   return cfg;
 }

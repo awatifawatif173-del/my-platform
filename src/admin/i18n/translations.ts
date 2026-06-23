@@ -259,6 +259,8 @@ const FR = {
   'apps.carrier.test': 'Tester',
   'apps.carrier.testHint': 'Envoie une commande de test au transporteur et affiche sa réponse exacte.',
   'apps.carrier.recent': 'Derniers envois',
+  'apps.carrier.sheetUrl': 'URL du Google Sheet (relais)',
+  'apps.carrier.sheetUrlHint': "Collez l'URL /exec du Web App Apps Script de CE transporteur. Les commandes des produits assignés à ce transporteur y sont envoyées (chaque transporteur a sa propre feuille). Prend effet immédiatement, sans redéploiement.",
 
   // Settings
   'settings.title': 'Paramètres',
@@ -587,6 +589,8 @@ const EN: Dict = {
   'apps.carrier.test': 'Test',
   'apps.carrier.testHint': 'Sends a test order to the carrier and shows its exact response.',
   'apps.carrier.recent': 'Recent sends',
+  'apps.carrier.sheetUrl': 'Google Sheet URL (relay)',
+  'apps.carrier.sheetUrlHint': 'Paste the /exec URL of THIS carrier\'s Apps Script Web App. Orders for products assigned to this carrier are sent there (each carrier has its own sheet). Takes effect immediately, no redeploy.',
 
   'settings.title': 'Settings',
   'settings.subtitle': 'Account & security.',
@@ -907,6 +911,8 @@ const AR: Dict = {
   'apps.carrier.test': 'اختبار',
   'apps.carrier.testHint': 'يرسل طلب اختبار إلى الناقل ويعرض رده الدقيق.',
   'apps.carrier.recent': 'آخر الإرسالات',
+  'apps.carrier.sheetUrl': 'رابط Google Sheet (وسيط)',
+  'apps.carrier.sheetUrlHint': 'الصق رابط /exec الخاص بـ Web App ديال Apps Script لهذا الناقل. طلبات المنتجات المخصّصة لهذا الناقل تُرسَل إليه (لكل ناقل صفحته). يسري فوراً بدون إعادة نشر.',
 
   'settings.title': 'الإعدادات',
   'settings.subtitle': 'الحساب والأمان.',
