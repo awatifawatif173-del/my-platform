@@ -18,6 +18,24 @@ const WEBHOOK_URL = env.VITE_SHEET_WEBHOOK_URL || '';
 const STORE_NAME = env.VITE_SHEET_STORE_NAME || 'Cauri Store';
 const COUNTRY_CODE = env.VITE_SHEET_COUNTRY_CODE || '';
 
+/**
+ * Per-carrier Google-Sheet Web App URLs, so each carrier's orders land in ITS
+ * OWN sheet (COD in Africa → COD sheet, ML Ship → ML Ship sheet, …). Populated
+ * at runtime from store_config.carrier_webhooks (set in the admin), with the
+ * build-time VITE_SHEET_WEBHOOK_URL as the default fallback.
+ */
+let carrierWebhooks: Record<string, string> = {};
+export function setCarrierWebhooks(map: Record<string, string> | null | undefined): void {
+  carrierWebhooks = map && typeof map === 'object' ? map : {};
+}
+/** Resolve the destination sheet for a carrier slug. */
+function webhookForCarrier(carrier: string | undefined): string {
+  const key = (carrier || '').trim().toLowerCase();
+  return (key && carrierWebhooks[key]?.trim())
+    || carrierWebhooks['default']?.trim()
+    || WEBHOOK_URL;
+}
+
 export interface SheetItem {
   /** Product SKU = carrier PRODUCT ID. */
   sku?: string;
@@ -186,10 +204,12 @@ export function buildSheetRows(
  * (Apps Script can't return CORS headers for arbitrary origins), never throws.
  */
 export function syncOrderToSheet(o: SheetOrderInput): void {
-  if (!WEBHOOK_URL) return; // not configured → silent no-op
+  // Route to the carrier's OWN sheet (falls back to the default webhook).
+  const url = webhookForCarrier(o.items[0]?.carrier);
+  if (!url) return; // not configured → silent no-op
   try {
     const rows = buildSheetRows(o);
-    void fetch(WEBHOOK_URL, {
+    void fetch(url, {
       method: 'POST',
       mode: 'no-cors',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // simple request → no CORS preflight

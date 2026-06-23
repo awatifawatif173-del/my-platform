@@ -6,6 +6,7 @@ import { formatFcfa } from '../lib/format';
 import { currencyForCountry } from '../lib/currency';
 import { resolveColorLabel } from '../lib/colorName';
 import { fireEvent } from '../lib/pixels';
+import { fetchStoreConfig } from '../lib/storefront-products';
 
 // The checkout sheet (and the animation library it pulls in) is only needed
 // once the shopper actually opens it — so it's code-split out of the initial
@@ -273,6 +274,10 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
     setCheckoutOpen(true);
   }, []);
   const fireAtcRef = useRef(false);
+
+  // Warm store_config so the per-carrier sheet routing map is loaded before the
+  // shopper reaches checkout (matters for ad traffic landing straight here).
+  useEffect(() => { void fetchStoreConfig(); }, []);
 
   // Auto-advance the main image every 6s with a smooth fade. Restarts whenever
   // the shopper navigates manually (activeImage changes) and pauses while the
