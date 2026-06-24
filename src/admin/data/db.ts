@@ -317,6 +317,8 @@ export interface OrderSearchParams {
   markets?: string[];
   /** Workspace owner filter (ismail/simo/younes), or 'all'/undefined for all. */
   owner?: string;
+  /** Carrier/service slug filter (cod_in_africa, ml_ship_africa…), or 'all'. */
+  carrier?: string;
   page?: number;     // 1-based
   pageSize?: number; // default 20
 }
@@ -341,15 +343,47 @@ function scopeArgsBase(p: Omit<OrderSearchParams, 'status' | 'page' | 'pageSize'
   };
 }
 
-/** True when the RPC rejected the call because it doesn't know `p_owner` yet
- *  (migration 0011 not applied) — PostgREST can't find a matching overload. */
+/** True when the RPC rejected the call because it doesn't know an argument yet
+ *  (e.g. p_owner from migration 0011, p_carrier from 0019) — PostgREST can't
+ *  find a matching overload. */
 function isMissingFunctionOrArg(err: { code?: string; message?: string } | null): boolean {
   if (!err) return false;
   const msg = err.message ?? '';
   return err.code === 'PGRST202'
     || /could not find the function/i.test(msg)
     || /function .* does not exist/i.test(msg)
-    || /p_owner/i.test(msg);
+    || /p_owner/i.test(msg)
+    || /p_carrier/i.test(msg);
+}
+
+/**
+ * Call an orders RPC, degrading gracefully when the deployed function predates a
+ * newer optional argument. We try the full arg-set, then drop p_carrier
+ * (migration 0019 unapplied), then drop p_owner (migration 0011 unapplied).
+ */
+async function callOrdersRpc(
+  fn: 'search_orders' | 'get_order_status_counts',
+  base: Record<string, unknown>,
+  extra: { owner: string | null; carrier: string | null },
+) {
+  const variants: Record<string, unknown>[] = [];
+  const full = { ...base };
+  if (extra.owner) full.p_owner = extra.owner;
+  if (extra.carrier) full.p_carrier = extra.carrier;
+  variants.push(full);
+  if (extra.carrier) {
+    const v = { ...base };
+    if (extra.owner) v.p_owner = extra.owner;
+    variants.push(v); // drop p_carrier
+  }
+  if (extra.owner) variants.push({ ...base }); // drop p_owner (and p_carrier)
+
+  let res = await supabase.rpc(fn, variants[0]);
+  for (let i = 1; i < variants.length; i++) {
+    if (!res.error || !isMissingFunctionOrArg(res.error)) break;
+    res = await supabase.rpc(fn, variants[i]);
+  }
+  return res;
 }
 
 /**
@@ -370,12 +404,9 @@ export async function fetchOrdersPage(params: OrderSearchParams): Promise<OrderP
     p_offset: (page - 1) * pageSize,
   };
   const owner = params.owner && params.owner !== 'all' ? params.owner.toLowerCase() : null;
+  const carrier = params.carrier && params.carrier !== 'all' ? params.carrier.toLowerCase() : null;
 
-  let res = await supabase.rpc('search_orders', owner ? { ...base, p_owner: owner } : base);
-  if (res.error && owner && isMissingFunctionOrArg(res.error)) {
-    console.warn('[db] search_orders has no p_owner yet (apply migration 0011) — showing unscoped orders.');
-    res = await supabase.rpc('search_orders', base);
-  }
+  const res = await callOrdersRpc('search_orders', base, { owner, carrier });
   if (res.error) { console.error('[db] fetchOrdersPage', res.error); return { rows: [], total: 0, page, pageSize }; }
   const list = (res.data ?? []) as SearchOrderRow[];
   return {
@@ -392,11 +423,9 @@ export async function fetchOrderStatusCounts(
 ): Promise<{ counts: Partial<Record<OrderStatus, number>>; total: number }> {
   const base = scopeArgsBase(params);
   const owner = params.owner && params.owner !== 'all' ? params.owner.toLowerCase() : null;
+  const carrier = params.carrier && params.carrier !== 'all' ? params.carrier.toLowerCase() : null;
 
-  let res = await supabase.rpc('get_order_status_counts', owner ? { ...base, p_owner: owner } : base);
-  if (res.error && owner && isMissingFunctionOrArg(res.error)) {
-    res = await supabase.rpc('get_order_status_counts', base);
-  }
+  const res = await callOrdersRpc('get_order_status_counts', base, { owner, carrier });
   if (res.error) { console.error('[db] fetchOrderStatusCounts', res.error); return { counts: {}, total: 0 }; }
   const counts = (res.data ?? {}) as Partial<Record<OrderStatus, number>>;
   const total = Object.values(counts).reduce((s, n) => s + (Number(n) || 0), 0);

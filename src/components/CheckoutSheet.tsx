@@ -145,6 +145,8 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA', currenc
         ...(it.color ? { color: it.color } : {}),
         ...(it.size ? { size: it.size } : {}),
         ...(it.offer ? { offer: it.offer } : {}),
+        // Persist the fulfilling carrier so the Orders page can filter by service.
+        ...(it.carrier ? { carrier: it.carrier } : {}),
       })),
     });
     void insertLead({ name: form.fullName, phone: form.phone, city, source: 'checkout' });

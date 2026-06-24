@@ -15,6 +15,7 @@ import { flagEmoji, countryFromMarket, COUNTRY_NAMES_FR, filterableMarketCountri
 import { ExportButton } from '../components/ExportButton';
 import type { ExportColumn } from '../lib/export';
 import { FilterSelect, presetRange, DATE_PRESET_OPTIONS, type DatePreset, type FilterOption } from '../components/FilterBar';
+import { CARRIERS } from '../../lib/carriers';
 
 const PAGE_SIZE_OPTIONS = [20, 50, 100, 300];
 
@@ -48,6 +49,8 @@ export function OrdersPage() {
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [productFilter, setProductFilter] = useState('all');
   const [countryFilter, setCountryFilter] = useState('all');
+  // Filter by fulfilling service/carrier (the apps in the hub).
+  const [carrierFilter, setCarrierFilter] = useState('all');
   // "Tous les vendeurs" by default; click a name to narrow.
   const [ownerFilter, setOwnerFilter] = useState('all');
   // Default scope is TODAY so the first paint is a tiny, instant query.
@@ -100,6 +103,13 @@ export function OrdersPage() {
     [],
   );
 
+  // Service/carrier options come straight from the carrier registry (the apps
+  // shown in the hub), so the filter matches what the merchant configured.
+  const carrierOptions: FilterOption[] = useMemo(
+    () => CARRIERS.map((c) => ({ value: c.slug, label: c.name, emoji: c.icon })),
+    [],
+  );
+
   // The shared server-side filter scope (everything except the status pill).
   const baseParams = useMemo(() => {
     let start: Date | undefined;
@@ -120,8 +130,9 @@ export function OrdersPage() {
       product: productFilter !== 'all' ? productFilter : undefined,
       markets: countryFilter !== 'all' ? marketsForCountry(countryFilter) : undefined,
       owner: ownerFilter !== 'all' ? ownerFilter : undefined,
+      carrier: carrierFilter !== 'all' ? carrierFilter : undefined,
     };
-  }, [datePreset, customFrom, customTo, debouncedQuery, productFilter, countryFilter, ownerFilter]);
+  }, [datePreset, customFrom, customTo, debouncedQuery, productFilter, countryFilter, ownerFilter, carrierFilter]);
 
   // One page of rows + the per-status counts for the current scope, server-side.
   // `loading` gates only the first paint; later fetches show the lighter
@@ -172,14 +183,15 @@ export function OrdersPage() {
   function changeCountry(v: string) { setCountryFilter(v); setPage(1); }
   function changeDate(v: DatePreset) { setDatePreset(v); setPage(1); }
   function changeOwner(v: string) { setOwnerFilter(v); setPage(1); }
+  function changeCarrier(v: string) { setCarrierFilter(v); setPage(1); }
 
   const activeFilterCount =
     (activeStatus !== 'all' ? 1 : 0) + (productFilter !== 'all' ? 1 : 0) +
     (countryFilter !== 'all' ? 1 : 0) + (datePreset !== 'all' ? 1 : 0) +
-    (ownerFilter !== 'all' ? 1 : 0);
+    (ownerFilter !== 'all' ? 1 : 0) + (carrierFilter !== 'all' ? 1 : 0);
   function clearFilters() {
     setActiveStatus('all'); setProductFilter('all'); setCountryFilter('all'); setDatePreset('all'); setQuery('');
-    setDebouncedQuery(''); setOwnerFilter('all'); setCustomFrom(''); setCustomTo(''); setPage(1);
+    setDebouncedQuery(''); setOwnerFilter('all'); setCarrierFilter('all'); setCustomFrom(''); setCustomTo(''); setPage(1);
   }
 
   const allSelected = rows.length > 0 && rows.every((o) => selected.has(o.id));
@@ -334,6 +346,11 @@ export function OrdersPage() {
             value={ownerFilter} onChange={changeOwner}
             options={SELLER_ACCOUNTS.map((u) => ({ value: u.username, label: u.displayName }))}
             allLabel="Tous les vendeurs" width="w-44"
+          />
+          <FilterSelect
+            icon={<span className="text-sm leading-none">🚚</span>}
+            value={carrierFilter} onChange={changeCarrier} options={carrierOptions}
+            allLabel="Tous les services" searchable width="w-52"
           />
           {activeFilterCount > 0 && (
             <button
