@@ -676,6 +676,19 @@ function ProductModal({
     setForm((f) => ({ ...f, [key]: value }));
   }
 
+  // Opening a hidden <input type=file> via .click() is prone to firing twice
+  // from a single gesture (Chromium replays the queued click when focus returns
+  // from the OS picker, especially on mobile) — which reopens the dialog a beat
+  // later and forces a second pick. A short re-entrancy guard collapses any
+  // duplicate trigger from the same gesture into one real open.
+  const pickerLastOpenRef = useRef(0);
+  function openPicker(ref: React.RefObject<HTMLInputElement | null>) {
+    const now = Date.now();
+    if (now - pickerLastOpenRef.current < 800) return;
+    pickerLastOpenRef.current = now;
+    ref.current?.click();
+  }
+
   async function handleAiGenerate() {
     setAiGenerating(true);
     setAiProgress({ stage: 'analyzing', message: 'Démarrage du pipeline visuel…', percent: 0 });
@@ -916,7 +929,7 @@ function ProductModal({
 
             <Field label={t('products.ai.image')}>
               <div
-                onClick={() => aiImageFileRef.current?.click()}
+                onClick={() => openPicker(aiImageFileRef)}
                 className="border-2 border-dashed border-[var(--admin-border)] hover:border-[#FF9800]/50 rounded-xl p-6 cursor-pointer transition-colors text-center bg-[var(--admin-input)]"
               >
                 {aiImage ? (
@@ -939,7 +952,8 @@ function ProductModal({
                 )}
               </div>
               <input ref={aiImageFileRef} type="file" accept="image/*" className="hidden"
-                onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void handleAiImageUpload(f); }} />
+                onClick={(e) => { (e.target as HTMLInputElement).value = ''; }}
+                onChange={(e) => { const f = e.target.files?.[0]; if (f) void handleAiImageUpload(f); }} />
             </Field>
 
             <Field label={t('products.ai.url')}>
@@ -1141,7 +1155,7 @@ function ProductModal({
                         ))}
                         {!imageUploading && form.images.length < 5 && (
                           <div
-                            onClick={() => imageFileRef.current?.click()}
+                            onClick={() => openPicker(imageFileRef)}
                             className="aspect-square rounded-xl border-2 border-dashed border-[var(--admin-border)] hover:border-[#FF9800]/50 cursor-pointer transition-colors bg-[var(--admin-input)] flex flex-col items-center justify-center gap-1"
                           >
                             <Upload className="w-5 h-5 text-[var(--admin-muted)]" />
@@ -1151,7 +1165,7 @@ function ProductModal({
                       </div>
                     ) : (
                       <div
-                        onClick={() => imageFileRef.current?.click()}
+                        onClick={() => openPicker(imageFileRef)}
                         className="border-2 border-dashed border-[var(--admin-border)] hover:border-[#FF9800]/50 rounded-xl p-6 cursor-pointer transition-colors bg-[var(--admin-input)] text-center"
                       >
                         <Upload className="w-8 h-8 mx-auto text-[var(--admin-muted)] mb-2" />
@@ -1160,7 +1174,8 @@ function ProductModal({
                       </div>
                     )}
                     <input ref={imageFileRef} type="file" accept="image/*" multiple className="hidden"
-                      onChange={(e) => { const files = e.target.files ? Array.from(e.target.files) : []; e.target.value = ''; if (files.length) void handleImagesUpload(files); }} />
+                      onClick={(e) => { (e.target as HTMLInputElement).value = ''; }}
+                      onChange={(e) => { const files = e.target.files ? Array.from(e.target.files) : []; if (files.length) void handleImagesUpload(files); }} />
                     {imageUploading && (
                       <p className="mt-1.5 inline-flex items-center gap-1.5 text-[11px] font-bold text-[#FF9800]">
                         <Loader2 className="w-3 h-3 animate-spin" /> Conversion en WebP & envoi…
