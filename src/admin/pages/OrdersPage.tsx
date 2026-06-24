@@ -19,18 +19,57 @@ import { CARRIERS } from '../../lib/carriers';
 
 const PAGE_SIZE_OPTIONS = [20, 50, 100, 300];
 
-const ORDER_EXPORT_COLUMNS: ExportColumn<AdminOrder>[] = [
-  { header: 'Réf', value: (o) => o.id },
-  { header: 'Date', value: (o) => new Date(o.date).toLocaleString('fr-FR') },
-  { header: 'Statut', value: (o) => ORDER_STATUSES.find((s) => s.code === o.status)?.label ?? o.status },
-  { header: 'Paiement', value: () => 'COD' },
-  { header: 'Client', value: (o) => o.customerName },
-  { header: 'Téléphone', value: (o) => o.customerPhone },
-  { header: 'Email', value: (o) => o.customerEmail },
-  { header: 'Ville / Marché', value: (o) => o.market },
-  { header: 'Articles', value: (o) => o.items.map((i) => (i.qty > 1 ? `${i.name} x${i.qty}` : i.name)).join(' | ') },
-  { header: 'Total (FCFA)', value: (o) => o.total },
+// One export row PER ordered product (an order with two products → two lines),
+// in the exact carrier-sheet layout the merchant asked for.
+interface OrderExportLine {
+  orderId: string;
+  date: string;
+  productId: string;   // the product SKU (carrier/COD reference)
+  customerName: string;
+  phone: string;
+  address: string;
+  city: string;
+  unitPrice: number;
+  quantity: number;
+  store: string;
+}
+
+const ORDER_EXPORT_COLUMNS: ExportColumn<OrderExportLine>[] = [
+  { header: 'ORDER ID', value: (l) => l.orderId },
+  { header: 'DATE', value: (l) => l.date },
+  { header: 'PRODUCT ID', value: (l) => l.productId },
+  { header: 'CUSTOMER NAME', value: (l) => l.customerName },
+  { header: 'PHONE NUMBER', value: (l) => l.phone },
+  { header: 'ADRESSE', value: (l) => l.address },
+  { header: 'CITY', value: (l) => l.city },
+  { header: 'UNIT PRICE', value: (l) => l.unitPrice },
+  { header: 'QUANTITY', value: (l) => l.quantity },
+  { header: 'STORE', value: (l) => l.store },
 ];
+
+/** Flatten orders into one export line per product line. */
+function ordersToExportLines(orders: AdminOrder[]): OrderExportLine[] {
+  const lines: OrderExportLine[] = [];
+  for (const o of orders) {
+    const date = new Date(o.date).toLocaleString('fr-FR');
+    const items = o.items.length > 0 ? o.items : [{ name: '', qty: 1 } as AdminOrder['items'][number]];
+    for (const it of items) {
+      lines.push({
+        orderId: o.id,
+        date,
+        productId: it.sku ?? '',
+        customerName: o.customerName,
+        phone: o.customerPhone,
+        address: o.address ?? '',
+        city: o.market,
+        unitPrice: it.unitPrice ?? 0,
+        quantity: it.qty,
+        store: o.owner ?? it.seller ?? '',
+      });
+    }
+  }
+  return lines;
+}
 
 export function OrdersPage() {
   const { t } = useLocale();
@@ -247,15 +286,22 @@ export function OrdersPage() {
   const resolveExportRows = useCallback(async () => {
     if (selected.size > 0) {
       const fromLoaded = rows.filter((o) => selected.has(o.id));
-      if (fromLoaded.length === selected.size) return fromLoaded;
+      if (fromLoaded.length === selected.size) return ordersToExportLines(fromLoaded);
       const all = await fetchOrdersPage({ ...baseParams, status: activeStatus, page: 1, pageSize: 100_000 }).then((r) => r.rows);
       const picked = all.filter((o) => selected.has(o.id));
       // Last-resort: never return empty when the user clearly selected rows.
-      return picked.length > 0 ? picked : fromLoaded;
+      return ordersToExportLines(picked.length > 0 ? picked : fromLoaded);
     }
     const all = await fetchOrdersPage({ ...baseParams, status: activeStatus, page: 1, pageSize: 100_000 }).then((r) => r.rows);
-    return all;
+    return ordersToExportLines(all);
   }, [rows, baseParams, activeStatus, selected]);
+
+  // Lines for the current view — drives the export button's enabled state and
+  // the row-count shown in its menu.
+  const exportPreviewLines = useMemo(
+    () => ordersToExportLines(selected.size > 0 ? rows.filter((o) => selected.has(o.id)) : rows),
+    [rows, selected],
+  );
 
   if (loading) {
     return (
@@ -284,9 +330,9 @@ export function OrdersPage() {
           </div>
           <div className="flex items-center gap-2">
             <ExportButton
-              rows={rows}
+              rows={exportPreviewLines}
               resolveRows={resolveExportRows}
-              totalRows={selected.size > 0 ? selected.size : total}
+              totalRows={selected.size > 0 ? exportPreviewLines.length : total}
               columns={ORDER_EXPORT_COLUMNS}
               filename="commandes"
               title="Commandes"

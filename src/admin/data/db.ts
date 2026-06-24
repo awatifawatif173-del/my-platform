@@ -17,8 +17,12 @@ interface OrderRow {
   customer_phone: string;
   customer_email: string;
   market: string;
+  customer_address?: string | null;
   total: number;
-  items: { name: string; image: string; qty: number; color?: string; size?: string; offer?: string }[];
+  items: {
+    name: string; image: string; qty: number; color?: string; size?: string; offer?: string;
+    sku?: string; productId?: string; unitPrice?: number; seller?: string; carrier?: string; address?: string;
+  }[];
   created_at: string;
 }
 
@@ -93,6 +97,11 @@ export interface Product {
 // Mappers
 // ──────────────────────────────────────────────────────────────
 function rowToOrder(r: OrderRow): AdminOrder {
+  const items = r.items ?? [];
+  // The full address rides inside the items jsonb (so it survives the
+  // search_orders RPC, which only returns a fixed column set + items). Fall back
+  // to a dedicated column if one ever exists.
+  const address = r.customer_address ?? items.find((i) => i.address)?.address ?? '';
   return {
     id: r.id,
     date: r.created_at,
@@ -102,8 +111,9 @@ function rowToOrder(r: OrderRow): AdminOrder {
     customerPhone: r.customer_phone,
     customerEmail: r.customer_email,
     market: r.market,
+    address,
     total: r.total,
-    items: r.items ?? [],
+    items,
   };
 }
 

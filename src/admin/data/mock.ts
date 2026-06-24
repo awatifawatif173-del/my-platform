@@ -20,8 +20,17 @@ export interface AdminOrder {
   customerPhone: string;
   customerEmail: string;
   market: string;
+  /** Full delivery address (street/quartier) — the city is `market`. */
+  address?: string;
   total: number;
-  items: { name: string; image: string; qty: number; color?: string; size?: string; offer?: string }[];
+  items: {
+    name: string; image: string; qty: number; color?: string; size?: string; offer?: string;
+    /** Carrier/COD product reference (SKU), seller account ("store"), source
+     *  product id and per-unit price — persisted so exports carry full lines.
+     *  `address` mirrors the order's full delivery address (the RPC returns the
+     *  items jsonb, so this rides through without a schema change). */
+    sku?: string; productId?: string; unitPrice?: number; seller?: string; carrier?: string; address?: string;
+  }[];
   /** Admin workspace owner (ismail/simo/younes) — drives which seller sees the order. */
   owner?: string;
 }
