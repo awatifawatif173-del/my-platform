@@ -128,6 +128,7 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA', currenc
     setSubmitting(true);
     const orderRef = generateOrderRef();
     const city = form.addressCity.split(',').pop()?.trim() ?? form.addressCity;
+    const fullAddress = form.addressCity.trim();
     // Persist order + lead to Supabase (fire-and-forget; UX not blocked)
     // Resolve the workspace owner from the first item (all items in one cart
     // belong to the same seller in this UX). Defaults to ismail so legacy
@@ -144,16 +145,29 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA', currenc
       market: city,
       total,
       owner: orderOwner,
-      items: items.map((it) => ({
-        name: it.name,
-        image: it.image ?? '',
-        qty: it.quantity * (it.packQuantity ?? 1),
-        ...(it.color ? { color: it.color } : {}),
-        ...(it.size ? { size: it.size } : {}),
-        ...(it.offer ? { offer: it.offer } : {}),
-        // Persist the fulfilling carrier so the Orders page can filter by service.
-        ...(it.carrier ? { carrier: it.carrier } : {}),
-      })),
+      items: items.map((it) => {
+        const units = it.quantity * (it.packQuantity ?? 1);
+        // Per-single-unit price so UNIT PRICE × QUANTITY == the line total even
+        // for pack offers (e.g. "2 pcs — 50,000" → 25,000 × 2 = 50,000).
+        const perUnit = Math.round(it.unitPrice / (it.packQuantity ?? 1));
+        return {
+          name: it.name,
+          image: it.image ?? '',
+          qty: units,
+          ...(it.color ? { color: it.color } : {}),
+          ...(it.size ? { size: it.size } : {}),
+          ...(it.offer ? { offer: it.offer } : {}),
+          // Full order data carried on every line so exports are complete and
+          // the Orders page can filter by service. The address mirrors the
+          // order's delivery address (rides through the search RPC via items).
+          ...(it.carrier ? { carrier: it.carrier } : {}),
+          ...(it.sku ? { sku: it.sku } : {}),
+          ...(it.productId ? { productId: it.productId } : {}),
+          unitPrice: perUnit,
+          ...(it.seller ? { seller: it.seller } : {}),
+          ...(fullAddress ? { address: fullAddress } : {}),
+        };
+      }),
     });
     void insertLead({ name: form.fullName, phone: form.phone, city, source: 'checkout' });
     // Forward the order through the Google Apps Script relay (writes to the Sheet
