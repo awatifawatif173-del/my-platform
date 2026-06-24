@@ -41,7 +41,7 @@ interface ProductRow {
   colors: { name: string; hex: string }[] | null;
   sizes: string[] | null;
   size_skus: Record<string, string> | null;
-  upsells: { label: string; quantity: number; price: number }[] | null;
+  upsells: { label: string; quantity: number; price: number; unit?: string; comparePrice?: number }[] | null;
   download_url: string;
   country: string | null;
   seller: string | null;
@@ -73,7 +73,7 @@ export interface Product {
   sizes: string[];
   /** Per-size SKU map { "L": "SKU-L", … } for multi-SKU products. */
   size_skus: Record<string, string>;
-  upsells: { label: string; quantity: number; price: number }[];
+  upsells: { label: string; quantity: number; price: number; unit?: string; comparePrice?: number }[];
   download_url: string;
   /** ISO country code (the order's COUNTRY CODE for the carrier). */
   country: string;

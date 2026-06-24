@@ -57,7 +57,7 @@ const OWNER_FILTER_OPTIONS: FilterOption[] = SELLER_ACCOUNTS.map((u) => ({
 }));
 
 interface Color { name: string; hex: string; }
-interface Upsell { label: string; quantity: number; price: number; unit?: string; }
+interface Upsell { label: string; quantity: number; price: number; unit?: string; comparePrice?: number; }
 
 interface ProductFormData {
   name: string;
@@ -1338,37 +1338,99 @@ function ProductModal({
                   </VariantSection>
 
                   <VariantSection label={t('products.variants.upsells')} emoji="🚀" enabled={form.has_upsells} onToggle={(v) => set('has_upsells', v)}>
-                    <div className="space-y-2">
-                      {form.upsells.map((u, i) => (
-                        <div key={i} className="flex flex-wrap items-center gap-2">
-                          <input
-                            type="text" value={u.label}
-                            onChange={(e) => { const n = [...form.upsells]; n[i] = { ...n[i], label: e.target.value }; set('upsells', n); }}
-                            placeholder={t('products.variants.upsellPh')} className="admin-input flex-1 min-w-[140px] text-xs"
-                          />
-                          <input
-                            type="number" value={u.quantity}
-                            onChange={(e) => { const n = [...form.upsells]; n[i] = { ...n[i], quantity: Number(e.target.value) }; set('upsells', n); }}
-                            placeholder={t('products.variants.upsellQty')} className="admin-input w-14 text-xs"
-                            title={t('products.variants.upsellQty')}
-                          />
-                          <input
-                            type="text" value={u.unit ?? ''}
-                            onChange={(e) => { const n = [...form.upsells]; n[i] = { ...n[i], unit: e.target.value }; set('upsells', n); }}
-                            placeholder={t('products.variants.upsellUnit')} className="admin-input w-24 text-xs"
-                            title={t('products.variants.upsellUnitHint')}
-                          />
-                          <input
-                            type="number" value={u.price}
-                            onChange={(e) => { const n = [...form.upsells]; n[i] = { ...n[i], price: Number(e.target.value) }; set('upsells', n); }}
-                            placeholder={currencyForCountry(form.country).symbol} className="admin-input w-24 text-xs"
-                          />
-                          <button onClick={() => set('upsells', form.upsells.filter((_, j) => j !== i))}
-                            className="p-1.5 text-red-500 hover:bg-red-500/10 rounded-lg transition">
-                            <X className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      ))}
+                    <div className="space-y-3">
+                      {form.upsells.map((u, i) => {
+                        const sym = currencyForCountry(form.country).symbol;
+                        const fmt = (n: number) => Number(n || 0).toLocaleString('fr-FR');
+                        const basePrice = Number(form.price) || 0;
+                        const unitOriginal = Number(form.original_price) || Math.round(basePrice * 1.4);
+                        const autoCompare = (u.quantity || 1) * unitOriginal;
+                        const compare = u.comparePrice && u.comparePrice > u.price ? u.comparePrice : autoCompare;
+                        const savings = Math.max(0, compare - (u.price || 0));
+                        const unitLabel = (u.unit && u.unit.trim()) || t('products.variants.upsellUnit');
+                        const upd = (patch: Partial<Upsell>) => { const n = [...form.upsells]; n[i] = { ...n[i], ...patch }; set('upsells', n); };
+                        return (
+                          <div key={i} className="rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-input)]/40 p-3 space-y-3">
+                            <div className="flex items-center gap-2">
+                              <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[#FF9800]/15 text-[#FF9800] text-xs font-extrabold shrink-0">{i + 1}</span>
+                              <FieldMini label={t('products.variants.upsellTitle')} className="flex-1">
+                                <input
+                                  type="text" value={u.label}
+                                  onChange={(e) => upd({ label: e.target.value })}
+                                  placeholder={t('products.variants.upsellPh')} className="admin-input w-full text-xs"
+                                />
+                              </FieldMini>
+                              <button onClick={() => set('upsells', form.upsells.filter((_, j) => j !== i))}
+                                className="p-1.5 mt-4 text-red-500 hover:bg-red-500/10 rounded-lg transition shrink-0" title={t('products.modal.cancel')}>
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                              <FieldMini label={t('products.variants.upsellUnitLabel')}>
+                                <input
+                                  type="text" value={u.unit ?? ''}
+                                  onChange={(e) => upd({ unit: e.target.value })}
+                                  placeholder={t('products.variants.upsellUnit')} className="admin-input w-full text-xs"
+                                  title={t('products.variants.upsellUnitHint')}
+                                />
+                              </FieldMini>
+                              <FieldMini label={t('products.variants.upsellQtyLabel')}>
+                                <input
+                                  type="number" min={1} value={u.quantity}
+                                  onChange={(e) => upd({ quantity: Number(e.target.value) })}
+                                  placeholder={t('products.variants.upsellQty')} className="admin-input w-full text-xs"
+                                />
+                              </FieldMini>
+                              <FieldMini label={`${t('products.variants.upsellFinalLabel')} (${sym})`}>
+                                <input
+                                  type="number" min={0} value={u.price}
+                                  onChange={(e) => upd({ price: Number(e.target.value) })}
+                                  placeholder={sym} className="admin-input w-full text-xs font-bold"
+                                />
+                              </FieldMini>
+                              <FieldMini label={`${t('products.variants.upsellCompareLabel')} (${sym})`}>
+                                <input
+                                  type="number" min={0} value={u.comparePrice ?? ''}
+                                  onChange={(e) => upd({ comparePrice: e.target.value === '' ? undefined : Number(e.target.value) })}
+                                  placeholder={fmt(autoCompare)} className="admin-input w-full text-xs"
+                                />
+                              </FieldMini>
+                            </div>
+                            {/* Live customer preview — mirrors the storefront offer card */}
+                            <div>
+                              <p className="text-[10px] font-bold uppercase tracking-wide text-[var(--admin-muted)] mb-1">{t('products.variants.upsellPreview')}</p>
+                              {u.label || u.price ? (
+                                <div className="relative rounded-[14px] p-2.5 flex items-center gap-2.5 bg-[#FF9800]/10 border-2 border-[#3E2723] shadow-sm">
+                                  {i === 1 && (
+                                    <span className="absolute -top-2.5 right-3 bg-[#FF9800] text-white text-[10px] font-medium px-2 py-[2px] rounded-full leading-none shadow-sm">
+                                      {t('products.variants.upsellMostChosen')}
+                                    </span>
+                                  )}
+                                  <span className="w-4 h-4 rounded-full border-2 border-[#FF9800] flex items-center justify-center shrink-0">
+                                    <span className="w-2 h-2 rounded-full bg-[#FF9800]" />
+                                  </span>
+                                  <span className="flex-1 min-w-0">
+                                    <span className="block text-[13px] font-bold text-[#3E2723] leading-tight truncate">{u.label || t('products.variants.upsellPh')}</span>
+                                    <span className="block text-[11px] text-[#3E2723]/70 leading-tight">{u.quantity || 1} {unitLabel}</span>
+                                  </span>
+                                  <span className="text-right shrink-0">
+                                    <span className="block text-lg font-extrabold text-[#3E2723] leading-none mb-0.5 tabular-nums">{fmt(u.price)} <span className="text-[11px] font-bold text-[#3E2723]/60">{sym}</span></span>
+                                    {compare > (u.price || 0) && (
+                                      <span className="block text-[11px] text-[#3E2723]/45 line-through leading-none mb-0.5 tabular-nums">{fmt(compare)} {sym}</span>
+                                    )}
+                                    {savings > 0 && (
+                                      <span className="inline-block text-[10px] font-extrabold text-[#2E7D32] leading-none bg-[#2E7D32]/10 px-1.5 py-0.5 rounded-full">{t('products.variants.upsellSave')} {fmt(savings)} {sym}</span>
+                                    )}
+                                  </span>
+                                </div>
+                              ) : (
+                                <p className="text-[11px] text-[var(--admin-muted)] italic">{t('products.variants.upsellNoPreview')}</p>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                      <p className="text-[11px] text-[var(--admin-muted)] leading-snug">{t('products.variants.upsellHelp')}</p>
                       <button onClick={() => set('upsells', [...form.upsells, { label: '', quantity: 2, price: 0, unit: '' }])}
                         className="text-xs font-bold text-[#FF9800] hover:underline">{t('products.variants.upsellAdd')}</button>
                     </div>
@@ -1560,6 +1622,16 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <label className="block">
       <span className="block text-[11px] font-extrabold uppercase tracking-wider text-[var(--admin-muted)] mb-1.5">{label}</span>
+      {children}
+    </label>
+  );
+}
+
+/** Compact labeled field used inside the upsell editor grid. */
+function FieldMini({ label, children, className = '' }: { label: string; children: ReactNode; className?: string }) {
+  return (
+    <label className={`block ${className}`}>
+      <span className="block text-[10px] font-bold uppercase tracking-wide text-[var(--admin-muted)] mb-1 truncate">{label}</span>
       {children}
     </label>
   );
