@@ -1,7 +1,7 @@
 import { forwardRef, type FormEvent, type HTMLAttributes, useEffect, useId, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, Truck, ShieldCheck, Loader2, Lock } from 'lucide-react';
-import { formatFcfa } from '../lib/format';
+import { priceParts } from '../lib/currency';
 import { ThankYouOverlay } from './ThankYouOverlay';
 import { insertOrder, insertLead } from '../admin/data/db';
 import { syncOrderToSheet } from '../lib/sheetSync';
@@ -77,6 +77,9 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA', currenc
 
   const subtotal = items.reduce((s, i) => s + i.unitPrice * i.quantity, 0);
   const total = subtotal;
+  // Number only (no symbol) — `currency` (the symbol) is rendered separately, so
+  // the formatter must not append it too (that doubled it to "FC FC" / "$ $").
+  const fmtAmount = (n: number) => priceParts(n, currencyCode).value;
 
   const errors = validate(form);
   const isValid = Object.keys(errors).length === 0;
@@ -295,7 +298,7 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA', currenc
                         <p className="text-[11px] text-[#7A5C40] font-medium">Qté · {it.quantity * (it.packQuantity ?? 1)}</p>
                       </div>
                       <p className="text-sm font-extrabold text-[#2C1A0E] whitespace-nowrap">
-                        {formatFcfa(it.unitPrice * it.quantity, currencyCode)} <span className="text-[10px] text-[#7A5C40] font-bold">{currency}</span>
+                        {fmtAmount(it.unitPrice * it.quantity)} <span className="text-[10px] text-[#7A5C40] font-bold">{currency}</span>
                       </p>
                     </li>
                   ))}
@@ -308,7 +311,7 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA', currenc
                     animate={{ scale: 1, opacity: 1 }}
                     className="text-lg font-extrabold text-[#2C1A0E]"
                   >
-                    {formatFcfa(total, currencyCode)} <span className="text-[11px] text-[#7A5C40]">{currency}</span>
+                    {fmtAmount(total)} <span className="text-[11px] text-[#7A5C40]">{currency}</span>
                   </motion.span>
                 </div>
               </div>
@@ -379,7 +382,7 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA', currenc
                   ) : (
                     <>
                       <span className="text-[15px]">Confirmer la commande</span>
-                      <span className="text-lg tabular-nums">{formatFcfa(total, currencyCode)} {currency}</span>
+                      <span className="text-lg tabular-nums">{fmtAmount(total)} {currency}</span>
                     </>
                   )}
                 </button>

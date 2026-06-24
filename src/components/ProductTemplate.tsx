@@ -2,8 +2,7 @@ import type { ReactNode } from 'react';
 import { useMemo, useState, useRef, useCallback, useEffect, lazy, Suspense } from 'react';
 import { ShieldCheck, Truck, BadgeCheck, ShoppingCart, Minus, Plus, ChevronLeft, ChevronRight, Sparkles, Flame, Check } from 'lucide-react';
 import type { CheckoutLineItem } from './CheckoutSheet';
-import { formatFcfa } from '../lib/format';
-import { currencyForCountry } from '../lib/currency';
+import { currencyForCountry, priceParts } from '../lib/currency';
 import { resolveColorLabel } from '../lib/colorName';
 import { fireEvent } from '../lib/pixels';
 import { fetchStoreConfig } from '../lib/storefront-products';
@@ -265,6 +264,10 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
   // when no market is set, so legacy products read identically.
   const currency = currencyForCountry(data.country);
   const CURRENCY_SYMBOL = currency.symbol;
+  // Number only (no symbol), with the currency's decimals. The symbol is
+  // rendered separately as a styled span, so the formatter must NOT append it
+  // too — doing both produced the doubled "45 FC FC" / "45 $ $".
+  const fmtAmount = (n: number) => priceParts(n, currency.code).value;
 
   // Lazy-load every image inside the rich-text description (these are offscreen
   // on first paint) — key for a 100/100 PageSpeed score on long landing pages.
@@ -630,16 +633,16 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
                         </span>
                         <span className="text-right shrink-0">
                           <span className="block text-lg sm:text-xl font-extrabold text-[#3E2723] leading-none mb-0.5 tabular-nums">
-                            {formatFcfa(offer.price, currency.code)} <span className="text-[11px] sm:text-xs font-bold text-[#3E2723]/60">{CURRENCY_SYMBOL}</span>
+                            {fmtAmount(offer.price)} <span className="text-[11px] sm:text-xs font-bold text-[#3E2723]/60">{CURRENCY_SYMBOL}</span>
                           </span>
                           {offer.originalPrice && offer.originalPrice > offer.price && (
                             <span className="block text-[11px] text-[#3E2723]/45 line-through leading-none mb-0.5 tabular-nums">
-                              {formatFcfa(offer.originalPrice, currency.code)} {CURRENCY_SYMBOL}
+                              {fmtAmount(offer.originalPrice)} {CURRENCY_SYMBOL}
                             </span>
                           )}
                           {offer.savings > 0 && (
                             <span className="inline-block text-[10px] sm:text-[11px] font-extrabold text-[#2E7D32] leading-none bg-[#2E7D32]/10 px-1.5 py-0.5 rounded-full">
-                              −{formatFcfa(offer.savings, currency.code)} {CURRENCY_SYMBOL}
+                              −{fmtAmount(offer.savings)} {CURRENCY_SYMBOL}
                             </span>
                           )}
                         </span>
@@ -651,11 +654,11 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
             ) : (
               <div className="flex items-baseline gap-2 mt-1">
                 <span className="text-2xl sm:text-3xl font-extrabold text-[#3E2723]">
-                  {formatFcfa(data.basePrice, currency.code)} <span className="text-sm font-medium text-[#3E2723]/60">{CURRENCY_SYMBOL}</span>
+                  {fmtAmount(data.basePrice)} <span className="text-sm font-medium text-[#3E2723]/60">{CURRENCY_SYMBOL}</span>
                 </span>
                 {data.baseOriginalPrice && data.baseOriginalPrice > data.basePrice && (
                   <span className="text-sm text-[#3E2723]/50 line-through">
-                    {formatFcfa(data.baseOriginalPrice, currency.code)} {CURRENCY_SYMBOL}
+                    {fmtAmount(data.baseOriginalPrice)} {CURRENCY_SYMBOL}
                   </span>
                 )}
               </div>
@@ -705,7 +708,7 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
                 <ShoppingCart className="w-3.5 h-3.5" />
                 {needsOfferChoice
                   ? 'Choisissez votre offre'
-                  : <>Commander · {formatFcfa(lineTotal, currency.code)} {CURRENCY_SYMBOL}</>}
+                  : <>Commander · {fmtAmount(lineTotal)} {CURRENCY_SYMBOL}</>}
               </button>
             </div>
 
@@ -915,7 +918,7 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
             <ShoppingCart className="w-4 h-4" />
             {needsOfferChoice
               ? 'Choisissez votre offre'
-              : <>Commander · {formatFcfa(lineTotal, currency.code)} {CURRENCY_SYMBOL}</>}
+              : <>Commander · {fmtAmount(lineTotal)} {CURRENCY_SYMBOL}</>}
           </button>
           <style>{`
             @keyframes stickyCTAPulse {
