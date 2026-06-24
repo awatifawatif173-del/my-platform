@@ -517,10 +517,14 @@ export async function deleteProductDB(id: string): Promise<void> {
 
 export async function insertProductDB(
   p: Omit<Product, 'sales' | 'views'>,
-  /** Override the active workspace (used by "Duplicate to seller"). */
+  /** Override the owner (used by "Duplicate to seller"). */
   ownerOverride?: string,
 ): Promise<void> {
-  const owner = (ownerOverride ?? getActiveOwner() ?? 'ismail').toLowerCase();
+  // Respect the owner the merchant explicitly picked in the form. Only fall back
+  // to the active workspace when neither an override nor a form value is set, so
+  // re-editing a product never silently re-assigns it to another seller.
+  const formOwner = (p as { owner?: string }).owner;
+  const owner = (ownerOverride ?? (formOwner && formOwner.trim()) ?? getActiveOwner() ?? 'ismail').toLowerCase();
   await writeProduct({ ...p, sales: 0, views: 0, owner });
 }
 

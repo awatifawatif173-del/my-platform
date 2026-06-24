@@ -16,7 +16,7 @@ import { ExportButton } from '../components/ExportButton';
 import type { ExportColumn } from '../lib/export';
 import { FilterSelect, presetRange, DATE_PRESET_OPTIONS, type DatePreset, type FilterOption } from '../components/FilterBar';
 
-const PAGE_SIZE = 20;
+const PAGE_SIZE_OPTIONS = [20, 50, 100, 300];
 
 const ORDER_EXPORT_COLUMNS: ExportColumn<AdminOrder>[] = [
   { header: 'Réf', value: (o) => o.id },
@@ -39,6 +39,8 @@ export function OrdersPage() {
   const [scopeTotal, setScopeTotal] = useState(0);  // date/search/product/country scope, all statuses
   const [statusCounts, setStatusCounts] = useState<Partial<Record<OrderStatus, number>>>({});
   const [page, setPage] = useState(1);
+  // How many orders per page — pick a big value to see (and bulk-export) more.
+  const [pageSize, setPageSize] = useState(50);
   const [loading, setLoading] = useState(true);
   const [activeStatus, setActiveStatus] = useState<OrderStatus | 'all'>('all');
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -127,7 +129,7 @@ export function OrdersPage() {
   const reload = useCallback(async (opts?: { silent?: boolean }) => {
     if (!opts?.silent) setRefreshing(true);
     const [pageRes, countsRes] = await Promise.all([
-      fetchOrdersPage({ ...baseParams, status: activeStatus, page, pageSize: PAGE_SIZE }),
+      fetchOrdersPage({ ...baseParams, status: activeStatus, page, pageSize }),
       fetchOrderStatusCounts(baseParams),
     ]);
     setRows(pageRes.rows);
@@ -136,7 +138,7 @@ export function OrdersPage() {
     setScopeTotal(countsRes.total);
     setLoading(false);
     if (!opts?.silent) setRefreshing(false);
-  }, [baseParams, activeStatus, page]);
+  }, [baseParams, activeStatus, page, pageSize]);
 
   useEffect(() => { void reload(); }, [reload]);
 
@@ -161,7 +163,7 @@ export function OrdersPage() {
     return () => { unsub(); window.removeEventListener('cauri:order-updated', handler); };
   }, []);
 
-  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const counts = statusCounts;
 
   // Filter-change handlers all reset pagination to page 1.
@@ -477,9 +479,23 @@ export function OrdersPage() {
           {/* Server-side pagination footer */}
           {total > 0 && (
             <div className="flex items-center justify-between gap-3 flex-wrap p-3 border-t border-[var(--admin-border)]">
-              <span className="text-xs font-medium text-[var(--admin-muted)] tabular-nums">
-                {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, total)} sur {total}
-              </span>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs font-medium text-[var(--admin-muted)] tabular-nums">
+                  {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, total)} sur {total}
+                </span>
+                <span className="text-[var(--admin-border)]">·</span>
+                <label className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--admin-muted)]">
+                  Afficher
+                  <select
+                    value={pageSize}
+                    onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1); }}
+                    className="h-8 px-2 rounded-lg bg-[var(--admin-surface)] border border-[var(--admin-border)] text-xs font-bold text-[var(--admin-text)] outline-none focus:border-[#FF9800]/50 cursor-pointer"
+                  >
+                    {PAGE_SIZE_OPTIONS.map((n) => <option key={n} value={n}>{n}</option>)}
+                  </select>
+                  par page
+                </label>
+              </div>
               <div className="flex items-center gap-1.5">
                 <button
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
