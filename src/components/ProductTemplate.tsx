@@ -837,6 +837,10 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
                 margin-left: auto;
                 margin-right: auto;
               }
+              /* Alignment set in the rich-text editor (desktop only — mobile is
+                 always full-bleed, see the @media rule below). */
+              .storefront-product-description img[data-align="left"]  { margin-left: 0; margin-right: auto; }
+              .storefront-product-description img[data-align="right"] { margin-left: auto; margin-right: 0; }
               /* TipTap wraps images in <p>; strip its padding/margin so the funnel stays seamless */
               .storefront-product-description > p:has(> img:only-child) {
                 padding: 0;

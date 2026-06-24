@@ -13,7 +13,7 @@ import { uploadImageFile } from '../../lib/storage';
 import {
   Bold, Italic, UnderlineIcon, Strikethrough, AlignLeft, AlignCenter, AlignRight,
   List, ListOrdered, Link2, Youtube as YoutubeIcon, Code, Code2, Heading1, Heading2,
-  Undo, Redo, RemoveFormatting, ImagePlus, Loader2,
+  Undo, Redo, RemoveFormatting, ImagePlus, Loader2, Maximize2, Trash2,
 } from 'lucide-react';
 
 interface Props {
@@ -38,9 +38,10 @@ interface Props {
 // `img:not([width])` (full-bleed) and `img[width]` (centered, respect width)
 // continue to work exactly as before.
 // ──────────────────────────────────────────────────────────────────────
-function ResizableImageView({ node, updateAttributes, selected }: NodeViewProps) {
+function ResizableImageView({ node, updateAttributes, selected, deleteNode }: NodeViewProps) {
   const imgRef = useRef<HTMLImageElement>(null);
   const naturalRatio = useRef<number | null>(null);
+  const align = (node.attrs.align as 'left' | 'center' | 'right' | null) || 'center';
 
   function startResize(e: React.MouseEvent, corner: 'tl' | 'tr' | 'bl' | 'br') {
     e.preventDefault();
@@ -79,28 +80,57 @@ function ResizableImageView({ node, updateAttributes, selected }: NodeViewProps)
   const widthAttr = node.attrs.width as number | null;
   const widthStyle = widthAttr ? `${widthAttr}px` : 'auto';
 
+  // Tool button inside the floating image toolbar. onMouseDown (not onClick)
+  // with preventDefault keeps the ProseMirror selection on the image, so the
+  // toolbar never vanishes mid-interaction.
+  const tool = (active: boolean, label: string, onAct: () => void, children: ReactNode) => (
+    <button
+      type="button"
+      title={label}
+      onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); onAct(); }}
+      className={['rte-img-tool', active ? 'is-on' : ''].join(' ')}
+    >
+      {children}
+    </button>
+  );
+
   return (
     <NodeViewWrapper
-      className={['rte-img-wrap', selected ? 'is-selected' : ''].join(' ')}
-      data-drag-handle
+      className={['rte-img-wrap', `align-${align}`, selected ? 'is-selected' : ''].join(' ')}
+      data-align={align}
     >
-      <img
-        ref={imgRef}
-        src={node.attrs.src}
-        alt={node.attrs.alt || ''}
-        title={node.attrs.title || ''}
-        onLoad={onImgLoad}
-        draggable={false}
-        style={{ width: widthStyle, height: 'auto', maxWidth: '100%', display: 'block' }}
-      />
-      {selected && (
-        <>
-          <span className="rte-img-handle tl" onMouseDown={(e) => startResize(e, 'tl')} />
-          <span className="rte-img-handle tr" onMouseDown={(e) => startResize(e, 'tr')} />
-          <span className="rte-img-handle bl" onMouseDown={(e) => startResize(e, 'bl')} />
-          <span className="rte-img-handle br" onMouseDown={(e) => startResize(e, 'br')} />
-        </>
-      )}
+      {/* The image is its own drag handle, so it can be dragged to reorder. */}
+      <span className="rte-img-inner" data-drag-handle>
+        {/* Floating toolbar — full image control: align, full-width, delete */}
+        {selected && (
+          <span className="rte-img-toolbar" contentEditable={false}>
+            {tool(align === 'left', 'Aligner à gauche', () => updateAttributes({ align: 'left' }), <AlignLeft className="w-3.5 h-3.5" />)}
+            {tool(align === 'center', 'Centrer', () => updateAttributes({ align: 'center' }), <AlignCenter className="w-3.5 h-3.5" />)}
+            {tool(align === 'right', 'Aligner à droite', () => updateAttributes({ align: 'right' }), <AlignRight className="w-3.5 h-3.5" />)}
+            <span className="rte-img-tool-sep" />
+            {tool(!widthAttr, 'Pleine largeur', () => updateAttributes({ width: null }), <Maximize2 className="w-3.5 h-3.5" />)}
+            <span className="rte-img-tool-sep" />
+            {tool(false, 'Supprimer l’image', () => deleteNode(), <Trash2 className="w-3.5 h-3.5 text-red-500" />)}
+          </span>
+        )}
+        <img
+          ref={imgRef}
+          src={node.attrs.src}
+          alt={node.attrs.alt || ''}
+          title={node.attrs.title || ''}
+          onLoad={onImgLoad}
+          draggable={false}
+          style={{ width: widthStyle, height: 'auto', maxWidth: '100%', display: 'block' }}
+        />
+        {selected && (
+          <>
+            <span className="rte-img-handle tl" onMouseDown={(e) => startResize(e, 'tl')} />
+            <span className="rte-img-handle tr" onMouseDown={(e) => startResize(e, 'tr')} />
+            <span className="rte-img-handle bl" onMouseDown={(e) => startResize(e, 'bl')} />
+            <span className="rte-img-handle br" onMouseDown={(e) => startResize(e, 'br')} />
+          </>
+        )}
+      </span>
     </NodeViewWrapper>
   );
 }
@@ -118,6 +148,14 @@ const ResizableImage = Image.extend({
           return Number.isFinite(n) ? n : null;
         },
         renderHTML: (attrs) => (attrs.width ? { width: attrs.width } : {}),
+      },
+      // Horizontal alignment, serialized as a plain `data-align` attribute so it
+      // round-trips perfectly and the storefront CSS can honor it. Default
+      // 'center' matches the historical look (img[width] is centered).
+      align: {
+        default: 'center',
+        parseHTML: (el) => el.getAttribute('data-align') || 'center',
+        renderHTML: (attrs) => (attrs.align && attrs.align !== 'center' ? { 'data-align': attrs.align } : {}),
       },
     };
   },
@@ -320,14 +358,25 @@ export function RichTextEditor({ value, onChange, placeholder = 'Rédigez votre 
 
         /* ── ResizableImage NodeView styles ─────────────────────────── */
         /* The wrapper is block-level so multiple images stack vertically.
-           Position: relative is the anchor for the absolutely-positioned
-           corner handles. */
+           text-align controls the alignment of the inline-block inner. */
         .rte-img-wrap {
           position: relative;
           display: block;
           margin: 0.5rem 0;
           line-height: 0;
           max-width: 100%;
+        }
+        .rte-img-wrap.align-left   { text-align: left; }
+        .rte-img-wrap.align-center { text-align: center; }
+        .rte-img-wrap.align-right  { text-align: right; }
+        /* Inner shrink-wraps the image so the corner handles sit exactly on its
+           edges and alignment (left/center/right) is honored. */
+        .rte-img-inner {
+          position: relative;
+          display: inline-block;
+          line-height: 0;
+          max-width: 100%;
+          vertical-align: top;
         }
         .rte-img-wrap img {
           border-radius: 8px;
@@ -340,6 +389,39 @@ export function RichTextEditor({ value, onChange, placeholder = 'Rédigez votre 
           outline: 2px solid #FF9800;
           outline-offset: 2px;
         }
+        /* Floating image toolbar — overlaid at the top of the image so it's
+           never clipped by the editor's rounded overflow:hidden container. */
+        .rte-img-toolbar {
+          position: absolute;
+          top: 8px;
+          left: 50%;
+          transform: translateX(-50%);
+          z-index: 20;
+          display: inline-flex;
+          align-items: center;
+          gap: 2px;
+          padding: 3px;
+          border-radius: 10px;
+          background: var(--admin-surface, #fff);
+          border: 1px solid var(--admin-border, rgba(0,0,0,0.1));
+          box-shadow: 0 6px 20px rgba(0,0,0,0.18);
+          line-height: 1;
+          white-space: nowrap;
+        }
+        .rte-img-tool {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 26px;
+          height: 26px;
+          border-radius: 7px;
+          color: var(--admin-muted, #888);
+          background: transparent;
+          transition: all .15s;
+        }
+        .rte-img-tool:hover { background: var(--admin-hover, rgba(0,0,0,0.05)); color: var(--admin-text, #222); }
+        .rte-img-tool.is-on { background: rgba(255,152,0,0.18); color: #FF9800; }
+        .rte-img-tool-sep { width: 1px; height: 18px; background: var(--admin-border, rgba(0,0,0,0.12)); margin: 0 2px; }
         /* Corner handles: 12×12 squares, white core with orange ring,
            sit just outside each corner for easy grabbing. */
         .rte-img-handle {
