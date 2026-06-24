@@ -236,14 +236,26 @@ export function OrdersPage() {
 
   /**
    * Rows to export:
-   *   - if some are selected → ONLY those selected orders
-   *   - otherwise → the FULL set matching the current filters (all pages)
+   *   - if some are selected → ONLY those selected orders. They're already
+   *     loaded in `rows` (you can only tick a row that's on screen), so we
+   *     filter in memory — instant, and a giant server re-fetch can never make
+   *     the export come back empty. Only if the selection spans pages we don't
+   *     hold do we fall back to fetching the full matching set.
+   *   - otherwise → the FULL set matching the current filters (all pages).
    * Never the whole table blindly.
    */
   const resolveExportRows = useCallback(async () => {
+    if (selected.size > 0) {
+      const fromLoaded = rows.filter((o) => selected.has(o.id));
+      if (fromLoaded.length === selected.size) return fromLoaded;
+      const all = await fetchOrdersPage({ ...baseParams, status: activeStatus, page: 1, pageSize: 100_000 }).then((r) => r.rows);
+      const picked = all.filter((o) => selected.has(o.id));
+      // Last-resort: never return empty when the user clearly selected rows.
+      return picked.length > 0 ? picked : fromLoaded;
+    }
     const all = await fetchOrdersPage({ ...baseParams, status: activeStatus, page: 1, pageSize: 100_000 }).then((r) => r.rows);
-    return selected.size > 0 ? all.filter((o) => selected.has(o.id)) : all;
-  }, [baseParams, activeStatus, selected]);
+    return all;
+  }, [rows, baseParams, activeStatus, selected]);
 
   if (loading) {
     return (
