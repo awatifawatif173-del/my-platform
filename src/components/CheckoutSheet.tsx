@@ -71,6 +71,9 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA', currenc
 
   const titleId = useId();
   const firstFieldRef = useRef<HTMLInputElement>(null);
+  // Synchronous re-entry guard: `submitting` state has a render gap during which
+  // a fast double-tap could place the order — and fire Purchase — twice.
+  const submitLockRef = useRef(false);
 
   const subtotal = items.reduce((s, i) => s + i.unitPrice * i.quantity, 0);
   const total = subtotal;
@@ -104,6 +107,7 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA', currenc
         setForm(initialForm);
         setSuccess(null);
         setSubmitting(false);
+        submitLockRef.current = false;
         setTouched({ fullName: false, phone: false, addressCity: false });
       }, 350);
       return () => clearTimeout(t);
@@ -118,6 +122,8 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA', currenc
     e.preventDefault();
     setTouched({ fullName: true, phone: true, addressCity: true });
     if (!isValid) return;
+    if (submitLockRef.current) return; // already placing this order
+    submitLockRef.current = true;
 
     setSubmitting(true);
     const orderRef = generateOrderRef();
@@ -145,6 +151,8 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA', currenc
         ...(it.color ? { color: it.color } : {}),
         ...(it.size ? { size: it.size } : {}),
         ...(it.offer ? { offer: it.offer } : {}),
+        // Persist the fulfilling carrier so the Orders page can filter by service.
+        ...(it.carrier ? { carrier: it.carrier } : {}),
       })),
     });
     void insertLead({ name: form.fullName, phone: form.phone, city, source: 'checkout' });
@@ -160,7 +168,10 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA', currenc
     // not the display symbol — keeps Ads Manager value/CPL accurate per market.
     const contents = items.map((i) => ({ id: i.productId ?? i.id, quantity: i.quantity * (i.packQuantity ?? 1) }));
     const contentIds = items.map((i) => i.productId ?? i.id);
-    fireEvent('Lead', { value: total, currency: currencyCode, content_ids: contentIds, content_type: 'product' });
+    // eventId = the order reference, so each order is counted exactly once on
+    // Meta/TikTok even if this handler somehow runs twice. Lead and Purchase get
+    // distinct ids (same order, two funnel events).
+    fireEvent('Lead', { value: total, currency: currencyCode, content_ids: contentIds, content_type: 'product' }, { eventId: `${orderRef}-lead` });
     fireEvent('Purchase', {
       value: total,
       currency: currencyCode,
@@ -168,7 +179,7 @@ export function CheckoutSheet({ open, onClose, items, currency = 'FCFA', currenc
       content_type: 'product',
       contents,
       num_items: items.reduce((n, i) => n + i.quantity * (i.packQuantity ?? 1), 0),
-    });
+    }, { eventId: orderRef });
     await new Promise((r) => setTimeout(r, 700));
     setSubmitting(false);
     setSuccess({ orderRef, total });

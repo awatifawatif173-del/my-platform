@@ -58,7 +58,7 @@ interface AnyProduct {
   /** Per-size SKU map (multi-SKU products) — overrides the product SKU when the
    *  selected size has its own carrier/COD reference. */
   sizeSkus?: Record<string, string>;
-  upsells?: { label: string; quantity: number; price: number; unit?: string }[];
+  upsells?: { label: string; quantity: number; price: number; unit?: string; comparePrice?: number }[];
 }
 
 interface NormalizedOffer {
@@ -145,7 +145,10 @@ function normalize(product: AnyProduct | undefined): NormalizedProduct {
     const referenceUnitPrice = basePrice > 0 ? basePrice : (product.upsells[0]?.price ?? 0);
     const baseUnitOriginal = baseOriginalPrice ?? Math.round(referenceUnitPrice * 1.4);
     offers = product.upsells.map((u, i) => {
-      const original = u.quantity * baseUnitOriginal;
+      // Merchant-set struck price wins; otherwise auto-compute a believable
+      // "before" price (qty × inflated unit) so the discount effect still shows.
+      const autoOriginal = u.quantity * baseUnitOriginal;
+      const original = u.comparePrice && u.comparePrice > u.price ? u.comparePrice : autoOriginal;
       // Merchant-typed unit word ("pièce", "sachet", "قطعة"…); falls back to
       // "unité" only when none was set. No automatic "s" so other languages work.
       const unitLabel = (u.unit && u.unit.trim()) || 'unité';
@@ -587,7 +590,7 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
                   <span className="inline-flex w-4 h-4 items-center justify-center rounded-full bg-[#FF9800] text-white text-[10px] font-extrabold">1</span>
                   Choisissez votre offre :
                 </div>
-                <div ref={offersRef} className="flex flex-col gap-2 scroll-mt-20" role="radiogroup" aria-label="Choisir l'offre">
+                <div ref={offersRef} className="flex flex-col gap-2.5 scroll-mt-20" role="radiogroup" aria-label="Choisir l'offre">
                   {data.offers.map((offer) => {
                     const isSelected = selectedOfferId === offer.id;
                     return (
@@ -598,27 +601,29 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
                         aria-checked={isSelected}
                         onClick={() => setSelectedOfferId(offer.id)}
                         className={[
-                          'relative rounded-[14px] p-2.5 flex items-center gap-2.5 cursor-pointer text-left transition-all duration-200',
+                          'cauri-offer relative rounded-[16px] p-3 pr-3.5 flex items-center gap-2.5 cursor-pointer text-left transition-all duration-200 overflow-hidden',
                           isSelected
-                            ? 'bg-[#FF9800]/10 border-2 border-[#3E2723] shadow-sm'
-                            : 'bg-white border border-[#3E2723]/15 hover:border-[#FF9800]/40 hover:bg-[#FF9800]/5',
+                            ? 'cauri-offer-selected border-2 border-[#FF9800] shadow-[0_6px_22px_rgba(255,152,0,0.28)]'
+                            : 'bg-white border border-[#3E2723]/15 hover:border-[#FF9800]/50 hover:bg-[#FF9800]/[0.04] hover:shadow-sm',
                         ].join(' ')}
                       >
+                        {/* Selected accent bar */}
+                        <span className={['absolute left-0 top-0 bottom-0 w-1 transition-all duration-200', isSelected ? 'bg-[#FF9800]' : 'bg-transparent'].join(' ')} />
                         {offer.badge && (
-                          <span className="absolute -top-2.5 right-3 bg-[#FF9800] text-white text-[10px] sm:text-[11px] font-medium px-2 py-[2px] rounded-full z-10 leading-none shadow-sm">
-                            {offer.badge}
+                          <span className="absolute -top-2.5 right-3 bg-[#FF9800] text-white text-[10px] sm:text-[11px] font-bold px-2 py-[2px] rounded-full z-10 leading-none shadow-sm flex items-center gap-1">
+                            <Flame className="w-2.5 h-2.5" /> {offer.badge}
                           </span>
                         )}
                         <span
                           className={[
-                            'w-4 h-4 rounded-full flex-shrink-0 flex items-center justify-center transition-colors',
-                            isSelected ? 'border-2 border-[#FF9800]' : 'border-[1.5px] border-[#3E2723]/30',
+                            'w-5 h-5 rounded-full flex-shrink-0 flex items-center justify-center transition-all duration-200',
+                            isSelected ? 'bg-[#FF9800] scale-110 shadow-sm shadow-[#FF9800]/40' : 'border-[1.5px] border-[#3E2723]/25',
                           ].join(' ')}
                         >
-                          {isSelected && <span className="w-2 h-2 rounded-full bg-[#FF9800]" />}
+                          {isSelected && <Check className="w-3 h-3 text-white" strokeWidth={3.5} />}
                         </span>
                         <span className="flex-1 min-w-0">
-                          <span className="block text-[13px] sm:text-sm font-bold text-[#3E2723] leading-tight">{offer.title}</span>
+                          <span className="block text-[13px] sm:text-sm font-extrabold text-[#3E2723] leading-tight">{offer.title}</span>
                           {offer.subtitle && (
                             <span className="block text-[11px] sm:text-xs text-[#3E2723]/70 truncate leading-tight">{offer.subtitle}</span>
                           )}
@@ -715,7 +720,19 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
                 50%      { transform: scale(1.012); box-shadow: 0 6px 20px rgba(255,152,0,0.55); }
               }
               .cauri-cta-pulse { animation: cauriCtaPulse 2s ease-in-out infinite; }
-              @media (prefers-reduced-motion: reduce) { .cauri-cta-pulse { animation: none; } }
+              @keyframes cauriOfferPop {
+                0%   { transform: scale(1); }
+                45%  { transform: scale(1.025); }
+                100% { transform: scale(1); }
+              }
+              .cauri-offer-selected {
+                background: linear-gradient(135deg, rgba(255,152,0,0.16) 0%, rgba(255,152,0,0.05) 100%);
+                animation: cauriOfferPop 0.32s ease-out;
+              }
+              .cauri-offer { will-change: transform; }
+              @media (prefers-reduced-motion: reduce) {
+                .cauri-cta-pulse, .cauri-offer-selected { animation: none; }
+              }
             `}</style>
           </div>
         </div>
@@ -820,6 +837,10 @@ export function ProductTemplate({ product }: { product?: AnyProduct }) {
                 margin-left: auto;
                 margin-right: auto;
               }
+              /* Alignment set in the rich-text editor (desktop only — mobile is
+                 always full-bleed, see the @media rule below). */
+              .storefront-product-description img[data-align="left"]  { margin-left: 0; margin-right: auto; }
+              .storefront-product-description img[data-align="right"] { margin-left: auto; margin-right: 0; }
               /* TipTap wraps images in <p>; strip its padding/margin so the funnel stays seamless */
               .storefront-product-description > p:has(> img:only-child) {
                 padding: 0;

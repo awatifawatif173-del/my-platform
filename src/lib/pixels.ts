@@ -40,7 +40,15 @@ const googleConversions = new Map<string, { purchaseLabel?: string; leadLabel?: 
 // flush it the moment the pixels are ready, so no ad-attributed signal is lost.
 let pixelsReady = false;
 type PixelEventName = 'Lead' | 'Purchase' | 'AddToCart' | 'ViewContent' | 'InitiateCheckout';
-const pendingEvents: Array<{ type: PixelEventName; data?: Record<string, unknown> }> = [];
+interface PixelEventOpts { eventId?: string }
+const pendingEvents: Array<{ type: PixelEventName; data?: Record<string, unknown>; opts?: PixelEventOpts }> = [];
+
+// Events already sent this page-load, keyed by `${type}:${eventId}`. A Purchase
+// can be triggered more than once (double-tap confirm, a re-render, a retry) —
+// firing the SAME event id twice would inflate the pixel count above the real
+// number of orders. We drop the duplicate locally AND pass the id to Meta/TikTok
+// so their server-side dedup catches anything that slips through.
+const firedEventKeys = new Set<string>();
 
 /** Load the Meta base library once (idempotent). */
 function loadMetaBase(): void {
@@ -178,7 +186,7 @@ export async function initStorefrontPixels(): Promise<void> {
     // first ViewContent/AddToCart from an ad landing isn't lost.
     pixelsReady = true;
     const queued = pendingEvents.splice(0, pendingEvents.length);
-    for (const ev of queued) fireEvent(ev.type, ev.data);
+    for (const ev of queued) fireEvent(ev.type, ev.data, ev.opts);
   }
 }
 
@@ -194,18 +202,34 @@ export function trackPageView(): void {
   } catch { /* never break navigation */ }
 }
 
-/** Fire a tracking event across EVERY configured pixel (all ad accounts). */
+/**
+ * Fire a tracking event across EVERY configured pixel (all ad accounts).
+ *
+ * Pass `opts.eventId` for conversion events (Purchase/Lead) tied to a real
+ * order: it deduplicates the event so the pixel count matches the number of
+ * actual orders, even if the event is dispatched more than once.
+ */
 export function fireEvent(
   eventType: PixelEventName,
   data?: Record<string, unknown>,
+  opts?: PixelEventOpts,
 ): void {
   // Buffer until the pixels finish initialising (see pendingEvents above).
-  if (!pixelsReady) { pendingEvents.push({ type: eventType, data }); return; }
+  if (!pixelsReady) { pendingEvents.push({ type: eventType, data, opts }); return; }
+  // Local dedup: never send the same (event, id) twice from this page-load.
+  const eventId = opts?.eventId;
+  if (eventId) {
+    const key = `${eventType}:${eventId}`;
+    if (firedEventKeys.has(key)) return;
+    firedEventKeys.add(key);
+  }
   try {
-    // Meta: one track() call fans out to every initialised pixel.
+    // Meta: one track() call fans out to every initialised pixel. The 4th arg
+    // carries the eventID Meta uses to dedup browser + server (CAPI) events.
     const fbq = window.fbq;
     if (fbq && initedMetaPixels.size > 0) {
-      fbq('track', eventType, data);
+      if (eventId) fbq('track', eventType, data, { eventID: eventId });
+      else fbq('track', eventType, data);
     }
     // TikTok: fire per-instance so each loaded pixel receives the event.
     const ttq = window.ttq;
@@ -213,9 +237,11 @@ export function fireEvent(
       const tk = eventType === 'Purchase' ? 'CompletePayment'
         : eventType === 'Lead' ? 'SubmitForm'
         : eventType; // ViewContent / AddToCart / InitiateCheckout map 1:1 on TikTok
+      // TikTok dedups on a top-level `event_id` passed in the properties.
+      const payload = eventId ? { ...(data ?? {}), event_id: eventId } : data;
       for (const id of loadedTikTokPixels) {
         const inst = ttq.instance ? ttq.instance(id) : ttq;
-        inst.track(tk, data);
+        inst.track(tk, payload);
       }
     }
     // Google Ads: only Lead/Purchase count as conversions (each needs its own

@@ -15,8 +15,9 @@ import { flagEmoji, countryFromMarket, COUNTRY_NAMES_FR, filterableMarketCountri
 import { ExportButton } from '../components/ExportButton';
 import type { ExportColumn } from '../lib/export';
 import { FilterSelect, presetRange, DATE_PRESET_OPTIONS, type DatePreset, type FilterOption } from '../components/FilterBar';
+import { CARRIERS } from '../../lib/carriers';
 
-const PAGE_SIZE = 20;
+const PAGE_SIZE_OPTIONS = [20, 50, 100, 300];
 
 const ORDER_EXPORT_COLUMNS: ExportColumn<AdminOrder>[] = [
   { header: 'Réf', value: (o) => o.id },
@@ -39,6 +40,8 @@ export function OrdersPage() {
   const [scopeTotal, setScopeTotal] = useState(0);  // date/search/product/country scope, all statuses
   const [statusCounts, setStatusCounts] = useState<Partial<Record<OrderStatus, number>>>({});
   const [page, setPage] = useState(1);
+  // How many orders per page — pick a big value to see (and bulk-export) more.
+  const [pageSize, setPageSize] = useState(50);
   const [loading, setLoading] = useState(true);
   const [activeStatus, setActiveStatus] = useState<OrderStatus | 'all'>('all');
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -46,6 +49,8 @@ export function OrdersPage() {
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [productFilter, setProductFilter] = useState('all');
   const [countryFilter, setCountryFilter] = useState('all');
+  // Filter by fulfilling service/carrier (the apps in the hub).
+  const [carrierFilter, setCarrierFilter] = useState('all');
   // "Tous les vendeurs" by default; click a name to narrow.
   const [ownerFilter, setOwnerFilter] = useState('all');
   // Default scope is TODAY so the first paint is a tiny, instant query.
@@ -98,6 +103,13 @@ export function OrdersPage() {
     [],
   );
 
+  // Service/carrier options come straight from the carrier registry (the apps
+  // shown in the hub), so the filter matches what the merchant configured.
+  const carrierOptions: FilterOption[] = useMemo(
+    () => CARRIERS.map((c) => ({ value: c.slug, label: c.name, emoji: c.icon })),
+    [],
+  );
+
   // The shared server-side filter scope (everything except the status pill).
   const baseParams = useMemo(() => {
     let start: Date | undefined;
@@ -118,8 +130,9 @@ export function OrdersPage() {
       product: productFilter !== 'all' ? productFilter : undefined,
       markets: countryFilter !== 'all' ? marketsForCountry(countryFilter) : undefined,
       owner: ownerFilter !== 'all' ? ownerFilter : undefined,
+      carrier: carrierFilter !== 'all' ? carrierFilter : undefined,
     };
-  }, [datePreset, customFrom, customTo, debouncedQuery, productFilter, countryFilter, ownerFilter]);
+  }, [datePreset, customFrom, customTo, debouncedQuery, productFilter, countryFilter, ownerFilter, carrierFilter]);
 
   // One page of rows + the per-status counts for the current scope, server-side.
   // `loading` gates only the first paint; later fetches show the lighter
@@ -127,7 +140,7 @@ export function OrdersPage() {
   const reload = useCallback(async (opts?: { silent?: boolean }) => {
     if (!opts?.silent) setRefreshing(true);
     const [pageRes, countsRes] = await Promise.all([
-      fetchOrdersPage({ ...baseParams, status: activeStatus, page, pageSize: PAGE_SIZE }),
+      fetchOrdersPage({ ...baseParams, status: activeStatus, page, pageSize }),
       fetchOrderStatusCounts(baseParams),
     ]);
     setRows(pageRes.rows);
@@ -136,7 +149,7 @@ export function OrdersPage() {
     setScopeTotal(countsRes.total);
     setLoading(false);
     if (!opts?.silent) setRefreshing(false);
-  }, [baseParams, activeStatus, page]);
+  }, [baseParams, activeStatus, page, pageSize]);
 
   useEffect(() => { void reload(); }, [reload]);
 
@@ -161,7 +174,7 @@ export function OrdersPage() {
     return () => { unsub(); window.removeEventListener('cauri:order-updated', handler); };
   }, []);
 
-  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const counts = statusCounts;
 
   // Filter-change handlers all reset pagination to page 1.
@@ -170,14 +183,15 @@ export function OrdersPage() {
   function changeCountry(v: string) { setCountryFilter(v); setPage(1); }
   function changeDate(v: DatePreset) { setDatePreset(v); setPage(1); }
   function changeOwner(v: string) { setOwnerFilter(v); setPage(1); }
+  function changeCarrier(v: string) { setCarrierFilter(v); setPage(1); }
 
   const activeFilterCount =
     (activeStatus !== 'all' ? 1 : 0) + (productFilter !== 'all' ? 1 : 0) +
     (countryFilter !== 'all' ? 1 : 0) + (datePreset !== 'all' ? 1 : 0) +
-    (ownerFilter !== 'all' ? 1 : 0);
+    (ownerFilter !== 'all' ? 1 : 0) + (carrierFilter !== 'all' ? 1 : 0);
   function clearFilters() {
     setActiveStatus('all'); setProductFilter('all'); setCountryFilter('all'); setDatePreset('all'); setQuery('');
-    setDebouncedQuery(''); setOwnerFilter('all'); setCustomFrom(''); setCustomTo(''); setPage(1);
+    setDebouncedQuery(''); setOwnerFilter('all'); setCarrierFilter('all'); setCustomFrom(''); setCustomTo(''); setPage(1);
   }
 
   const allSelected = rows.length > 0 && rows.every((o) => selected.has(o.id));
@@ -333,6 +347,11 @@ export function OrdersPage() {
             options={SELLER_ACCOUNTS.map((u) => ({ value: u.username, label: u.displayName }))}
             allLabel="Tous les vendeurs" width="w-44"
           />
+          <FilterSelect
+            icon={<span className="text-sm leading-none">🚚</span>}
+            value={carrierFilter} onChange={changeCarrier} options={carrierOptions}
+            allLabel="Tous les services" searchable width="w-52"
+          />
           {activeFilterCount > 0 && (
             <button
               onClick={clearFilters}
@@ -477,9 +496,23 @@ export function OrdersPage() {
           {/* Server-side pagination footer */}
           {total > 0 && (
             <div className="flex items-center justify-between gap-3 flex-wrap p-3 border-t border-[var(--admin-border)]">
-              <span className="text-xs font-medium text-[var(--admin-muted)] tabular-nums">
-                {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, total)} sur {total}
-              </span>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs font-medium text-[var(--admin-muted)] tabular-nums">
+                  {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, total)} sur {total}
+                </span>
+                <span className="text-[var(--admin-border)]">·</span>
+                <label className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--admin-muted)]">
+                  Afficher
+                  <select
+                    value={pageSize}
+                    onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1); }}
+                    className="h-8 px-2 rounded-lg bg-[var(--admin-surface)] border border-[var(--admin-border)] text-xs font-bold text-[var(--admin-text)] outline-none focus:border-[#FF9800]/50 cursor-pointer"
+                  >
+                    {PAGE_SIZE_OPTIONS.map((n) => <option key={n} value={n}>{n}</option>)}
+                  </select>
+                  par page
+                </label>
+              </div>
               <div className="flex items-center gap-1.5">
                 <button
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
