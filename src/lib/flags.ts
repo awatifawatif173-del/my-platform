@@ -37,6 +37,9 @@ const CITY_TO_COUNTRY: Record<string, string> = {
   lome: 'TG', 'lomé': 'TG',
   // Gabon
   libreville: 'GA',
+  // RD Congo (DRC) — dollarized market
+  kinshasa: 'CD', lubumbashi: 'CD', goma: 'CD', bukavu: 'CD',
+  kisangani: 'CD', mbujimayi: 'CD', 'mbuji-mayi': 'CD', kananga: 'CD', matadi: 'CD',
   // Nigeria
   lagos: 'NG', abuja: 'NG',
   // Kenya
@@ -80,5 +83,6 @@ export const COUNTRY_NAMES_FR: Record<string, string> = {
   DZ: 'Algérie', TN: 'Tunisie', CM: 'Cameroun', ML: 'Mali',
   BF: 'Burkina Faso', NE: 'Niger', BJ: 'Bénin', TG: 'Togo',
   GA: 'Gabon', NG: 'Nigeria', KE: 'Kenya', EG: 'Égypte',
+  CD: 'RD Congo', CG: 'Congo', GN: 'Guinée', MR: 'Mauritanie',
   GB: 'Royaume-Uni', US: 'États-Unis',
 };

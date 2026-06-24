@@ -36,8 +36,11 @@ const PRODUCT_EXPORT_COLUMNS: ExportColumn<Product>[] = [
   { header: 'SKU', value: (p) => p.sku },
   { header: 'Pays', value: (p) => p.country ?? '' },
   { header: 'Vendeur', value: (p) => p.seller ?? DEFAULT_SELLER },
-  { header: 'Prix (FCFA)', value: (p) => (p.upsells && p.upsells.length > 0 ? p.upsells[0].price : p.price) },
-  { header: 'Prix barré (FCFA)', value: (p) => p.original_price },
+  // Currency-agnostic headers: the catalog mixes markets (FCFA, $, …), so a
+  // single hardcoded currency in the header would be wrong for some rows.
+  { header: 'Prix', value: (p) => (p.upsells && p.upsells.length > 0 ? p.upsells[0].price : p.price) },
+  { header: 'Devise', value: (p) => currencyForCountry(p.country).code },
+  { header: 'Prix barré', value: (p) => p.original_price },
   { header: 'Statut', value: (p) => p.status },
   { header: 'Ventes', value: (p) => p.sales ?? 0 },
   { header: 'Vues', value: (p) => p.views ?? 0 },

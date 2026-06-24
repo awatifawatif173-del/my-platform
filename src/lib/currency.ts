@@ -35,7 +35,7 @@ const CURRENCIES: Record<string, Currency> = {
   CDF: { code: 'CDF', symbol: 'FC', decimals: 0 },
   MRU: { code: 'MRU', symbol: 'UM', decimals: 2 },
   EUR: { code: 'EUR', symbol: '€', decimals: 2 },
-  USD: { code: 'USD', symbol: '$', decimals: 2 },
+  USD: { code: 'USD', symbol: '$', decimals: 0 }, // DRC runs on USD; shown as whole dollars (no cents)
   GBP: { code: 'GBP', symbol: '£', decimals: 2 },
 };
 
@@ -47,8 +47,11 @@ const COUNTRY_TO_CURRENCY: Record<string, string> = {
   TG: 'XOF', NE: 'XOF', GW: 'XOF',
   // Central Africa CFA (XAF)
   CM: 'XAF', CG: 'XAF', GA: 'XAF', TD: 'XAF', CF: 'XAF', GQ: 'XAF',
-  // Other African currencies
-  GN: 'GNF', NG: 'NGN', GH: 'GHS', KE: 'KES', CD: 'CDF', MR: 'MRU',
+  // Other African currencies. RD Congo (CD) is heavily dollarized — the DRC
+  // business prices and collects in USD — so CD resolves to USD ('$'), NOT the
+  // Congolese franc. This also makes the order carry the correct ISO country
+  // code "CD" (carriers reject the old "US" stand-in) while still showing "$".
+  GN: 'GNF', NG: 'NGN', GH: 'GHS', KE: 'KES', CD: 'USD', MR: 'MRU',
   MA: 'MAD', DZ: 'DZD', TN: 'TND', EG: 'EGP',
   // Major fallbacks
   FR: 'EUR', US: 'USD', GB: 'GBP',
