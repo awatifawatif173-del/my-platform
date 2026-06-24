@@ -194,11 +194,27 @@ export async function insertOrder(order: AdminOrder): Promise<void> {
     const retry = await supabase.from('orders').insert(payload);
     error = retry.error;
   }
+  // Transient network/5xx errors would silently drop the order while the pixel
+  // still fired Purchase — the exact "Facebook shows more than the platform"
+  // gap. Retry a couple of times (backoff) before giving up. The id is the
+  // primary key, so a duplicate from a racing retry is rejected, never doubled.
+  for (let attempt = 0; error && attempt < 2; attempt++) {
+    if (isDuplicateKeyError(error)) { error = null; break; }
+    await new Promise((r) => setTimeout(r, 600 * (attempt + 1)));
+    const retry = await supabase.from('orders').insert(payload);
+    error = retry.error;
+  }
   if (error) console.error('[db] insertOrder', error);
   else {
     invalidateOrdersCache();
     window.dispatchEvent(new CustomEvent('cauri:new-order', { detail: order }));
   }
+}
+
+/** A unique-violation (the row already exists) — treat as success, not a retry. */
+function isDuplicateKeyError(err: { code?: string; message?: string } | null): boolean {
+  if (!err) return false;
+  return err.code === '23505' || /duplicate key|already exists/i.test(err.message ?? '');
 }
 
 export async function deleteOrderDB(id: string): Promise<void> {
