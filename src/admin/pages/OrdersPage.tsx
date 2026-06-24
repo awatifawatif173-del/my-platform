@@ -47,24 +47,34 @@ const ORDER_EXPORT_COLUMNS: ExportColumn<OrderExportLine>[] = [
   { header: 'STORE', value: (l) => l.store },
 ];
 
-/** Flatten orders into one export line per product line. */
-function ordersToExportLines(orders: AdminOrder[]): OrderExportLine[] {
+type ProductMetaMap = Map<string, { sku: string; price: number; owner: string; seller: string }>;
+
+/**
+ * Flatten orders into one export line per product line. Orders placed before the
+ * line fields were persisted (no SKU/price/store on the item) are backfilled by
+ * matching the item's product name against the catalog `meta` map, so existing
+ * orders export in the same complete format.
+ */
+function ordersToExportLines(orders: AdminOrder[], meta: ProductMetaMap): OrderExportLine[] {
   const lines: OrderExportLine[] = [];
   for (const o of orders) {
     const date = new Date(o.date).toLocaleString('fr-FR');
     const items = o.items.length > 0 ? o.items : [{ name: '', qty: 1 } as AdminOrder['items'][number]];
     for (const it of items) {
+      // Item name may be "Produit — Variante"; match on the base name.
+      const baseName = (it.name ?? '').split(' — ')[0].trim().toLowerCase();
+      const pm = meta.get(baseName);
       lines.push({
         orderId: o.id,
         date,
-        productId: it.sku ?? '',
+        productId: it.sku || pm?.sku || '',
         customerName: o.customerName,
         phone: o.customerPhone,
         address: o.address ?? '',
         city: o.market,
-        unitPrice: it.unitPrice ?? 0,
+        unitPrice: it.unitPrice ?? pm?.price ?? 0,
         quantity: it.qty,
-        store: o.owner ?? it.seller ?? '',
+        store: o.owner || pm?.owner || it.seller || '',
       });
     }
   }
@@ -98,6 +108,9 @@ export function OrdersPage() {
   const [customFrom, setCustomFrom] = useState('');
   const [customTo, setCustomTo] = useState('');
   const [productOptions, setProductOptions] = useState<FilterOption[]>([]);
+  // name(lowercased) → catalog meta, used to backfill SKU / price / store on
+  // orders placed BEFORE these fields were persisted on the order item.
+  const [productMeta, setProductMeta] = useState<Map<string, { sku: string; price: number; owner: string; seller: string }>>(new Map());
   const [refreshing, setRefreshing] = useState(false);
   const [detailOrder, setDetailOrder] = useState<AdminOrder | null>(null);
 
@@ -118,12 +131,16 @@ export function OrdersPage() {
       // Group products by name and collect the market(s) each name sells in, so
       // a product that exists in several markets shows them under its name.
       const byName = new Map<string, Set<string>>();
+      const meta = new Map<string, { sku: string; price: number; owner: string; seller: string }>();
       for (const p of prods) {
         if (!p.name) continue;
         const set = byName.get(p.name) ?? new Set<string>();
         if (p.country) set.add(p.country);
         byName.set(p.name, set);
+        const key = p.name.trim().toLowerCase();
+        if (!meta.has(key)) meta.set(key, { sku: p.sku ?? '', price: p.price ?? 0, owner: p.owner ?? '', seller: p.seller ?? '' });
       }
+      setProductMeta(meta);
       const opts: FilterOption[] = [...byName.entries()]
         .sort((a, b) => a[0].localeCompare(b[0]))
         .map(([name, ccs]) => ({
@@ -286,21 +303,21 @@ export function OrdersPage() {
   const resolveExportRows = useCallback(async () => {
     if (selected.size > 0) {
       const fromLoaded = rows.filter((o) => selected.has(o.id));
-      if (fromLoaded.length === selected.size) return ordersToExportLines(fromLoaded);
+      if (fromLoaded.length === selected.size) return ordersToExportLines(fromLoaded, productMeta);
       const all = await fetchOrdersPage({ ...baseParams, status: activeStatus, page: 1, pageSize: 100_000 }).then((r) => r.rows);
       const picked = all.filter((o) => selected.has(o.id));
       // Last-resort: never return empty when the user clearly selected rows.
-      return ordersToExportLines(picked.length > 0 ? picked : fromLoaded);
+      return ordersToExportLines(picked.length > 0 ? picked : fromLoaded, productMeta);
     }
     const all = await fetchOrdersPage({ ...baseParams, status: activeStatus, page: 1, pageSize: 100_000 }).then((r) => r.rows);
-    return ordersToExportLines(all);
-  }, [rows, baseParams, activeStatus, selected]);
+    return ordersToExportLines(all, productMeta);
+  }, [rows, baseParams, activeStatus, selected, productMeta]);
 
   // Lines for the current view — drives the export button's enabled state and
   // the row-count shown in its menu.
   const exportPreviewLines = useMemo(
-    () => ordersToExportLines(selected.size > 0 ? rows.filter((o) => selected.has(o.id)) : rows),
-    [rows, selected],
+    () => ordersToExportLines(selected.size > 0 ? rows.filter((o) => selected.has(o.id)) : rows, productMeta),
+    [rows, selected, productMeta],
   );
 
   if (loading) {
